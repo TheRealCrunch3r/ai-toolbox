@@ -15,6 +15,10 @@ import { spawn as mockedSpawnFn } from 'child_process';
 
 const mockedSpawn = mockedSpawnFn as unknown as jest.Mock;
 
+// B1c (05.12, owner GO): expected -EncodedCommand transport — base64(UTF-16LE(prelude + script)); mirrors src/tools/executionTools.ts (house style).
+const PS_UTF8_PRELUDE = 'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}; ';
+const enc = (script: string): string => Buffer.from(PS_UTF8_PRELUDE + script, 'utf16le').toString('base64');
+
 // 18.11 (owner GO): run_powershell binary resolution — the pre-existing pins below exercise the FALLBACK path (built-in Windows PowerShell),
 // so every test in this file runs under a deterministic "no pwsh anywhere" fs environment via statSync spying + per-test cache reset.
 // 18.11: core-module namespaces are non-redefinable under the CJS transform — swap statSync via a module mock with requireActual (house style), keep every other fs call real.
@@ -99,7 +103,7 @@ describe('run_powershell', () => {
       // B1a (owner GO 18.11): safeSpawn(win32, useShell=true) passes the FULL command line as ONE string — Node wraps it in one quote
       // pair, cmd /d /s /c strips that outer pair and parses by standard rules; pwsh receives -Command as ONE token.
       const [cmdLine, args, options] = mockedSpawn.mock.calls[0];
-      expect(cmdLine).toBe('powershell.exe -NoProfile -NonInteractive -NoLogo -Command "try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}; Write-Output \'hello\'"');
+      expect(cmdLine).toBe(`powershell.exe -NoProfile -NonInteractive -NoLogo -EncodedCommand ${enc("Write-Output 'hello'")}`); // B1c: base64(UTF-16LE) transport
       expect(args).toEqual([]); // no separate argv — the shell parses the line (GATE-4 win32 path)
       // useShell=true MUST hold for this tool on win32: it is the measured defect fix, not an optimization.
       expect(options?.shell ?? false).toBe(true);
@@ -122,7 +126,7 @@ describe('run_powershell', () => {
       // double quotes are backslash-escaped in the CMD-PARSED line so they cannot close cmd's quote window early — PowerShell then
       // unescapes \" → " exactly once, so pwsh receives the script BYTE-EXACT. Only the measured UTF8-prelude is prepended.
       const PS_UTF8_PRELUDE = 'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}; '; // mirrors src/tools/executionTools.ts (house style)
-      expect(cmdLine).toContain(`-Command "${PS_UTF8_PRELUDE}${nasty.replace(/"/g, '\\"')}"`); // value of the replace arg: \" (one backslash + quote)
+      expect(cmdLine).toContain(`-EncodedCommand ${enc(nasty)}`); // B1c: base64 payload — quotes/metachars/$ cannot fragment the line
     });
 
   // B1a contract pins (owner GO 18.11 — npm-shim-Arc): the cmd-intermediated spawn mechanics, pinned on the EXACT line that reaches cmd.exe.
@@ -137,11 +141,10 @@ describe('run_powershell', () => {
       const [cmdLine] = mockedSpawn.mock.calls[0];
       // B1b (20.11): inner double quotes are backslash-escaped in the cmd-parsed line — cmd's /d /s parse keeps them INSIDE the
       // -Command window, then PowerShell unescapes \" → " once → pwsh gets the verbatim script text as ONE token.
-      const ESC_Q = String.fromCharCode(92, 34); // B1b escape pair \" — charCode idiom: zero literal backslashes in source (escape-layer-safe)
-      const nastyEscaped = nasty.replace(/"/g, ESC_Q);
-      const token = `"${PS_UTF8_PRELUDE}${nastyEscaped}"`;
-      expect(cmdLine).toContain(`-Command ${token}`);
-      expect((cmdLine.match(new RegExp(token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length).toBe(1); // exactly ONE occurrence — no fragmentation of the script
+      // B1c (05.12): the -EncodedCommand base64 payload IS the token — fragmentation is structurally impossible.
+      const token = enc(nasty);
+      expect(cmdLine).toContain(`-EncodedCommand ${token}`);
+      expect(cmdLine.split(token).length - 1).toBe(1); // exactly ONE occurrence — no fragmentation of the script
     });
 
     test('B1a pwsh 7.x: resolved shell path leads the line (spaces in Program Files survive cmd tokenization — quoted, 20.11 fix)', async () => {
@@ -156,7 +159,7 @@ describe('run_powershell', () => {
         await getTool()?.implementation({ script: "Write-Output 'pw7'" });
 
         const [cmdLine] = mockedSpawn.mock.calls[0];
-        expect(cmdLine).toBe(`"${pfPwsh}" -NoProfile -NonInteractive -NoLogo -Command "${PS_UTF8_PRELUDE}Write-Output 'pw7'"`);
+        expect(cmdLine).toBe(`"${pfPwsh}" -NoProfile -NonInteractive -NoLogo -EncodedCommand ${enc("Write-Output 'pw7'")}`); // B1c; quoted spaced path unchanged
       } finally {
         if (savedPF === undefined) delete process.env['ProgramFiles']; else process.env['ProgramFiles'] = savedPF;
         resetShellResolveCacheForTests(); // don't leak this pin's resolved binary into later tests
@@ -172,11 +175,43 @@ describe('run_powershell', () => {
       await getTool()?.implementation({ script: `git -C "${spacedPath}" log --oneline -1`, timeout_seconds: 5 });
 
       const [cmdLine] = mockedSpawn.mock.calls[0];
-      expect(cmdLine).toContain(`-C \\"${spacedPath}\\"`); // escaped pair rides INSIDE the window as literal \" text
-      // THE defect class pinned: unescaped double quotes in the line must be exactly TWO — the single -Command window pair.
-      // (The fallback env of this file resolves space-free powershell.exe, so the path prefix contributes no quote of its own.)
+      // B1c (05.12): the script rides as -EncodedCommand base64 — the quote-fragmentation defect class is eliminated
+      // STRUCTURALLY: the payload carries no quotes at all, so the whole line contains ZERO double quotes.
+      expect(cmdLine).toContain(`-EncodedCommand ${enc(`git -C "${spacedPath}" log --oneline -1`)}`);
       const unescapedQuotes = (cmdLine.match(/(?<!\\)"/g) ?? []).length;
-      expect(unescapedQuotes).toBe(2);
+      expect(unescapedQuotes).toBe(0);
+    });
+
+    // B1c (05.12, owner GO): MULTI-LINE scripts — the defect class that made run_powershell look inert:
+    // cmd.exe treats embedded CR/LF in the command line as command separators, so a multi-line script on the
+    // legacy -Command path was fragmented before pwsh ever saw it (measured 05.12: silent no-op, exit 0, no
+    // side effects). The -EncodedCommand base64(UTF-16LE) transport carries newlines inside the payload —
+    // structurally immune. Pin: the full script text round-trips through the payload byte-exact.
+    test('B1c: multi-line script rides as ONE -EncodedCommand payload — no cmd fragmentation', async () => {
+      makeFakeProc({ stdoutText: 'x' });
+      const multiLine = "$a = 1\n$b = 2\nSet-Content -LiteralPath .\\probe.txt -Value \"TOTAL=$($a+$b)\"\n\"DONE\"";
+      await getTool()?.implementation({ script: multiLine, timeout_seconds: 5 });
+
+      const [cmdLine] = mockedSpawn.mock.calls[0];
+      expect(cmdLine).toContain(`-EncodedCommand ${enc(multiLine)}`);
+      expect(cmdLine).not.toContain('-Command '); // B1c path never emits the legacy flag
+      // payload integrity: decode the base64 tail back and compare — proves byte-exact transport of newlines/quotes/$()
+      const m = cmdLine.match(/-EncodedCommand ([A-Za-z0-9+/=]+)$/);
+      expect(m).not.toBeNull();
+      const decoded = Buffer.from(m![1], 'base64').toString('utf16le');
+      expect(decoded).toBe(PS_UTF8_PRELUDE + multiLine);
+    });
+
+    test('B1c fallback: oversized script (> PS_ENCODED_COMMAND_MAX base64 chars) rides the legacy -Command path', async () => {
+      makeFakeProc({ stdoutText: 'x' });
+      const huge = "Write-Output 'x'"; // padded past the cap: base64(utf16) costs ~2.67 chars per script char
+      const padded = huge + ' ' + 'a'.repeat(12000); // ~12k chars -> ~32k base64 > 28k cap
+      await getTool()?.implementation({ script: padded, timeout_seconds: 5 });
+
+      const [cmdLine] = mockedSpawn.mock.calls[0];
+      expect(cmdLine).toContain('-Command ');
+      expect(cmdLine).not.toContain('-EncodedCommand ');
+      expect(cmdLine.indexOf(padded.replace(/"/g, String.fromCharCode(92, 34)))).toBeGreaterThan(-1); // legacy escaping intact
     });
   });
 
@@ -188,7 +223,7 @@ describe('run_powershell', () => {
       await getTool()?.implementation({ script: "Write-Output 'ns'" });
 
       const [cmdLine] = mockedSpawn.mock.calls[0];
-      expect(cmdLine).toBe(`powershell.exe -NoProfile -NonInteractive -NoLogo -Command "${PS_UTF8_PRELUDE}Write-Output 'ns'"`);
+      expect(cmdLine).toBe(`powershell.exe -NoProfile -NonInteractive -NoLogo -EncodedCommand ${enc("Write-Output 'ns'")}`); // B1c; space-free path stays unquoted
     })
 
     test('pipes provided input to the script via stdin', async () => {
@@ -282,7 +317,7 @@ describe('run_powershell', () => {
       const [cmdLine] = mockedSpawn.mock.calls[0];
       // B1a (owner GO 18.11) + B1b (20.11): prelude + suffix ride inside ONE double-quoted -Command token of the cmd-parsed line;
       // inner double quotes backslash-escaped for cmd, unescaped once by PowerShell → byte-exact at pwsh. No other transformation.
-      expect(cmdLine).toContain(`-Command "${PS_UTF8_PRELUDE}${user.replace(/"/g, String.fromCharCode(92, 34))}"`);
+      expect(cmdLine).toContain(`-EncodedCommand ${enc(user)}`); // B1c: prelude + user script ride as ONE base64 payload
     });
 
     test('F-PS2: clean close with code 0 → envelope.exitCode = 0, no note', async () => {

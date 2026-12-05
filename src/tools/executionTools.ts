@@ -148,6 +148,14 @@ async function safeSpawn(
 
     let stdout = '';
     let stderr = '';
+    // 02.12 CRASH-FIX (P6-LIVE): unbounded `+=` on child streams threw RangeError ("Invalid string length") inside the
+    // 'data' handler once one stream neared V8's max-string size — UNCAUGHT → the entire plugin process died
+    // (production.js:6786; live-test crashes 02.12 16:42/16:46 took ai_toolbox + the loop coupling down).
+    // Hard cap per stream: overflow is dropped, a visible marker rides in the final result — all settle paths
+    // (close/timeout/abort) read these same strings, so no other line changes. Marker = house truncation style.
+    const STREAM_CAP = 10 * 1024 * 1024; // ~10 MB per stream: far above any legit tool output, orders below V8 limit
+    let stdoutCapped = false;
+    let stderrCapped = false;
 
     if (input) {
       proc.stdin?.write(input);
@@ -155,11 +163,19 @@ async function safeSpawn(
     }
 
     proc.stdout?.on('data', (data: Buffer) => {
-      stdout += data.toString();
+      if (stdoutCapped) return;
+      const room = STREAM_CAP - stdout.length;
+      if (data.byteLength <= room) { stdout += data.toString(); return; }
+      stdout += data.toString('utf8', 0, Math.max(room, 0)) + '\n… (truncated for size: child stdout exceeded 10 MB capture cap)';
+      stdoutCapped = true;
     });
 
     proc.stderr?.on('data', (data: Buffer) => {
-      stderr += data.toString();
+      if (stderrCapped) return;
+      const room = STREAM_CAP - stderr.length;
+      if (data.byteLength <= room) { stderr += data.toString(); return; }
+      stderr += data.toString('utf8', 0, Math.max(room, 0)) + '\n… (truncated for size: child stderr exceeded 10 MB capture cap)';
+      stderrCapped = true;
     });
 
     // 04.10 ABORT-CONTRACT: host-signal abort lands in the SAME settle path as the timeout (one authoritative state).
@@ -763,6 +779,8 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
   // (LLM style) and piped stdin all stay valid; -EncodedCommand was REJECTED (only encodes the INPUT script — output stayed
   // OEM — plus spurious CLIXML blobs on stderr). Cost: ~90 chars per call; zero behavior change beyond readable output.
   const PS_UTF8_PRELUDE = 'try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8 } catch {}; ';
+  /** B1c (05.12, owner GO): max base64 payload length for the -EncodedCommand transport (CreateProcess cap 32,767; see spawn-site comment). */
+  const PS_ENCODED_COMMAND_MAX = 28000;
 
   // Design decision (16.11, sharpened by owner GO same day ~19:35): stays SEPARATE from execute_command;
   // PowerShell ALWAYS has priority on Windows for shell/CLI tasks — enforced on DESCRIPTION level only
@@ -770,7 +788,7 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
   // runtime shell fallback: one tool = one dialect anchor, no AMBIGUOUS semantics, zero regression on the shipped default.
   tools.push(tool({
     name: 'run_powershell',
-    description: 'The PREFERRED shell tool on WINDOWS (owner priority, 16.11): run any CLI/shell task as a PowerShell script via the resolved shell binary — pwsh 7.x preferred when installed, Windows PowerShell 5.1 as fallback (auto-resolved once per process; result data carries the resolved `shell` path). On Windows the invocation runs through cmd /s (measured fix for silent grandchild death under a direct Electron→pwsh spawn); your script travels as ONE double-quoted -Command argument whose inner double quotes are escaped (\" reaches PowerShell byte-exact), cmd metacharacters (& | < > ^) are inert in it, and only %VAR% pairs are expanded by cmd before the script runs — use single-quoted literals or $env:-style PS syntax to avoid accidental expansion. Always prefer this over wrapping PowerShell in execute_command for .NET APIs (e.g. GDI+/WIC), CIM/WMI queries, PS-semantics file operations and general shell work on Windows. Runs with -NoProfile -NonInteractive -NoLogo; Windows PowerShell 5.1 syntax. Uses your normal ExecutionPolicy — for a policy bypass use execute_command instead.',
+    description: 'The PREFERRED shell tool on WINDOWS (owner priority, 16.11): run any CLI/shell task as a PowerShell script via the resolved shell binary — pwsh 7.x preferred when installed, Windows PowerShell 5.1 as fallback (auto-resolved once per process; result data carries the resolved `shell` path). On Windows the invocation runs through cmd /s (measured fix for silent grandchild death under a direct Electron→pwsh spawn); your script travels as ONE double-quoted -Command argument whose inner double quotes are escaped (\" reaches PowerShell byte-exact), since 05.12 (B1c) scripts up to ~28k chars travel via -EncodedCommand base64(UTF-16LE) — multi-line scripts, quotes, cmd metacharacters (& | < > ^) and %VAR% pairs all reach PowerShell byte-exact with NO cmd parsing of the payload; only oversized scripts (>28k base64 chars) fall back to the legacy -Command token path where cmd metacharacters are inert but %VAR% pairs may expand. Always prefer this over wrapping PowerShell in execute_command for .NET APIs (e.g. GDI+/WIC), CIM/WMI queries, PS-semantics file operations and general shell work on Windows. Runs with -NoProfile -NonInteractive -NoLogo; Windows PowerShell 5.1 syntax. Uses your normal ExecutionPolicy — for a policy bypass use execute_command instead.',
     parameters: {
       script: z.string().describe('PowerShell code to execute (statements / script block)'),
       timeout_seconds: z.number().min(1).max(300).optional().default(60).describe('Timeout in seconds (max 300)'),
@@ -831,8 +849,20 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
         // inside PowerShell string literals. Trade-off UNCHANGED from B1a: cmd still expands %VAR% pairs before pwsh ever sees
         // them (documented in the tool description). Scripts WITHOUT double quotes stay byte-identical to pre-fix lines (all
         // existing pins untouched — escape is a no-op there by construction).
-        const psPayload = PS_UTF8_PRELUDE + script.replace(/"/g, '\\"');
-        const result = await safeSpawn(`${quotedShell} -NoProfile -NonInteractive -NoLogo -Command "${psPayload}"`, [], ((timeout_seconds || 60) * 1000), input, true /*useShell — B1a/B1b: cmd-intermediated spawn (see contract comments above)*/, ctx?.signal); // 04.10 ABORT-CONTRACT
+        const fullScript = PS_UTF8_PRELUDE + script;
+        // B1c (05.12, owner GO): -EncodedCommand transport — base64(UTF-16LE) payload. Fixes the MULTI-LINE silent no-op:
+        // cmd.exe's parser treats embedded CR/LF in the command line as command separators, so a multi-line script riding the
+        // B1a/B1b -Command token was fragmented before pwsh ever saw it (probes 05.12: one-liner works, multi-line no-ops with
+        // exit 0). The base64 alphabet [A-Za-z0-9+/=] contains no newlines, quotes, cmd metacharacters or % — the script reaches
+        // pwsh byte-exact by construction; the B1b \"-escaping is structurally unnecessary on this path and the documented
+        // %VAR%-expansion trade-off is eliminated for scripts under the cap. Cap: CreateProcess command-line limit is 32,767
+        // chars; base64-of-UTF16 costs ~2.67 chars per script char, so PS_ENCODED_COMMAND_MAX=28000 leaves headroom for the
+        // cmd wrapper + quoted spaced path. Above the cap: legacy -Command path unchanged (single-line scripts keep working there).
+        const encodedScript = Buffer.from(fullScript, 'utf16le').toString('base64');
+        const invocation = encodedScript.length <= PS_ENCODED_COMMAND_MAX
+          ? `${quotedShell} -NoProfile -NonInteractive -NoLogo -EncodedCommand ${encodedScript}`
+          : `${quotedShell} -NoProfile -NonInteractive -NoLogo -Command "${fullScript.replace(/"/g, '\\"')}"`;
+        const result = await safeSpawn(invocation, [], ((timeout_seconds || 60) * 1000), input, true /*useShell — B1a/B1b/B1c: cmd-intermediated spawn (see contract comments above)*/, ctx?.signal); // 04.10 ABORT-CONTRACT
 
         if (!result.success) {
           if (result.aborted) return abortedEnvelope('Aborted by a host cancel mid-run — the child process was terminated before completion.', { stdout: result.data?.stdout ?? '', stderr: result.data?.stderr ?? '', provenance: 'run_powershell' }); // 04.10 ABORT-CONTRACT
