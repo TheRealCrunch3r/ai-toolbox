@@ -1903,9 +1903,25 @@ EXAMPLE:
 
             let stdout = '';
             let stderr = '';
+            // 02.12 CRASH-FIX (P6-LIVE): same unbounded `+=` crash path as safeSpawn in executionTools.ts — hard cap per stream.
+            const STREAM_CAP = 10 * 1024 * 1024;
+            let stdoutCapped = false;
+            let stderrCapped = false;
 
-            proc.stdout?.on('data', (d: Buffer) => { stdout += d.toString(); });
-            proc.stderr?.on('data', (d: Buffer) => { stderr += d.toString(); });
+            proc.stdout?.on('data', (d: Buffer) => {
+              if (stdoutCapped) return;
+              const room = STREAM_CAP - stdout.length;
+              if (d.byteLength <= room) { stdout += d.toString(); return; }
+              stdout += d.toString('utf8', 0, Math.max(room, 0)) + '\n… (truncated for size: child stdout exceeded 10 MB capture cap)';
+              stdoutCapped = true;
+            });
+            proc.stderr?.on('data', (d: Buffer) => {
+              if (stderrCapped) return;
+              const room = STREAM_CAP - stderr.length;
+              if (d.byteLength <= room) { stderr += d.toString(); return; }
+              stderr += d.toString('utf8', 0, Math.max(room, 0)) + '\n… (truncated for size: child stderr exceeded 10 MB capture cap)';
+              stderrCapped = true;
+            });
 
             const timerId = setTimeout(() => { 
               proc.kill(); 

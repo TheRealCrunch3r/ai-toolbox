@@ -2,7 +2,7 @@
 
 Supersedes `CHANGELOG_v4.md`. Active changelog for version 1.9.24.
 Style per owner order (06.11): concise entries only — facts, no process narrative.
-Canon: **86 suites / 1302 tests** · v1.9.25 · manifest rev 1.
+Canon: **86 suites / 1304 tests** · v1.9.25 · manifest rev 1.
 
 | Date | Change |
 |---|---|
