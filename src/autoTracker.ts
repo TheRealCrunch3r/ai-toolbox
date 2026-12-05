@@ -18,6 +18,7 @@ import { z } from 'zod';
 // require('./locales/en') → resolves to en.ts without any moduleNameMapper entry (verified: no locales-mapper entry exists).
 import { fillTemplate, getRuntimeTexts } from './locales';
 import type { RuntimeTexts } from './locales/types.js'; // type-only — erased at runtime (RC#4-avoidance: never jest-resolved)
+import { persistGeneratedSessionSummary } from './sessionSummaryPersist.js';
 
 // ==================== CONSTANTS ====================
 
@@ -648,6 +649,21 @@ export class AutoTracker {
         storage = new ContextStorageManager();
       }
       await storage.addEntry(contextEntry);
+
+      // Owner request (05.12.2026): checkpoint trigger ALSO persists a structured session
+      // summary (same shape as the save_session_summary tool), not just the telemetry marker.
+      // Non-fatal: a summary failure must never fail the checkpoint itself.
+      try {
+        await persistGeneratedSessionSummary({
+          task_description: `Auto-checkpoint @ ${usagePercentage}% context (${currentTokens}/${maxTokens} tokens, ${messageCount} messages)`,
+          accomplishments: `Token-threshold checkpoint fired at ${usagePercentage}% — telemetry entry ${entryId}`,
+          pending_tasks: '',
+          decisions_made: '',
+          context_for_next_session: `Checkpoint entry id: ${entryId}`,
+        });
+      } catch (summaryError) {
+        console.error(`[AutoTracker] [CHECKPOINT] Structured summary save failed (non-fatal): ${summaryError instanceof Error ? summaryError.message : String(summaryError)}`);
+      }
 
       debugLog('[CHECKPOINT]', `Saved: ${entryId}`);
       return { saved: true, sessionId: entryId };
