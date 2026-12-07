@@ -30,6 +30,7 @@ const README_LOCALES = ['README.md'];
 const DOCS_REFERENCED_BY_README = [
   'DOCUMENTATION.md', 'QUICK_START.md', 'ARCHITECTURE.md',
   'TOOLS_REFERENCE.md', 'CHANGELOG_v5.md', 'CONTRIBUTING.md', 'SECURITY.md',
+  'RELEASE_NOTES.md', // 07.12 owner: Release-Notizen ins Hub-Paket aufnehmen
 ];
 
 function copyTree(srcDir, dstDir) {
