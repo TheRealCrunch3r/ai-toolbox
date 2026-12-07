@@ -18,6 +18,9 @@ import { z } from 'zod';
 // require('./locales/en') → resolves to en.ts without any moduleNameMapper entry (verified: no locales-mapper entry exists).
 import { fillTemplate, getRuntimeTexts } from './locales';
 import type { RuntimeTexts } from './locales/types.js'; // type-only — erased at runtime (RC#4-avoidance: never jest-resolved)
+// Type-only ARC-C view of the canonical session-summary record (owner request 05.12): erased at runtime, so it adds NO
+// module edge and is never Jest-resolved — same RC#4 pattern as the RuntimeTexts import above.
+import type { SessionSummaryData } from './tools/contextManagementTools.js'; // type-only — erased at runtime (RC#4-avoidance: never jest-resolved)
 import { persistGeneratedSessionSummary } from './sessionSummaryPersist.js';
 
 // ==================== CONSTANTS ====================
@@ -70,6 +73,25 @@ export interface AutoTrackTransition {
 
 export interface IContextStorage {
   addEntry(entry: unknown): Promise<void>;
+}
+
+// ==================== ARC-C FULL-SUMMARY VIEWS (owner request 05.12) ====================
+
+/** Structural view of the ContextGuard's Arc-C continuity generator — deliberately structural (method shorthand, no
+ * extends) so the real ContextGuard stays assignable WITHOUT importing contextGuard.js here: a static import would close
+ * the RC#4-class cycle (contextGuard → autoTracker). Messages are typed structurally because ContextMessage is a private
+ * module-local alias in contextGuard.ts (not exported); the generator only reads role/content-like fields. */
+export interface ContinuityGuardView {
+  generateSessionContinuity?(
+    messagesToSummarize: ReadonlyArray<Record<string, unknown>>,
+    opts?: { fallbackModelId?: string },
+  ): Promise<SessionSummaryData | null>;
+}
+
+/** Caller-side wiring for auto-checkpoint triggers: the live turn's messages + model id exist ONLY at trigger sites. */
+export interface AutoCheckpointFullSummaryOpts {
+  fullSummaryMessages?: ReadonlyArray<Record<string, unknown>>;
+  fallbackModelId?: string;
 }
 
 export const AutoTrackConfigSchema = z.object({
@@ -165,6 +187,16 @@ export class AutoTracker {
   // increase dropping usage below threshold vanished with ZERO user-visible mention — "notified on next message" was
   // only a console.log promise no state ever carried across turns.
   private _pendingMidLoopNotice: { usagePercent: number; sessionId?: string } | null = null;
+
+  // 🔹 ARC-C FULL-SUMMARY DI (owner request 05.12): one-way getter injected by index.ts at boot (mirrors the existing
+  // setContextGuard convention in promptPreprocessor). Stays undefined under Jest / un-booted contexts → the full-summary
+  // path degrades to telemetry-only: never throws, never imports contextGuard.js here.
+  private continuityGuardGetter: (() => ContinuityGuardView | null) | undefined = undefined;
+
+  /** ARC-C full-summary DI (owner request 05.12): wire the ContextGuard continuity-generator view in from index.ts. */
+  setContinuityGuardGetter(getter: () => ContinuityGuardView | null): void {
+    this.continuityGuardGetter = getter;
+  }
 
   constructor(config?: Partial<AutoTrackConfig>, testStorageManager?: unknown) {
     this.config = {
@@ -452,6 +484,7 @@ export class AutoTracker {
     baselineTokens: number,
     deltaEstTokens: number,
     maxTokens: number,
+    opts?: AutoCheckpointFullSummaryOpts, // ARC-C full-summary wiring (owner request 05.12) — forwarded to autoSaveSessionMemory() below
   ): Promise<{ fired: boolean; saved?: boolean; sessionId?: string }> {
     if (!this.config.autoTrackingEnabled || !maxTokens || maxTokens <= 0) {
       return { fired: false };
@@ -493,7 +526,7 @@ export class AutoTracker {
       debugLog('[MIDLOOP]', `Flushed ${flushedCount} buffered action(s)`);
     }
 
-    const saveResult = await this.autoSaveSessionMemory(cumulative, maxTokens, this.messageCount);
+    const saveResult = await this.autoSaveSessionMemory(cumulative, maxTokens, this.messageCount, opts);
     if (saveResult.saved) {
       // 🔹 FIX-A (09.10, owner GO): arm the one-shot user-visible notice HERE — previously only the console.log below
       // promised "notified on next message" while no state carried that across turns, so a crossing followed by usage
@@ -604,6 +637,7 @@ export class AutoTracker {
     currentTokens: number,
     maxTokens: number,
     messageCount: number,
+    opts?: AutoCheckpointFullSummaryOpts, // ARC-C full-summary wiring (owner request 05.12) — live turn messages + model id from the trigger site
   ): Promise<{ saved: boolean; sessionId?: string }> {
     if (!this.config.autoTrackingEnabled) {
       debugLog('[CHECKPOINT]', 'Skipped: autoTracking disabled');
@@ -650,19 +684,38 @@ export class AutoTracker {
       }
       await storage.addEntry(contextEntry);
 
-      // Owner request (05.12.2026): checkpoint trigger ALSO persists a structured session
-      // summary (same shape as the save_session_summary tool), not just the telemetry marker.
-      // Non-fatal: a summary failure must never fail the checkpoint itself.
-      try {
-        await persistGeneratedSessionSummary({
-          task_description: `Auto-checkpoint @ ${usagePercentage}% context (${currentTokens}/${maxTokens} tokens, ${messageCount} messages)`,
-          accomplishments: `Token-threshold checkpoint fired at ${usagePercentage}% — telemetry entry ${entryId}`,
-          pending_tasks: '',
-          decisions_made: '',
-          context_for_next_session: `Checkpoint entry id: ${entryId}`,
-        });
-      } catch (summaryError) {
-        console.error(`[AutoTracker] [CHECKPOINT] Structured summary save failed (non-fatal): ${summaryError instanceof Error ? summaryError.message : String(summaryError)}`);
+      // ARC-C FULL-SUMMARY (owner request 05.12): on trigger, persist a live model-generated full session memory via the
+      // canonical save path — REPLACING the former hardcoded boilerplate, which clobbered the canonical `session_summary_latest`
+      // slot on every auto-checkpoint. Keep-last-10 exclusion before summarization (Arc-C convention); proceed only when >0
+      // messages remain after exclusion AND a generator is wired in (undefined under Jest / un-booted contexts → telemetry-only).
+      const liveMessages = opts?.fullSummaryMessages ?? [];
+      if (liveMessages.length === 0) {
+        debugLog('[CHECKPOINT]', `No fullSummaryMessages supplied by trigger site — telemetry-only checkpoint (${entryId}); canonical summary slot untouched`);
+      } else {
+        const summarizable = liveMessages.slice(0, Math.max(0, liveMessages.length - 10));
+        if (summarizable.length === 0) {
+          debugLog('[CHECKPOINT]', `Only ${liveMessages.length} live message(s) available — within the keep-last-10 exclusion window; canonical summary slot untouched`);
+        } else {
+          const guard = this.continuityGuardGetter?.() ?? null;
+          if (!guard || typeof guard.generateSessionContinuity !== 'function') {
+            debugLog('[CHECKPOINT]', `No continuity generator wired (continuityGuardGetter unset or incomplete) — telemetry-only checkpoint (${entryId})`);
+          } else {
+            try {
+              const summary = await guard.generateSessionContinuity(summarizable, opts?.fallbackModelId ? { fallbackModelId: opts.fallbackModelId } : undefined);
+              if (summary) {
+                // Canonical persist — same writer the save_session_summary tool uses. Non-fatal by design below.
+                await persistGeneratedSessionSummary(summary);
+                debugLog('[CHECKPOINT]', `Full model-generated session summary persisted (${summarizable.length} messages summarized, last 10 kept verbatim)`);
+              } else {
+                // Generator returned null → SKIP persistence entirely; boilerplate must never overwrite a real session summary.
+                debugLog('[CHECKPOINT]', `generateSessionContinuity() returned null — canonical summary slot left untouched (telemetry ${entryId} only)`);
+              }
+            } catch (summaryError) {
+              // Non-fatal: a summary failure must never fail the checkpoint itself.
+              console.error(`[AutoTracker] [CHECKPOINT] Full-summary generation/persist failed (non-fatal): ${summaryError instanceof Error ? summaryError.message : String(summaryError)}`);
+            }
+          }
+        }
       }
 
       debugLog('[CHECKPOINT]', `Saved: ${entryId}`);
@@ -678,6 +731,7 @@ export class AutoTracker {
     currentTokens: number,
     maxTokens: number,
     messageCount?: number,
+    opts?: AutoCheckpointFullSummaryOpts, // ARC-C full-summary wiring (owner request 05.12) — forwarded to autoSaveSessionMemory() below
   ): Promise<{ triggered: boolean; saved: boolean; sessionId?: string }> {
     const thresholdTriggered = this.checkTokenThreshold(currentTokens, maxTokens);
 
@@ -695,7 +749,7 @@ export class AutoTracker {
     }
 
     const msgCount = messageCount ?? 0;
-    const saveResult = await this.autoSaveSessionMemory(currentTokens, maxTokens, msgCount);
+    const saveResult = await this.autoSaveSessionMemory(currentTokens, maxTokens, msgCount, opts);
 
     if (saveResult.saved) {
       debugLog('[CHECKANDSAVE]', 'Checkpoint saved successfully — transitioning to CONFIRMED');

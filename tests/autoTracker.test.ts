@@ -764,3 +764,132 @@ describe('Fix C — transitionTo() no longer clears pending warnings on any stat
     });
   });
 });
+
+
+// ==================== ARC-C FULL-SUMMARY CONTRACT (owner request 05.12) ====================
+// Canonical save-path mock — SAME registry ID autoTracker's `./sessionSummaryPersist.js` import resolves to
+// (jest.config.cjs single-dot mapper entry → <rootDir>/src/sessionSummaryPersist.ts). Deterministic in-Jest;
+// real disk/StateManager never touched. Mirrors the established pattern in tests/tier2MidLoopSave.test.ts L46.
+
+jest.mock('../src/sessionSummaryPersist.js', () => ({ persistGeneratedSessionSummary: jest.fn() }));
+const arcCPersistMock = (require('../src/sessionSummaryPersist.js') as { persistGeneratedSessionSummary: jest.Mock })
+  .persistGeneratedSessionSummary;
+
+describe('ARC-C full-summary contract on auto-checkpoint trigger (owner request 05.12)', () => {
+  type LiveMessage = Record<string, unknown>;
+  const mkMessages = (n: number): LiveMessage[] =>
+    Array.from({ length: n }, (_, i) => ({ role: 'user', content: `live turn message ${i + 1}` }));
+
+  /** > keep-last-10 exclusion window so summarization proceeds. */
+  const LIVE_MESSAGES = mkMessages(14);
+
+  /** Structurally satisfies ContinuityGuardView (autoTracker.ts L89) — no contextGuard import edge. */
+  const makeGuard = (impl: (msgs: ReadonlyArray<LiveMessage>, opts?: { fallbackModelId?: string }) => Promise<unknown>) => ({
+    generateSessionContinuity: impl,
+  });
+
+  beforeEach(() => {
+    arcCPersistMock.mockReset();
+    // default resolution: persist succeeds deterministically
+    arcCPersistMock.mockResolvedValue({ saved: true } as never);
+  });
+
+  it('trigger WITH live messages + wired generator → full model-generated summary persisted via the canonical writer (boilerplate no longer clobbers session_summary_latest)', async () => {
+    const seen: unknown[] = [];
+    class RecordingContextStorageManager { addEntry = jest.fn().mockImplementation(async (e: unknown) => { seen.push(e); }); }
+
+    const tracker = new AutoTracker({ autoTrackingEnabled: true }, RecordingContextStorageManager);
+    const generateMock = jest
+      .fn()
+      .mockResolvedValue({ taskDescription: 'ARC-C contract marker — model-generated full session memory' });
+    tracker.setContinuityGuardGetter(() => makeGuard(async (m) => generateMock(m)));
+
+    // 14 live messages → first 4 summarizable, last 10 kept verbatim (Arc-C keep-last-10 convention)
+    const res = await tracker.autoSaveSessionMemory(8_008, 10_000, 14, {
+      fullSummaryMessages: LIVE_MESSAGES,
+      fallbackModelId: 'contract-model',
+    });
+
+    expect(res.saved).toBe(true); // telemetry checkpoint still saved — marker behavior unchanged
+    expect(seen).toHaveLength(1);
+    expect(generateMock).toHaveBeenCalledTimes(1);
+    const [summarized] = generateMock.mock.calls[0];
+    expect(summarized).toHaveLength(4); // keep-last-10 exclusion applied BEFORE generation
+    expect(arcCPersistMock).toHaveBeenCalledTimes(1);
+    expect(arcCPersistMock.mock.calls[0][0].taskDescription).toBe('ARC-C contract marker — model-generated full session memory');
+  });
+
+  it('generator returning null → canonical slot left UNTOUCHED (no boilerplate clobber), telemetry checkpoint still saved', async () => {
+    const seen: unknown[] = [];
+    class RecordingContextStorageManager { addEntry = jest.fn().mockImplementation(async (e: unknown) => { seen.push(e); }); }
+
+    const tracker = new AutoTracker({ autoTrackingEnabled: true }, RecordingContextStorageManager);
+    tracker.setContinuityGuardGetter(() => makeGuard(async () => null)); // e.g. no meaningful user content / model unavailable
+
+    const res = await tracker.autoSaveSessionMemory(8_008, 10_000, 14, { fullSummaryMessages: LIVE_MESSAGES });
+
+    expect(res.saved).toBe(true);
+    expect(seen).toHaveLength(1); // telemetry entry (auto_checkpoint marker) still written
+    expect(arcCPersistMock).not.toHaveBeenCalled(); // canonical session_summary_latest slot untouched — NO clobber
+  });
+
+  it('trigger WITHOUT fullSummaryMessages (Jest / un-booted trigger sites) → telemetry-only, generator not even consulted', async () => {
+    const seen: unknown[] = [];
+    class RecordingContextStorageManager { addEntry = jest.fn().mockImplementation(async (e: unknown) => { seen.push(e); }); }
+
+    const tracker = new AutoTracker({ autoTrackingEnabled: true }, RecordingContextStorageManager);
+    const generateMock = jest.fn();
+    tracker.setContinuityGuardGetter(() => makeGuard(generateMock));
+
+    const res = await tracker.autoSaveSessionMemory(8_008, 10_000, 3); // legacy call shape — no opts at all
+
+    expect(res.saved).toBe(true);
+    expect(seen).toHaveLength(1);
+    expect(generateMock).not.toHaveBeenCalled();
+    expect(arcCPersistMock).not.toHaveBeenCalled();
+  });
+
+  it('live messages within the keep-last-10 window (≤10) → nothing summarizable, canonical slot untouched', async () => {
+    const seen: unknown[] = [];
+    class RecordingContextStorageManager { addEntry = jest.fn().mockImplementation(async (e: unknown) => { seen.push(e); }); }
+
+    const tracker = new AutoTracker({ autoTrackingEnabled: true }, RecordingContextStorageManager);
+    const generateMock = jest.fn();
+    tracker.setContinuityGuardGetter(() => makeGuard(generateMock));
+
+    // 9 live messages ≤ keep-last-10 window → summarizable slice empty by construction (autoTracker.ts L695-697)
+    const res = await tracker.autoSaveSessionMemory(8_008, 10_000, 9, { fullSummaryMessages: mkMessages(9) });
+
+    expect(res.saved).toBe(true);
+    expect(seen).toHaveLength(1); // telemetry-only checkpoint still written
+    expect(generateMock).not.toHaveBeenCalled();
+    expect(arcCPersistMock).not.toHaveBeenCalled(); // canonical slot untouched
+  });
+
+  it('generator/persist failure is non-fatal → checkpoint still saved, error logged only (never throws into the trigger site)', async () => {
+    const seen: unknown[] = [];
+    class RecordingContextStorageManager { addEntry = jest.fn().mockImplementation(async (e: unknown) => { seen.push(e); }); }
+
+    const tracker = new AutoTracker({ autoTrackingEnabled: true }, RecordingContextStorageManager);
+    tracker.setContinuityGuardGetter(() => makeGuard(async () => { throw new Error('contract: forced generation failure'); }));
+    const errSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+      // mockClear() at install time: an un-restored console.error spy from earlier in this file (L480) leaks prior call
+      // history into a later spyOn of the same property — re-run #3 read 2 stale + 1 real log, failing times(1).
+      errSpy.mockClear();
+
+
+    try {
+      const res = await tracker.autoSaveSessionMemory(8_008, 10_000, 14, { fullSummaryMessages: LIVE_MESSAGES });
+      expect(res.saved).toBe(true); // summary failure must never fail the checkpoint itself (autoTracker.ts L713-716)
+      expect(seen).toHaveLength(1);
+      // Assert WHILE the spy is still installed — mockRestore() in finally clears call history, so any post-finally
+      // errSpy assertion would structurally read 0 calls even when console.error fired (caught by first gate run 05.12).
+      expect(errSpy).toHaveBeenCalledTimes(1); // non-fatal path surfaced via console.error, not a throw into the trigger site
+      expect(arcCPersistMock).not.toHaveBeenCalled();
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+});

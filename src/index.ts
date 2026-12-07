@@ -53,7 +53,7 @@ import { buildConfigSchematics, configSchematics } from './config';
 // UNIFIED LANGUAGE v2 step 5 (27.10): boot-time UI-label bake — panel labels follow the resolved language chain
 // (persisted concrete pick → LM Studio host preference → OS locale first tag → English) instead of EN literals only.
 import { getUiLabels, readPersistedUiLanguageCode, resolvePanelUiLanguage } from './uiLabelBake'; // persistConcretePick lives in promptPreprocessor (per-turn sync — the only layer with config access)
-import { preprocess, setContextGuard } from './promptPreprocessor';
+import { preprocess, setContextGuard, getContextGetter } from './promptPreprocessor';
 import { ContextGuard } from './contextGuard';
 import { TokenStatsManager } from './tokenStatsManager';
 import { cleanupBrowserSession } from './tools/browserAutomationTools';
@@ -125,6 +125,11 @@ export function main(context: PluginContext) {
 
   // Connect ContextGuard to the prompt preprocessor
   setContextGuard(contextGuard);
+
+  // ARC-C full-summary DI (owner request 05.12): one-way getter so autoSaveSessionMemory() can persist a live model-generated
+  // session summary on checkpoint triggers — mirrors the setContextGuard convention above; NO import-cycle edge introduced
+  // (contextGuard.js is still not imported by autoTracker.ts).
+  autoTracker.setContinuityGuardGetter(getContextGetter);
   
   // Register the prompt preprocessor for Document RAG / Chat with Files
   context.withPromptPreprocessor(preprocess);

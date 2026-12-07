@@ -847,6 +847,9 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
             TokenStatsManager.getTurnBaseline(),
             TokenStatsManager.getMidLoopDeltaTokens(),
             TokenStatsManager.getMaxContextTokens(),
+            // ARC-C full-summary wiring (owner request 05.12): the live turn's messages + model id exist ONLY here at this trigger site —
+            // forward them so the mid-loop checkpoint can persist a real model-generated session summary instead of boilerplate.
+            { fullSummaryMessages: TokenStatsManager.getTurnMessages() ?? [], fallbackModelId: TokenStatsManager.getActiveChatModelId() || undefined },
           )
           .catch((err) => console.error('[AutoTracker] [MIDLOOP] Guard evaluation failed (non-fatal):', err));
       } catch (err) {

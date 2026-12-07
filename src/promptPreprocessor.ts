@@ -1076,7 +1076,9 @@ export async function preprocess(
         let snapshotSaved = false;
         let snapshotSessionId: string | undefined; // 🔹 F1 — id for the one-shot user-visible notice below
         try {
-          const saveResult = await autoTracker.autoSaveSessionMemory(tokenCount, maxTokens, messageCount);
+          // ARC-C full-summary wiring (owner request 05.12): pass the live turn's messages + model id so the pre-compression checkpoint
+          // persists a real model-generated session summary instead of boilerplate (safeMessages/activeModelId are this function's locals).
+          const saveResult = await autoTracker.autoSaveSessionMemory(tokenCount, maxTokens, messageCount, { fullSummaryMessages: safeMessages, fallbackModelId: activeModelId || undefined });
           snapshotSaved = !!saveResult?.saved;
           if (snapshotSaved) {
             snapshotSessionId = saveResult.sessionId; // 🔹 F1
@@ -1382,12 +1384,28 @@ export async function preprocess(
               console.log(`[AutoTracker] ✅ Flushed ${flushedCount} buffered action(s)`);
             }
             
-            // Then save session memory directly
-            const saveResult = await autoTracker.autoSaveSessionMemory(
-              tokenCount, 
-              maxTokens, 
-              messageCount
-            );
+            // Then save session memory directly — ARC-C full-summary wiring (owner request 05.12): live messages + model id from this turn's scope.
+
+            // 🔹 ARC-C (owner request 05.12): self-contained acquisition — `safeMessages`/`activeModelId` are declared in the
+            // outer pullHistory() block and NOT visible in this YES-reply scope (TS2304, owner typecheck gate run #4). Fresh copy per SDK contract.
+            let yesLiveMessages: { role?: string; content?: unknown; [key: string]: unknown }[] = [];
+            try {
+                const yesHistory = await ctl.pullHistory();
+                yesLiveMessages = ((yesHistory?.getMessagesArray() as unknown) ?? []) as { role?: string; content?: unknown; [key: string]: unknown }[];
+            } catch {
+                /* non-fatal — empty span degrades to telemetry-only checkpoint */
+            }
+            let yesActiveModelId = '';
+            const yesLlmClient = ctl.client?.llm;
+            if (yesLlmClient && typeof yesLlmClient.model === 'function') {
+                try {
+                    const typedYesModel = await yesLlmClient.model();
+                    yesActiveModelId = (typedYesModel as LLMModelWithOptionalFields).modelKey || (typedYesModel as LLMModelWithOptionalFields).id || '';
+                } catch { /* non-fatal — omit fallbackModelId */ }
+
+            }
+            const saveResult = await autoTracker.autoSaveSessionMemory(tokenCount, maxTokens, messageCount, { fullSummaryMessages: yesLiveMessages, fallbackModelId: yesActiveModelId || undefined });
+
             
             if (saveResult.saved) {
               console.log(`[AutoTracker] ✅ Session memory checkpoint saved: ${saveResult.sessionId}`);
