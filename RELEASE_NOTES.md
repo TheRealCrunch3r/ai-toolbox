@@ -5,7 +5,7 @@ Full history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (
 
 | Version | Date | What shipped |
 |---|---|---|
-| **v1.9.26** | 07.12.2026 | Version-move release: AB-v2 compression layer removed (runtime compaction owned by ctx-zipper) · child-stream 10 MB caps (02.12) · ARC-C non-fatal model-generated session summaries at all three auto-checkpoint trigger sites · canon 86 suites / 1309 tests · manifest rev 1. |
+| **v1.9.26** | 07.12.2026 | Version-move release: AB-v2 compression layer removed (runtime compaction owned by ctx-zipper) · child-stream 10 MB caps (02.12) · ARC-C non-fatal model-generated session summaries at all three auto-checkpoint trigger sites · canon 86 suites / 1314 tests · manifest rev 1. |
 | **v1.9.25** | 18.11.2026 | Version-move release (`bf1605e`): `run_powershell` win32 spawn fix — cmd-intermediated via `useShell=true` (direct Electron→pwsh spawn killed native grandchildren) · pwsh 7.x preferred with 5.1 fallback (`resolveShellExe()`) · docs re-stamped to then-current canon. |
 | **v1.9.24** | 06.11.2026 | Budget-Guard context-limit protection: M1 pre-read advisory, M2 spill cap (92 %), M3 insurance auto-persist at 85 %. Master switch ON by default; OFF restores legacy behavior byte-identically. Settings rows localized in all 5 locales. |
 | **v1.9.23** | 04.11.2026 | New read-only `memory_recall` tool (ID-first index/fetch over context entries, memory facts, sessions index). Docs line-ending + table repair sweep across all five READMEs. |

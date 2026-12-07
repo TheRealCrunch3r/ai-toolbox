@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一体化自主 AI Agent & 工具插件</h1><hr/>
 <b>117 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.26-2f80ed?style=plastic" alt="version v1.9.26"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-86%20suites%20%C2%B7%201309%20green-3fb950?style=plastic" alt="tests 86 suites · 1309 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.26-2f80ed?style=plastic" alt="version v1.9.26"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-86%20suites%20%C2%B7%201314%20green-3fb950?style=plastic" alt="tests 86 suites · 1314 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,7 +16,7 @@
 
 **117 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> `v1.9.26` · `117 个即用工具` · `1309 项测试通过（86 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
+> `v1.9.26` · `117 个即用工具` · `1314 项测试通过（86 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
 > ⚠️ **译文声明** —— 本文件为 [README.md](README.md) 的简体中文版。英文版为准（canonical），如有出入以 README.md 为准；原文变更时请同步更新本文件。
 
@@ -61,7 +61,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 | ✅ **AST 级重构**（重命名、移动函数、清理无用 import）—— 语法安全变换带自动回滚，不是字符串编辑 |
 | ✅ **真正的 RAG：** 基于 PDF / DOCX / XLSX 的本地向量索引，带页级溯源 —— 不只是关键词搜索 |
 | ✅ **图像与数据可视化：** 对截图和屏幕捕捉做 OCR、图片元数据 + 对比、图表生成 |
-| ✅ **117 个工具** vs ~49 —— 由 86 个套件共 1309 项通过的测试支撑 |
+| ✅ **117 个工具** vs ~49 —— 由 86 个套件共 1314 项通过的测试支撑 |
 | ✅ **崩溃 resilient 的写入 + 失败回滚：** 一次失败的编辑永远不会损坏你的文件 |
 
 我们此前的 i18n 缺口已关闭：**现在提供 5 种语言**（en · de · es · zh-CN · zh-TW），每种都是完整翻译集 —— 并且有反 stub 测试守护套件，保证别名/回退语言不会静默退化。我们宁可直接告诉你，也不假装它不存在。
@@ -116,7 +116,7 @@ PDF、Word 文档与电子表格 → **本地语义向量搜索**（数据不出
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 86 suites / 1309 tests green (v1.9.26)
+npm test                        # full suite: 86 suites / 1314 tests green (v1.9.26)
 ```
 
 ---
@@ -185,7 +185,7 @@ npm test                        # full suite: 86 suites / 1309 tests green (v1.9
 
 | 版本 | 头条 |
 |---|---|
-| **v1.9.26** | 🗜️ 移除 AB-v2 压缩层 —— 运行时压缩由 ctx-zipper 负责 · 子流 10 MB 上限（02.12）· ARC-C：三个自动检查点触发点均生成模型驱动的阶段摘要 · 正典 86 套件 / 1309 测试 · 清单 rev 1 |
+| **v1.9.26** | 🗜️ 移除 AB-v2 压缩层 —— 运行时压缩由 ctx-zipper 负责 · 子流 10 MB 上限（02.12）· ARC-C：三个自动检查点触发点均生成模型驱动的阶段摘要 · 正典 86 套件 / 1314 测试 · 清单 rev 1 |
 | **v1.9.25** | ⚙️ `run_powershell` win32 进程启动修复 —— 经 cmd 中转（`useShell=true`）（直接 Electron→pwsh 启动会杀死原生子进程）· 优先 pwsh 7.x，5.1 回退（`resolveShellExe()`）· 文档重新标注 |
 | **v1.9.24** | 💰 Budget-Guard 上下文限制保护已交付并发布 —— M1 预读咨询门（`read_file` / `read_document`：当预测用量将超过 80 % 时，返回自描述的预算咨询而非完整转储）、M2 感知预算的溢出上限（溢出边缘 92 %，安全边际 8 %）、M3 保险式会话记忆自动持久化于 85 % —— 主开关默认开启，显式关闭可恢复字节级相同的旧行为；五个设置行在所有语言中均已本地化 · 🧪 新测试套件 `tests/budgetGuard.test.ts`（+1 套件 / +18 测试 → 基准 **83 个套件 / 1234 项测试**，固定密度 1.307–1.670 c/tok） |
 | **v1.9.23** | 🧠 `memory_recall` 只读工具 —— ID-first 的索引/取回，覆盖上下文条目、记忆事实与会话索引（自描述缺失原因；含字节恒等性钉固的密封测试套件）· 📚 全部文档重戳至实时基准 *82 个套件 / 1216 项测试* + MD 根因修复扫掠 |

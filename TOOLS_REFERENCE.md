@@ -1,6 +1,6 @@
 # 🛠️ AI Toolbox — Complete Tool Reference
 
-> **Current state:** v1.9.26 · manifest rev 1 · canon **86 suites / 1309 tests** · **117 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
+> **Current state:** v1.9.26 · manifest rev 1 · canon **86 suites / 1314 tests** · **117 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
 > Audited against live code (`src/tools/*.ts` + `toolsProvider.ts`): 115 tool definitions across 23 module files, declarative registry pattern; per-module tables last fully re-audited 28.09 and kept current through v1.9.24.
 > Version history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (older volumes).
 
@@ -561,8 +561,8 @@ any     → blocked      ← blocked → pending (retry)
 
 | Tool | Description |
 |------|-------------|
-| `create_plan` | Create a new execution plan with goal and ordered steps (1-30 steps, 500 chars max each). Replaces any existing active plan. Returns `planId`, `goal`, and `stepCount`. |
-| `get_plan` | Return the active plan details including goal, all step statuses, completion percentage, elapsed time since creation, and timestamps. Returns `null` if no plan exists. |
+| `create_plan` | Create a new execution plan with goal and ordered steps (1-30 steps, 500 chars max each) — steps must be PLAIN TEXT: serialized-JSON-looking fragments are rejected at input time with an actionable error (PLAN-INTEGRITY guard, 07.12). Plans accumulate in the working-state store until closed: auto-removed when the last step reaches `done`; abandoned/superseded plans stay until explicitly removed via `remove_plan`. Returns `planId`, `goal`, and `stepCount`. |
+| `get_plan` | Return the most recently created plan's details: goal, all step statuses, completion metrics, elapsed time, and timestamps — plus a non-destructive `staleness` flag when untouched for >7 days (abandoned-arc hint; never removes data). Returns `null` if no plan exists. Read-only: the store is never modified by this call. |
 | `update_plan_step` | Update a single step's status according to state machine rules (`pending→in_progress→done`, any→blocked, blocked→pending). Requires `note` when marking as `blocked`. Returns completion metrics including `completedSteps`, `totalSteps`, and `allDone` boolean — **and auto-removes the plan from the working-state store at natural completion** (every step done; blocked/partial plans are never auto-removed, test-pinned). |
 | `remove_plan` | Confirm-gated removal of a plan from the working-state store (PLAN-REMOVAL arc, 05.10): dry-run preview by default — set `confirm=true` to actually remove. Use for unfinished plans; naturally completed plans are already auto-removed at completion by `update_plan_step`. Terminal response carries full stats + goal as provenance (house rule: no archive layer). |
 

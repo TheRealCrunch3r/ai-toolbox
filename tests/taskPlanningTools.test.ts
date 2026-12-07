@@ -336,3 +336,112 @@ describe('task planning tools — supersede-on-close-out (FIX-B 14.10)', () => {
     expect(fs.readFileSync(memPath).equals(before)).toBe(true); // zero retirement = zero writes (save skipped)
   });
 });
+
+
+// ==================== PLAN-INTEGRITY + STALENESS (07.12): input-integrity guard & non-destructive staleness hint ====================
+/**
+ * Root-cause pins — 05.12 corruption incident + doc/impl mismatch:
+ * A) create_plan rejects JSON-object/array-looking step strings with a clean failure envelope and persists NOTHING to disk (the stringified
+ *    truncated fragment `'{"step": 1"}]'` once persisted verbatim → immortal record that hijacked get_plan permanently).
+ * B) the tool description now documents true append + close-out semantics ('replaces the old one' gone); asserted via behavior, not prose.
+ * C) get_plan carries a non-destructive staleness flag (updatedAt > 7 days) — pure advisory; store bytes stay untouched through this path.
+ */
+
+describe('task planning tools — input integrity + staleness hint (07.12)', () => {
+  let tmpDir: string;
+  let byName: Map<string, PlanToolStub>;
+
+  const invoke = async (name: string, args: Record<string, unknown> = {}): Promise<ToolEnvelope> => {
+    const t = byName.get(name);
+    if (!t || !t.implementation) throw new Error(`tool '${name}' missing or lacks implementation`);
+    return await t.implementation(args);
+  };
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'planinteg-'));
+    expect(setWorkingDir(tmpDir)).toBe(true); // point ALL plan storage at the isolated dir
+    const tools = registerTaskPlanningTools(null as unknown as PluginConfig) as unknown as PlanToolStub[];
+    byName = new Map(tools.map((t) => [t.name, t]));
+  });
+
+  afterEach(() => {
+    resetWorkingDir(); // established convention — never leak CWD state between tests
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  const makePlan = async (steps: string[]): Promise<string> => {
+    const res = await invoke('create_plan', { goal: `goal (${steps.length} steps)`, steps });
+    expect(res.success).toBe(true);
+    return String((res.data as { planId?: string }).planId ?? '');
+  };
+
+  it('A1: create_plan rejects the 05.12 corruption shape (stringified JSON fragment step) with a clean error — nothing persisted', async () => {
+    const res = await invoke('create_plan', { goal: 'corruption-shape repro', steps: ['{"step": 1"}]'] });
+
+    expect(res.success).toBe(false);
+    expect(String(res.error)).toContain('plain-text'); // actionable envelope, no throw
+    // The rejected create must not persist anything — the file may be absent or hold zero plans (garbage once lived here forever)
+    const storeExists = fs.existsSync(planFileOf(tmpDir));
+    expect(storeExists ? Object.keys(readStore(tmpDir)) : []).toEqual([]);
+  });
+
+  it('A2: array-fragment-looking steps are rejected; plain text with MIDDLE braces is ACCEPTED (narrow both-ends predicate)', async () => {
+    const bad = await invoke('create_plan', { goal: 'array fragment repro', steps: ['["a", "b"]'] });
+    expect(bad.success).toBe(false);
+
+    // Narrow-predicate boundary: only BOTH ends matching gets rejected — a step merely mentioning braces still passes
+    const okId = await makePlan(['fix parser for input {} edge cases', 'run the gate trio']);
+    expect(okId.length).toBeGreaterThan(0);
+    expect(Object.keys(readStore(tmpDir))).toEqual([okId]); // exactly one plan persisted, sibling-free
+  });
+
+  it('C1: get_plan flags a plan untouched for >7 days as stale (updatedAt-manipulated) — store bytes remain untouched', async () => {
+    const id = await makePlan(['abandoned arc step']);
+    const file = planFileOf(tmpDir);
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as { plans: Record<string, { updatedAt: number }> };
+    const agedMs = 8 * 24 * 60 * 60 * 1000; // >7d threshold with margin (createdAt untouched — the flag keys off updatedAt)
+    parsed.plans[id].updatedAt -= agedMs;
+    fs.writeFileSync(file, JSON.stringify({ version: 1, plans: parsed.plans }), 'utf-8');
+
+    const bytesBefore = fs.readFileSync(file);
+    const g = await invoke('get_plan');
+    expect(fs.readFileSync(file).equals(bytesBefore)).toBe(true); // get_plan is a pure reader even with the flag — no write side effect
+    expect(g.success).toBe(true);
+    const data = g.data as { planId?: string; staleness?: Json };
+    expect(String(data.planId ?? '')).toBe(id); // still surfaced (newest-by-creation semantics unchanged)
+    const stale = data.staleness as { stale: boolean; lastUpdatedAt?: string; note?: string };
+    expect(stale.stale).toBe(true);
+    expect(typeof stale.lastUpdatedAt).toBe('string');
+    expect(String(stale.note ?? '')).toContain('STALE');
+  });
+
+  it('C2: fresh plans carry staleness {stale:false} and stay UNFLAGGED one minute before the threshold', async () => {
+    const id = await makePlan(['fresh step']);
+    const g = await invoke('get_plan');
+    const data = g.data as { planId?: string; staleness?: Json };
+    expect(String(data.planId ?? '')).toBe(id);
+    expect((data.staleness as { stale: boolean }).stale).toBe(false);
+
+    // 7d − 60s below the threshold → still fresh (boundary direction pinned both ways)
+    const file = planFileOf(tmpDir);
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as { plans: Record<string, { updatedAt: number }> };
+    parsed.plans[id].updatedAt -= 7 * 24 * 60 * 60 * 1000 - 60_000;
+    fs.writeFileSync(file, JSON.stringify({ version: 1, plans: parsed.plans }), 'utf-8');
+
+    const g2 = await invoke('get_plan');
+    expect(((g2.data as { staleness?: Json }).staleness as { stale: boolean }).stale).toBe(false);
+  });
+
+  it('B: create_plan no longer claims replacement semantics — plans ACCUMULATE until closed (append + explicit close-out)', async () => {
+    const byNameTools = registerTaskPlanningTools(null as unknown as PluginConfig) as unknown as Array<{ name: string; description?: string }>;
+    const desc = String(byNameTools.find((t) => t.name === 'create_plan')?.description ?? '');
+    expect(desc).not.toContain('replaces the old one'); // the 07.12 doc/impl mismatch is gone
+    expect(desc.toLowerCase()).toContain('accumulate');
+
+    // Behavioral truth: creating a second plan does NOT evict the first (previously documented as replace — pinned via behavior, not prose)
+    const first = await makePlan(['first arc step']);
+    const second = await makePlan(['second arc step']);
+    expect(second).not.toBe(first);
+    expect(Object.keys(readStore(tmpDir)).sort()).toEqual([first, second].sort()); // both live in the store until closed
+  });
+});

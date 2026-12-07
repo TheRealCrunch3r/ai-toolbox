@@ -216,7 +216,7 @@ export function registerTaskPlanningTools(_config: PluginConfig): Tool[] {
     name: 'create_plan',
     description: `Creates or replaces the current session's execution plan — an ordered list of concrete steps toward a goal.
 USE WHEN: A task requires multiple actions to complete. Create the plan, then execute each step with your tools (file operations, bash terminal, etc.).
-RULES: Each step must be a clear, actionable description (1-500 chars). Only one plan can be active at a time; creating a new plan replaces the old one.
+RULES: Each step must be a clear, actionable PLAIN-TEXT description (1-500 chars) — never a JSON string or serialized fragment (steps that look like whole {...} objects / [...] arrays are rejected by the tool). Plans accumulate in the working-state store until closed: auto-removed when the LAST step reaches "done"; abandoned/superseded plans stay until explicitly removed via remove_plan; get_plan always surfaces the most recently created one as the active plan (and flags it stale after 7 days without an update).
 EXAMPLE: create_plan({ goal: "Refactor auth module", steps: ["Read current auth.ts file", "Identify refactoring opportunities", "Implement changes", "Run tests to verify"] })`,
     parameters: {
       goal: z.string().min(1).max(2000).describe('The overall goal or task the plan aims to achieve'),
@@ -227,6 +227,23 @@ EXAMPLE: create_plan({ goal: "Refactor auth module", steps: ["Read current auth.
       readonly steps: string[]; 
     }) => {
       try {
+        // 🔹 PLAN-INTEGRITY (07.12): input-side schema-drift guard — the 05.12 corruption incident proved a stringified/truncated JSON
+        // fragment passes z.string().min(1).max(500) and persists verbatim as a step whose status can NEVER reach "done", so its record is
+        // immortal (auto-close structurally unreachable; get_plan surfaces it forever as the newest plan). Reject serialized-JSON-looking
+        // steps up front, fail loud + actionable — nothing below executes, the store never changes. Predicate: first char { or [ AND contains
+        // a quote AND ends with }, ] or " — covers complete objects/arrays AND TRUNCATED fragments (the actual incident shape
+        // '{"step": 1"}]' ends in ']', so a plain both-ends rule would have let it through). Deliberately narrow: steps merely containing
+        // braces mid-text ("fix parser for input {}") or tag-style prefixes without quotes ('[owner] approve X') still pass.
+        const offender = steps.find((s) => {
+          const t = s.trim();
+          if (t.length < 2 || (t[0] !== '{' && t[0] !== '[')) return false;
+          return t.includes('"') && (t.endsWith('}') || t.endsWith(']') || t.endsWith('"'));
+        });
+        if (offender !== undefined) {
+          const clipped = offender.length > 80 ? `${offender.slice(0, 80)}…` : offender;
+          return { success: false, error: `Invalid step "${clipped}" — it looks like a JSON object/array fragment. Each step must be a plain-text description: pass the steps array as separate strings, never one serialized/JSON string.` };
+        }
+
         const plans = await storageManager.load();
         const id = storageManager.createPlanId();
         
@@ -419,6 +436,13 @@ EXAMPLE: get_plan()`,
         const inProgressSteps = plan.steps.filter(s => s.status === 'in_progress').length;
         const pendingSteps = plan.steps.length - completedSteps - blockedSteps - inProgressSteps;
 
+        // 🔹 PLAN-STALENESS (07.12): non-destructive staleness hint — auto-close only fires when the last step reaches "done" IN-STORE, so any
+        // arc that ended out-of-band or was abandoned lingers as a structurally-valid partial plan; get_plan previously surfaced it as fully
+        // active with no signal of its age. Flagged (NEVER removed) after 7 days without an update — the store stays owner-data-safe and
+        // remove_plan remains the only deletion path, per PLAN-HYGIENE house rule. Pure computation; additive field only.
+        const STALE_AFTER_MS = 7 * 24 * 60 * 60 * 1000; // 7 days — mirrors the ARC-RESTORE staleness convention (restoreSessionContextTool)
+        const isStale = Date.now() - plan.updatedAt > STALE_AFTER_MS;
+
         // Calculate elapsed time since creation (human-readable)
         const createdAtMs = plan.createdAt;
         const elapsedMs = Date.now() - createdAtMs;
@@ -452,6 +476,9 @@ EXAMPLE: get_plan()`,
               totalSteps: plan.steps.length,
               completionPercentage: Math.round((completedSteps / plan.steps.length) * 100),
             },
+            staleness: isStale
+              ? { stale: true, lastUpdatedAt: new Date(plan.updatedAt).toISOString(), note: 'STALE — not updated in over 7 days; likely an abandoned/superseded arc. Verify it still reflects current work before acting on it; remove_plan if no longer relevant.' }
+              : { stale: false },
             timestamps: {
               createdAt: new Date(createdAtMs).toISOString(),
               updatedAt: new Date(plan.updatedAt).toISOString(),
