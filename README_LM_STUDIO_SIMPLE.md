@@ -11,7 +11,7 @@
 
 **117 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG; **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.25` · `117 ready-made tools` · `1304 tests green (86 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.26` · `117 ready-made tools` · `1309 tests green (86 suites)` · `5 locales` · `MIT` · `Node 20+`
 🌐 Full README (English): https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.md
 
 <div align="center"><table><tr><td style="border-left:4px solid #d1242f; padding:8px 16px;"><b>⚠️ LM Studio does NOT support automatic updates.</b><br/>If you encounter issues, update manually first: remove the current version and re-download from the plugin website. Note that LM Studio may show an "already installed" tooltip even if your version is outdated.</td></tr></table></div>
@@ -53,7 +53,7 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | ✅ **AST-level refactoring** (rename, move functions, dead-import cleanup) — syntax-safe transforms with auto-rollback, not string edits |
 | ✅ **Real RAG:** local vector index over PDF / DOCX / XLSX with page-level provenance — not just keyword search |
 | ✅ **Image & data viz:** OCR on screenshots and captures, image metadata + comparison, chart generation |
-| ✅ **117 tools** vs ~49 — backed by 1304 passing tests across 86 suites |
+| ✅ **117 tools** vs ~49 — backed by 1309 passing tests across 86 suites |
 | ✅ **Crash-resilient writes + rollback on failure:** a botched edit can never corrupt your file |
 
 Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh-CN · zh-TW), each a full translation set — and anti-stub tests guard the suite so alias/fallback languages can never silently regress. We'd rather tell you than pretend it doesn't exist.
@@ -108,7 +108,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 86 suites / 1304 tests green (v1.9.25)
+npm test                        # full suite: 86 suites / 1309 tests green (v1.9.26)
 ```
 
 ---
@@ -182,6 +182,8 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 
 | Version | Headline |
 |---|---|
+| **v1.9.26** | 🗜️ AB-v2 compression layer removed — runtime compaction owned by ctx-zipper · child-stream 10 MB caps (02.12) · ARC-C: model-generated session summaries at all three auto-checkpoint trigger sites · canon 86 suites / 1309 tests · manifest rev 1 |
+| **v1.9.25** | ⚙️ `run_powershell` win32 spawn fix — cmd-intermediated launch via `useShell=true` (direct Electron→pwsh spawn killed native grandchildren) · pwsh 7.x preferred with 5.1 fallback (`resolveShellExe()`) · docs re-stamped |
 | **v1.9.24** | 💰 Budget-Guard context-limit protection — M1 pre-read advisory gate (`read_file` / `read_document`: self-describing budget advisory instead of a full dump when projected usage would cross 80 %), M2 budget-aware spill cap (spill edge 92 %, safety margin 8 %), M3 insurance session-memory auto-persist at 85 % — master switch ON by default, explicit OFF restores legacy behavior byte-identically; all five settings rows localized in every locale · 🧪 NEW suite `tests/budgetGuard.test.ts` (+1 suite / +18 tests → canon **83 suites / 1234 tests**, pinned densities 1.307–1.670 c/tok; superseded 07.11 by the apply_patch ship — canon now **84 suites / 1262 tests** · 116 tools) |
 | **v1.9.23** | 🧠 `memory_recall` read-only tool — ID-first index/fetch across context entries, memory facts & the sessions index (self-describing misses; hermetic byte-identity-pinned suite) · 📚 all docs re-stamped to live canon *82 suites / 1216 tests* + root-cause MD repair sweep |
 | **v1.9.22** | 🏷️ Version-move release closing the CTX-EST A arc — provenance of the shared-density estimator settled by live probe on qwen3.8-27b-ud (band 1.307–1.670 chars/token, `BIAS`/`FLOOR` values unchanged; comments-only delta in `tokenStatsManager.ts`) · 📚 full docs sync to canon **80 suites / 1193 tests** across all live surfaces · 🔒 updateChecker suite hardened — version literals baseline-independent (`offsetLocalVersion()`), so future moves need no test edits |
