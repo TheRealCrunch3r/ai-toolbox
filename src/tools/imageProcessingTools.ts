@@ -9,7 +9,10 @@ import * as path from 'path';
 import * as os from 'os';
 import { atomicWriteBinaryFile } from '../utils/atomicWrite.js';  // ← Shared atomic write utility for binary files
 import type { PluginConfig } from '../config.js';
-import { getAttachment, listAttachments } from '../attachmentManager.js';
+import { getAttachment, listAttachments, isAttached } from '../attachmentManager.js';
+
+/** Supported image extensions — single source of truth (BUG #3 fix, 08.12: was duplicated per resolution path). */
+const VALID_IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tiff', '.webp'];
 
 // ==================== Typed Params Interfaces ====================
 
@@ -109,9 +112,13 @@ async function resolveAttachmentFile(inputPath: string): Promise<string | null> 
   const attachment = getAttachment(fileName);
   if (!attachment) return null;
 
-  // Typed interface matching LM Studio SDK's FileHandle (see promptPreprocessor.ts extractPdfText)
+  // Typed interface matching LM Studio SDK's FileHandle (see promptPreprocessor.ts extractPdfText).
+  // BUG #4 fix (08.12, live-proof): the shipped SDK (index.d.ts:2981) exposes getFilePath() → absolute disk path
+  // and has NO readFile()/read() members — that's why attachment resolution always failed live while unit tests
+  // with fake handles passed. Prefer the host path (no temp copy needed at all); keep legacy fallbacks.
   type FileHandleWithReadFile = {
     name: string;
+    getFilePath?: () => Promise<string>;
     readFile?: () => Promise<Buffer>;
     read?: () => Promise<unknown>;
   };
@@ -119,6 +126,17 @@ async function resolveAttachmentFile(inputPath: string): Promise<string | null> 
   const handle = attachment as unknown as FileHandleWithReadFile;
 
   try {
+    // Primary method (current SDK): direct host path for locally stored attachments
+    if (typeof handle.getFilePath === 'function') {
+      try {
+        const diskPath = await handle.getFilePath();
+        if (diskPath && fs.existsSync(diskPath)) {
+          console.log(`[AI Toolbox] Attachment "${fileName}" → host file path: ${diskPath}`);
+          return diskPath;
+        }
+      } catch { /* base64/remote namespace or transient failure — fall through to read methods */ }
+    }
+
     let buffer: Buffer;
 
     if (handle.readFile) {
@@ -153,34 +171,66 @@ async function resolveAttachmentFile(inputPath: string): Promise<string | null> 
   }
 }
 
+/** Small delay helper for the bounded temp-write grace window below (BUG #2 fix). */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Bounded retry window: give an async in-flight temp write up to ~500ms to materialize before giving up. */
+const ATTACH_GRACE_ATTEMPTS = 5;
+const ATTACH_GRACE_INTERVAL_MS = 100;
+
+/**
+ * Single validation checkpoint (BUG #3 fix, 08.12): file-ness + size limit + supported extension were each
+ * checked twice with diverging error strings ("Path is not a file" vs "Resolved attachment is not a file"),
+ * so the same defect produced two different errors depending on resolution strategy. One checkpoint now.
+ */
+function checkImageConstraints(resolvedPath: string, maxSizeBytes: number): { ok: true } | { ok: false; error: string } {
+  const stat = fs.statSync(resolvedPath);
+
+  // Verify it's a file (not directory)
+  if (!stat.isFile()) {
+    return { ok: false, error: `Resolved path is not a file: ${resolvedPath}` };
+  }
+
+  // Check size limit
+  if (stat.size > maxSizeBytes) {
+    return { ok: false, error: `Image exceeds maximum size of ${(maxSizeBytes / 1024 / 1024).toFixed(0)}MB` };
+  }
+
+  // Validate extension against the shared list
+  const ext = path.extname(resolvedPath).toLowerCase();
+  if (!VALID_IMAGE_EXTENSIONS.includes(ext)) {
+    return { ok: false, error: `Unsupported image format: ${ext}. Supported: ${VALID_IMAGE_EXTENSIONS.join(', ')}` };
+  }
+
+  return { ok: true };
+}
+
 /** Validate image file exists and is within size limits. Returns resolved path for downstream use. */
 async function validateImageFile(imagePath: string, maxSizeBytes: number = 50 * 1024 * 1024): Promise<{
   valid: boolean;
   error?: string;
   resolvedPath?: string;
 }> {
+  const fileName = path.basename(imagePath);
+
   // Strategy 1: Sync filesystem resolution (fast path for real files)
-  const resolvedPath = resolveImagePath(imagePath);
-  if (resolvedPath && fs.existsSync(resolvedPath)) {
-    const stat = fs.statSync(resolvedPath);
-    
-    // Verify it's a file (not directory)
-    if (!stat.isFile()) {
-      return { valid: false, error: `Path is not a file: ${imagePath}` };
-    }
+  let resolvedPath = resolveImagePath(imagePath);
 
-    // Check size limit
-    if (stat.size > maxSizeBytes) {
-      return { valid: false, error: `Image exceeds maximum size of ${(maxSizeBytes / 1024 / 1024).toFixed(0)}MB` };
+  // BUG #2 fix (08.12): the sync scan can race with an async temp-write of a freshly registered attachment
+  // (the file materializes moments after registration). When the session store knows this name, grant a
+  // bounded grace window — re-scanning via resolveImagePath keeps all strategy-2 logic in one place.
+  if (!resolvedPath && isAttached(fileName)) {
+    for (let attempt = 1; attempt <= ATTACH_GRACE_ATTEMPTS && !resolvedPath; attempt++) {
+      await sleep(ATTACH_GRACE_INTERVAL_MS);
+      resolvedPath = resolveImagePath(imagePath);
     }
+  }
 
-    // Validate extension
-    const ext = path.extname(resolvedPath).toLowerCase();
-    const validExtensions = ['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tiff', '.webp'];
-    if (!validExtensions.includes(ext)) {
-      return { valid: false, error: `Unsupported image format: ${ext}. Supported: ${validExtensions.join(', ')}` };
-    }
-
+  if (resolvedPath) {
+    const constraints = checkImageConstraints(resolvedPath, maxSizeBytes);
+    if (!constraints.ok) return { valid: false, error: constraints.error };
     return { valid: true, resolvedPath };
   }
 
@@ -190,33 +240,20 @@ async function validateImageFile(imagePath: string, maxSizeBytes: number = 50 * 
     console.log(`[AI Toolbox] Sync path not found. Trying attachment resolution for "${imagePath}"...`);
     const attachmentPath = await resolveAttachmentFile(imagePath);
     if (attachmentPath && fs.existsSync(attachmentPath)) {
-      const stat = fs.statSync(attachmentPath);
-
-      // Verify it's a file (not directory)
-      if (!stat.isFile()) {
-        return { valid: false, error: `Resolved attachment is not a file: ${imagePath}` };
-      }
-
-      // Check size limit
-      if (stat.size > maxSizeBytes) {
-        return { valid: false, error: `Image exceeds maximum size of ${(maxSizeBytes / 1024 / 1024).toFixed(0)}MB` };
-      }
-
-      // Validate extension
-      const ext = path.extname(attachmentPath).toLowerCase();
-      const validExtensions = ['.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tiff', '.webp'];
-      if (!validExtensions.includes(ext)) {
-        return { valid: false, error: `Unsupported image format: ${ext}. Supported: ${validExtensions.join(', ')}` };
-      }
-
+      const constraints = checkImageConstraints(attachmentPath, maxSizeBytes);
+      if (!constraints.ok) return { valid: false, error: constraints.error };
       return { valid: true, resolvedPath: attachmentPath };
     }
   }
 
-  // Strategy 3: Not found — provide helpful error context
-  return { 
-    valid: false, 
-    error: `Image file not found: ${imagePath}\nHint: If this is an attachment, ensure it was uploaded with the correct filename. Available attachments in session: ${availableAttachments.join(', ') || 'none'}` 
+  // Strategy 3: Not found — provide helpful error context listing every probed location (08.12 enrichment)
+  const probed = [
+    path.isAbsolute(imagePath) ? imagePath : path.resolve(process.cwd(), imagePath),
+    ...[os.tmpdir(), path.join(os.tmpdir(), 'lmstudio'), path.join(os.tmpdir(), 'ai-toolbox')].map((d) => path.join(d, fileName)),
+  ];
+  return {
+    valid: false,
+    error: `Image file not found: ${imagePath}\nProbed locations:\n${probed.map((p) => `- ${p}`).join('\n')}\nRegistered attachments in session (persistent across turns): ${availableAttachments.join(', ') || 'none'}`
   };
 }
 

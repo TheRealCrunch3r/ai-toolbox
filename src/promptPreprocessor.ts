@@ -9,7 +9,7 @@ import { type ChatMessage, type FileHandle, type PromptPreprocessorController } 
 import { configSchematics } from './config';
 import pdfParse from 'pdf-parse';
 import type { ContextGuard } from './contextGuard';
-import { setAttachments, listAttachments } from './attachmentManager';
+import { setAttachments, listCurrentTurnAttachments } from './attachmentManager';
 // i18n-CONFIRM arc (06.10): confirmation prompts follow the user's configured language ("🌐 Language" menu);
 // acceptance stays multilingual via the derived union sets — single source of truth in src/locales/.
 import { getConfirmationWords, ALL_CONFIRM_WORDS, ALL_DECLINE_WORDS, getRuntimeTexts, LANGUAGE_DISPLAY_NAMES, fillTemplate } from './locales';
@@ -1444,7 +1444,9 @@ export async function preprocess(
   let attachmentNotice = '';
   if (allFiles.length > 0) {
     // UNIFIED LANGUAGE v2 (step 4): title + lead-in from the per-turn RuntimeTexts (en render byte-identical).
-    const fileNames = listAttachments();
+    // Per-turn notice lists THIS message's attachments only; the attachmentManager store itself is
+    // session-wide (BUG #1 fix, 08.12) so tools can still resolve images attached on earlier turns.
+    const fileNames = listCurrentTurnAttachments();
     attachmentNotice = `\n\n${rt.attachedFilesTitle}\n${rt.attachedFilesLead}\n${fileNames.map(name => `- ${name}`).join('\n')}`;
   }
   
