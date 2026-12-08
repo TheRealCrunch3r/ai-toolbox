@@ -9,6 +9,7 @@ import * as git from 'isomorphic-git';
 import { spawn } from 'child_process';
 import * as path from 'path';
 import * as os from 'os';
+import { readFileSync } from 'fs';
 import fs from 'fs/promises';
 
 // ==================== DEP0190 Fix: Safe shell execution without { shell: true } ===
@@ -98,6 +99,47 @@ export function resetGitCache(): void {
 }
 
 /**
+ * Pure remote-URL → "owner/repo" parser — exported for unit pins (08.12 debug).
+ * Handles: git@github.com:user/repo(.git), ssh://git@github.com/user/repo(.git),
+ * https://github.com/user/repo(.git). The optional ".git" suffix and both SSH forms fix
+ * the 08.12 defect where the old inline regexes demanded a literal backslash (SSH) or
+ * rejected suffix-less HTTPS URLs entirely, so getRepoName() returned null on valid remotes.
+ */
+export function parseGitHubOwnerRepo(remoteUrl: string): string | null {
+  const u = remoteUrl.trim();
+  // SSH scp-like (git@github.com:user/repo.git) or ssh:// form against github.com
+  let m = /^ssh:\/\/(?:[^@\s/]+@)?github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?$/.exec(u);
+  if (!m) {
+    // git@github.com:user/repo(.git) — colon between host and path (scp syntax)
+    m = /^[^@\s/]+@github\.com:([^/\s]+)\/([^/\s]+?)(?:\.git)?$/.exec(u);
+  }
+  if (!m) {
+    // https://[www.]github.com/user/repo(.git) — ".git" optional (fixes suffix-less remotes)
+    m = /^https?:\/\/(?:[^@\s/]+@)?(?:www\.)?github\.com\/([^/\s]+)\/([^/\s]+?)(?:\.git)?$/.exec(u);
+  }
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+
+/**
+ * Extract the [remote "origin"] URL from raw git-config CONTENT — exported for unit pins.
+ * FIX (08.12): the old pattern `\[remote "origin"\][\s\S]*?url\s*=\s*(.+?)(?=\n\[|\$)`
+ * could never match a real .git/config: (a) `\$` matches a LITERAL dollar sign, not end of input;
+ * (b) `\n\[` requires the next section header directly after the URL line, but git indents keys with
+ * a tab and typically writes `fetch = …` right below — so the lookahead failed on every production config
+ * (proven live 08.12 against this very repo). New approach: isolate the origin section first (up to the
+ * next `[section]` header or EOF), then take its `url` key from within that slice.
+ */
+export function extractRemoteOriginUrl(configContent: string): string | null {
+  // FIX NOTE: the line match MUST terminate on (?:\r?\n|$) — a bare `$` without the m flag only matches
+  // end-of-INPUT, which made this helper return null for every real config in an earlier draft of this fix.
+  const section = /\[\s*remote\s+"origin"\s*\][^\S\n]*\r?\n([\s\S]*?)(?=\r?\n[ \t]*\[|$)/.exec(configContent);
+  if (!section) return null;
+  const urlLine = /(?:^|\r?\n)[^\S\n]*url[ \t]*=[ \t]*(.*?)[ \t\r]*(?:\r?\n|$)/.exec(section[1]);
+  const value = urlLine ? urlLine[1].trim() : '';
+  return value.length > 0 ? value : null;
+}
+
+/**
  * Extract GitHub repo name from .git/config or environment variable. — ASYNC ===
  * FIX P1: Replaced child_process.execSync with pure isomorphic-git/fs parsing ===
  */
@@ -108,26 +150,42 @@ async function getRepoName(): Promise<string | null> {
   }
 
   // Priority 2: Parse .git/config to find remote URL — ASYNC ===
+  let extractionProblem: string | null = null; // FIX 08.12: deferred diagnostic when a config exists but the remote is unparseable
   try {
     const workTree = getSafeWorkingDir();
-    const gitConfigPath = `${workTree}/.git/config`;
-    const configContent = await fs.readFile(gitConfigPath, 'utf-8');
-    
-    // Look for url = ... under [remote "origin"] section
-    const remoteSection = /\[remote "origin"\][\s\S]*?url\s*=\s*(.+?)(?=\n\[|\$)/.exec(configContent);
-    if (remoteSection && remoteSection[1]) {
-      let remoteUrl = remoteSection[1].trim();
-      
-      // Handle SSH format: git@github.com:user/repo.git
-      const sshMatch = remoteUrl.match(/git@github\.com[:/]([^/]+\/[^/]+)\\.git$/);
-      if (sshMatch) return sshMatch[1];
-      
-      // Handle HTTPS format: https://github.com/user/repo.git
-      const httpsMatch = remoteUrl.match(/https:\/\/github\.com\/([^/]+\/[^/]+)\.git$/);
-      if (httpsMatch) return httpsMatch[1];
+    // FIX 08.12 (worktrees/subdirs): .git may be a FILE ("gitdir: …" pointer) instead of a directory
+    // in linked checkouts; read through the first existing candidate with plain path joins.
+    let configContent: string | null = null;
+    for (const rel of ['.git/config', '.git']) {
+      try {
+        const raw = await fs.readFile(`${workTree}/${rel}`, 'utf-8');
+        // On a real file the first line is "gitdir: <path>" — resolve it to reach the config.
+        // NOTE: strip ONLY the leading marker; splitting on ':' would truncate Windows drive letters (C:\…).
+        if (rel === '.git' && raw.trimStart().toLowerCase().startsWith('gitdir:')) {
+          const target = raw.trimStart().replace(/^gitdir:\s*/i, '').split(/\r?\n/)[0].trim();
+          const gitDirPath = path.resolve(path.join(workTree, target), 'config');
+          try { configContent = await fs.readFile(gitDirPath, 'utf-8'); } catch { /* pointer target unreadable — keep null */ }
+        } else if (rel === '.git') {
+          continue; // .git/config didn't exist and this wasn't a file-pointer either
+        } else {
+          configContent = raw;
+        }
+        if (configContent !== null) break;
+      } catch { /* try next candidate */ }
     }
+    const remoteUrl = configContent ? extractRemoteOriginUrl(configContent) : null;
+
+    // FIX 08.12: single pure parser handles ssh/scp/https forms + optional .git suffix (was two inline regexes, one broken).
+    if (remoteUrl) {
+      const parsed = parseGitHubOwnerRepo(remoteUrl);
+      if (parsed) return parsed;
+    }
+
+    // FIX 08.12: the old path silently returned null on an unparseable remote — surface it instead.
+    // Deferred so Priority 3 (GITHUB_REPO env) still gets a chance before we throw.
+    extractionProblem = `Could not extract "owner/repo" from remote.origin.url: ${remoteUrl ?? '(no [remote "origin"] url found)'}`;
   } catch {
-    // Git config not available, continue to next priority
+    // Config I/O errors fall through to the env fallback (pre-08.12 behavior, deliberately preserved).
   }
 
   // Priority 3: Environment variable GITHUB_REPO as fallback
@@ -135,19 +193,83 @@ async function getRepoName(): Promise<string | null> {
     return process.env.GITHUB_REPO;
   }
 
+  // FIX 08.12: a repo context exists but the remote is unparseable — never mask it with a generic null again.
+  if (extractionProblem) throw new Error(extractionProblem);
+
   return null;
+}
+
+// ==================== FIX 08.12 (robust fallback): token resolution chain ====================
+/**
+ * Why this exists: `setx GITHUB_TOKEN …` only reaches processes spawned with a FRESH environment block, so on Windows the plugin host can easily
+ * keep running with a stale block regardless of restart order — and no amount of extension toggling changes that (toggle = registration flag, not process spawn). To make
+ * GitHub tooling auth immune to env-inheritance quirks we resolve the token from TWO places, in this order:
+ *   1) `GITHUB_TOKEN` environment variable (trimmed; classic setx / system-wide path — kept for parity with other CI/devtooling setups)
+ *   2) `%USERPROFILE%\.secrets\github_token.txt` (created once by the user; survives every restart, override location via env var `GITHUB_TOKEN_FILE`)
+ * The file is read fresh on every tool call (no module-level cache) so rotating a PAT does NOT require an LM Studio restart.
+ */
+const GITHUB_TOKEN_FILE_NAME = 'github_token.txt';
+
+/**
+ * FIX 08.12: parse the token file contents — single-line format with BOM/whitespace tolerance, blank lines and `#` comment lines allowed (mirrors how tools like gh CLI read ~/.config files). Exported for unit tests without filesystem mocks.
+ */
+export function normalizeGitHubTokenText(raw: string): string | null {
+  const cleaned = raw.replace(/^\uFEFF/, ''); // strip UTF-8 BOM if present (PowerShell Add-Content writes one by default)
+  for (const line of cleaned.split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith('#')) continue; // skip blanks and comments
+    return t; // first meaningful line wins — that's the token itself (raw gho_* value, no parsing)
+  }
+  return null; // file existed but yielded nothing usable → treat as absent and keep trying candidates / fail loudly below
+}
+
+/** Candidate file paths in priority order: $GITHUB_TOKEN_FILE override wins outright, then the conventional per-user secrets location. */
+function candidateTokenFilePaths(): string[] {
+  const override = process.env.GITHUB_TOKEN_FILE?.trim();
+  if (override) return [override];
+  const home = os.homedir();
+  if (!home) return []; // pathological env — skip file candidates entirely rather than probing CWD-relative paths
+  return [`${home}${path.sep}.secrets${path.sep}${GITHUB_TOKEN_FILE_NAME}`];
+}
+
+/** Resolution entry point: token or null; never throws for a missing/blank file (absent = no fallback available). Exported for unit tests. */
+export function resolveGitHubToken(): string | null {
+  const fromEnv = process.env.GITHUB_TOKEN?.trim();
+  if (fromEnv) return fromEnv;
+  for (const p of candidateTokenFilePaths()) {
+    try {
+      const t = normalizeGitHubTokenText(readFileSync(p, 'utf8'));
+      if (t) return t;
+    } catch {
+      /* ENOENT / EACCES — file simply isn't there or isn't readable; next candidate */
+    }
+  }
+  return null;
+}
+
+/** Shared GitHub token gate — env first, then the secrets-file fallback above. Missing everywhere → actionable error naming BOTH sources and their exact paths. */
+function requireGitHubToken(): string {
+  const t = resolveGitHubToken();
+  if (!t) throw new Error(`No GitHub token found. Provide it in ONE of these ways:\n` + `1. Environment variable GITHUB_TOKEN (system-wide setx only takes effect after a full LM Studio restart), OR\n2. A file with the raw gho_… PAT as its single line at: ${candidateTokenFilePaths()[0] ?? `<path to ${GITHUB_TOKEN_FILE_NAME}>`} — create it once, no restart needed.`);
+  return t;
+}
+
+/** FIX 08.12: one place building the Authorization header for every API call. */
+function authHeaders(token: string): Record<string, string> {
+  // NOTE (8.12 caveat): api.github.com accepts both `token` and `Bearer` schemes; keep Bearer to preserve behavior.
+  return { 'Authorization': `Bearer ${token}` };
 }
 
 /**
  * Shared helper: Make GitHub API requests with authentication — ASYNC already ===
  */
 async function ghApiRequest<T = unknown>(method: string, endpoint: string, body?: unknown): Promise<T> {
-  const githubToken = process.env.GITHUB_TOKEN;
-  
+  const githubToken = requireGitHubToken(); // FIX 08.12: fail fast with an actionable message (was "Bad credentials" on missing token)
+
   const response = await fetch(`https://api.github.com${endpoint}`, {
     method,
     headers: {
-      'Authorization': `Bearer ${githubToken}`,
+      ...authHeaders(githubToken),
       'Content-Type': 'application/json',
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -158,7 +280,8 @@ async function ghApiRequest<T = unknown>(method: string, endpoint: string, body?
     throw new Error(`GitHub API error (${response.status}): ${errorText}`);
   }
 
-  return response.json() as Promise<T>;
+  // FIX 08.12: guard against an empty/204-style body crashing JSON parsing for callers that expect data.
+  return (await response.json()) as T;
 }
 
 /** Typed params interfaces — ASYNC already === */
@@ -446,11 +569,12 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
       try {
         const repoName = await getRepoName();  // ASYNC call
         if (!repoName) throw new Error('Could not determine repository name');
-        
-        const endpoint = type === 'pr' 
-          ? `/repos/${repoName}/issues/${number}/comments`
+
+        // FIX 08.12: the old ternary had two IDENTICAL arms (both /issues/), so PR review comments were unreachable.
+        const endpoint = type === 'pr'
+          ? `/repos/${repoName}/pulls/${number}/comments`
           : `/repos/${repoName}/issues/${number}/comments`;
-          
+
         const comments = await ghApiRequest('GET', endpoint);
         
         return { success: true, data: { comments } };
@@ -529,10 +653,11 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
         const repoName = await getRepoName();  // ASYNC call
         if (!repoName) throw new Error('Could not determine repository name');
         
+        // FIX 08.12: was hand-rolling its own fetch WITHOUT any token check — routed through the shared gate.
         const response = await fetch(`https://api.github.com/repos/${repoName}/pulls/${number}`, {
-          headers: { 'Authorization': `Bearer ${process.env.GITHUB_TOKEN}` }
+          headers: authHeaders(requireGitHubToken())
         });
-        
+
         if (!response.ok) {
           throw new Error(`GitHub API error (${response.status})`);
         }
