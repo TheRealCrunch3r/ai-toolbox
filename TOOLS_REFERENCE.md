@@ -311,6 +311,15 @@ The `src/tools/recodeTool/` module implements a pluggable rule engine for advanc
 | `gh_view_pr_diff` | Fetch PR diff/patch showing added/removed lines without requiring local checkout |
 | `gh_push` | Push commits to remote via gh CLI with automatic auth and force push option support |
 
+#### 🔑 GitHub Authentication (v1.9.26+)
+
+All GitHub API tools resolve the token through a single fail-closed gate (`requireGitHubToken()`), tried in this order:
+
+1. `GITHUB_TOKEN` environment variable (trimmed; blank counts as absent).
+2. A raw single-line PAT file at `%USERPROFILE%\.secrets\github_token.txt`, overridable via `GITHUB_TOKEN_FILE`.
+
+The file may be plain `gho_…` on one line, with optional `#` comments and blank lines (UTF‑8 BOM tolerated). It is re-read on every call, so rotating a token never requires restarting LM Studio. If neither source yields a token, the tool fails immediately with an actionable error naming both sources — no opaque "Bad credentials" and no network call is made.
+
 ---
 
 ## 🗄️ Database (1)
