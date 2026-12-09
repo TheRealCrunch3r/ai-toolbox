@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一体化自主 AI Agent & 工具插件</h1><hr/>
 <b>117 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.26-2f80ed?style=plastic" alt="version v1.9.26"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-88%20suites%20%C2%B7%201324%20green-3fb950?style=plastic" alt="tests 88 个套件 · 1324 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.26-2f80ed?style=plastic" alt="version v1.9.26"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-91%20suites%20%C2%B7%201367%20green-3fb950?style=plastic" alt="tests 91 个套件 · 1367 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,7 +16,7 @@
 
 **117 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> `v1.9.26` · `117 个即用工具` · `1324 项测试通过（88 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
+> `v1.9.26` · `117 个即用工具` · `1367 项测试通过（91 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
 > ⚠️ **译文声明** —— 本文件为 [README.md](README.md) 的简体中文版。英文版为准（canonical），如有出入以 README.md 为准；原文变更时请同步更新本文件。
 
@@ -61,7 +61,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 | ✅ **AST 级重构**（重命名、移动函数、清理无用 import）—— 语法安全变换带自动回滚，不是字符串编辑 |
 | ✅ **真正的 RAG：** 基于 PDF / DOCX / XLSX 的本地向量索引，带页级溯源 —— 不只是关键词搜索 |
 | ✅ **图像与数据可视化：** 对截图和屏幕捕捉做 OCR、图片元数据 + 对比、图表生成 |
-| ✅ **117 个工具** vs ~49 —— 由 88 个套件共 1324 项通过的测试支撑 |
+| ✅ **117 个工具** vs ~49 —— 由 91 个套件共 1367 项通过的测试支撑 |
 | ✅ **崩溃 resilient 的写入 + 失败回滚：** 一次失败的编辑永远不会损坏你的文件 |
 
 我们此前的 i18n 缺口已关闭：**现在提供 5 种语言**（en · de · es · zh-CN · zh-TW），每种都是完整翻译集 —— 并且有反 stub 测试守护套件，保证别名/回退语言不会静默退化。我们宁可直接告诉你，也不假装它不存在。
@@ -116,7 +116,7 @@ PDF、Word 文档与电子表格 → **本地语义向量搜索**（数据不出
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 88 个套件 / 1324 tests green (v1.9.26)
+npm test                        # full suite: 91 个套件 / 1367 tests green (v1.9.26)
 ```
 
 ---
@@ -165,7 +165,7 @@ npm test                        # full suite: 88 个套件 / 1324 tests green (v
 | 📊 **向量 RAG** | 7 | 对你的代码库*以及* PDF · Word 文档 · 电子表格做语义搜索 + 按查询相关的网页抽取 —— 本地、有界、OOM 免疫 | ✅ |
 | 💾 **备份与恢复** | 5 | 全目录 ZIP 快照（`create_backup`/`restore_backup`）、列表、清理 —— 外加底层支撑一切的逐编辑 `.bak` 系统 | ✅ |
 | 📈 **数据可视化** | 1 | `generate_chart`：柱状 / 折线 / 饼图 / 环形 / 散点 / 雷达 → 图片文件带 HTML 回退 · 同一开关下的姊妹工具：`markdown_preview`、`get_repeat_tool_advice`（DOC-PIN） | ✅ |
-| 🖼️ **图像处理** | 4 | OCR（`image_to_text`）· 元数据检查（`describe_image`）· 桌面截图（`screenshot_desktop`）· 字节级对比（`compare_images`） | ✅ |
+| 🖼️ **图像处理** | 4 | OCR（`image_to_text`）· 元数据检查（`describe_image`）· 桌面截图（`screenshot_desktop`）· 感知相似度对比（`compare_images`） | ✅ |
 | 📄 **文档解析** | 1 | PDF / DOCX / TXT 直接进入对话，二进制安全 | ✅ |
 | 🌐 **网页研究** | 3 | 多引擎搜索带回退 · 干净的页面文本抽取 | ✅ |
 | 🌍 **浏览器自动化** | 5 | 真正的无头 Chromium：打开页面、持久会话、UI 交互、HTML 预览 | ✗ opt-in |

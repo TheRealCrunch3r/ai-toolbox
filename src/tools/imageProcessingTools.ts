@@ -8,6 +8,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { atomicWriteBinaryFile } from '../utils/atomicWrite.js';  // ← Shared atomic write utility for binary files
+// Perceptual image diff (09.12 image-arc #1): pure helpers + async sharp boundary live in ../utils/perceptualDiff
+import { computeDHashForFile, dhashAgreement, verdictForSimilarity, isPlausibleDimensions } from '../utils/perceptualDiff.js';
 import type { PluginConfig } from '../config.js';
 import { getAttachment, listAttachments, isAttached } from '../attachmentManager.js';
 
@@ -534,9 +536,16 @@ async function screenshotDesktop({
 }
 
 /**
- * Compare two images pixel-by-pixel.
+ * Compare two images — perceptual similarity scoring since the 09.12 image-arc #1.
+ *
+ * Behavior ladder (perceptualDiff.ts carries the algorithm):
+ *   1. Byte-identical           → isIdentical:true, exactly 100 (fast path, zero decoding).
+ *   2. Perceptually decodable   → similarityPercent 0–100 via 64-bit dHash + Hamming agreement, always attached,
+ *                                independent of dimension mismatch (demoted from hard short-circuit to metadata).
+ *   3. Decode unavailable       → honest byte-only fallback response with image sizes; never pretends otherwise.
  */
-async function compareImages({ image1Path, image2Path }: CompareImagesParams): Promise<unknown> {
+/** Exported for integration pins (tests/perceptualDiff.test.ts); production path is registerImageProcessingTools(). */
+export async function compareImages({ image1Path, image2Path }: CompareImagesParams): Promise<unknown> {
   try {
     // Validate both files (returns resolved paths for attachment support)
     const validation1 = await validateImageFile(image1Path);
@@ -553,55 +562,64 @@ async function compareImages({ image1Path, image2Path }: CompareImagesParams): P
     const resolvedPath1 = validation1.resolvedPath;
     const resolvedPath2 = validation2.resolvedPath;
 
-    // Read both images
+    // Read both images (byte-equality needs the raw bytes; perceptual path re-reads via sharp)
     const buffer1 = fs.readFileSync(resolvedPath1);
     const buffer2 = fs.readFileSync(resolvedPath2);
 
-    // Get dimensions
-    const dims1 = getImageDimensions(resolvedPath1);
-    const dims2 = getImageDimensions(resolvedPath2);
-
-    if (!dims1 || !dims2) {
-      return { success: false, error: 'Could not determine image dimensions' };
-    }
-
-    // Check if dimensions match
-    if (dims1.width !== dims2.width || dims1.height !== dims2.height) {
-      return {
-        success: true,
-        data: {
-          isIdentical: false,
-          reason: 'Different dimensions',
-          image1Dimensions: { width: dims1.width, height: dims1.height },
-          image2Dimensions: { width: dims2.width, height: dims2.height },
-        },
-      };
-    }
-
-    // Simple byte comparison (works for identical encodings)
-    const isByteIdentical = buffer1.equals(buffer2);
-
-    if (isByteIdentical) {
+    if (buffer1.equals(buffer2)) {
       return {
         success: true,
         data: {
           isIdentical: true,
           similarityPercent: 100,
-          dimensions: { width: dims1.width, height: dims1.height },
+          verdict: 'identical',
+          dimensionsMatch: true, // byte-identical files trivially share metadata & pixels
           note: 'Images are byte-identical',
+          image1Size: buffer1.length,
+          image2Size: buffer2.length,
         },
       };
     }
 
-    // For non-byte-identical images, provide basic comparison info
-    // Note: True pixel-level comparison would require a library like sharp or jimp
+    // Dimensions come from the (bug-prone) hand-rolled header parser but MUST NOT emit garbage like 18433x2050 —
+    // implausible values degrade to null/"unknown" instead of misleading the agent (EXIF-lite, step 6).
+    const rawDims1 = getImageDimensions(resolvedPath1);
+    const rawDims2 = getImageDimensions(resolvedPath2);
+    const dims1 = isPlausibleDimensions(rawDims1) ? rawDims1 : null;
+    const dims2 = isPlausibleDimensions(rawDims2) ? rawDims2 : null;
+
+    // Perceptual pass: dHash fingerprints on both files; null ⇒ decode unavailable → byte-only honesty.
+    const bits1 = await computeDHashForFile(resolvedPath1);
+    const bits2 = await computeDHashForFile(resolvedPath2);
+
+    if (bits1 === null || bits2 === null) {
+      return {
+        success: true,
+        data: {
+          isIdentical: false,
+          similarityPercent: 'Unknown (perceptual pass unavailable)',
+          dimensionsMatch: dims1 && dims2 ? dims1.width === dims2.width && dims1.height === dims2.height : null,
+          image1Dimensions: dims1 ?? { width: null, height: null },
+          image2Dimensions: dims2 ?? { width: null, height: null },
+          note: 'Could not decode pixels for perceptual comparison; byte comparison only.',
+          image1Size: buffer1.length,
+          image2Size: buffer2.length,
+        },
+      };
+    }
+
+    const agreement = dhashAgreement(bits1, bits2);
     return {
       success: true,
       data: {
-        isIdentical: false,
-        similarityPercent: 'Unknown (byte comparison only)',
-        dimensions: { width: dims1.width, height: dims1.height },
-        note: 'Images differ. For detailed pixel comparison, install sharp or jimp library.',
+        isIdentical: false, // perceptually equal ≠ byte-identical; both facts reported separately
+        similarityPercent: agreement.similarityPercent,
+        verdict: verdictForSimilarity(agreement.similarityPercent),
+        dimensionsMatch: dims1 && dims2 ? dims1.width === dims2.width && dims1.height === dims2.height : null,
+        image1Dimensions: dims1 ?? { width: null, height: null },
+        image2Dimensions: dims2 ?? { width: null, height: null },
+        bitsDiffering: agreement.differingBits,
+        note: 'Similarity is gradient-based (dHash): re-encodings/resizes of the same scene score high; unrelated content clearly diverges.',
         image1Size: buffer1.length,
         image2Size: buffer2.length,
       },
@@ -652,7 +670,7 @@ export function registerImageProcessingTools(_config: PluginConfig): Tool[] {
 
     tool({
       name: 'compare_images',
-      description: `Compare two images for similarity.\n\nPerforms byte-level comparison and dimension checking.\nFor identical encodings, returns exact match status.\n\nNote: Detailed pixel-level comparison requires sharp or jimp library installation.`,
+      description: `Compare two images for perceptual similarity (0-100) plus byte identity and dimensions.\n\nReturns:\n- similarityPercent 0-100: dHash gradient-hash agreement; re-encodings/resizes of the same scene score >=97, unrelated content clearly diverges\n- isIdentical: true only for byte-identical files (exact match)\n- verdict: identical | highly-similar | notable-differences | unrelated-images\n- dimensionsMatch + reported dimensions per image (implausible header-parsed values are nulled, never guessed)`,
       parameters: {
         image1Path: z.string().describe('Path to the first image'),
         image2Path: z.string().describe('Path to the second image'),

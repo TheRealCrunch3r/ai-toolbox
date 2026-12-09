@@ -1,6 +1,6 @@
 # 🛠️ AI Toolbox — Complete Tool Reference
 
-> **Current state:** v1.9.26 · manifest rev 1 · canon **88 suites / 1324 tests** · **117 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
+> **Current state:** v1.9.26 · manifest rev 1 · canon **91 suites / 1367 tests** · **117 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
 > Audited against live code (`src/tools/*.ts` + `toolsProvider.ts`): 115 tool definitions across 23 module files, declarative registry pattern; per-module tables last fully re-audited 28.09 and kept current through v1.9.24.
 > Version history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (older volumes).
 
@@ -375,7 +375,7 @@ The file may be plain `gho_…` on one line, with optional `#` comments and blan
 | `image_to_text` | Tesseract.js OCR extracting text with confidence score, language detection, bounding boxes (50MB max) |
 | `describe_image` | Get image metadata: dimensions, format, size, timestamps for PNG/JPG/BMP/GIF/WebP/TIFF |
 | `screenshot_desktop` | Cross-platform desktop capture via PowerShell (.NET GDI+), macOS screencapture, or ImageMagick import |
-| `compare_images` | Byte-level similarity comparison with dimension checking; pixel-level requires sharp/jimp library |
+| `compare_images` | Byte-identical fast path plus perceptual 0–100 similarity (dHash via sharp) with verdict bands (`highly-similar` / `notable-differences` / `unrelated-images`, byte-identical ⇒ `isIdentical: true`); EXIF-lite implausible-dimension guard flags header garbage instead of propagating it |
 
 ---
 

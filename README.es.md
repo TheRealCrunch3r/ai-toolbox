@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <b>Español</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — Plugin todo-en-uno de agentes y herramientas de IA autónomos para LLMs locales en LM Studio</h1><hr/>
 <b>117 herramientas. Un plugin. Sin nube.</b> El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente de IA capaz y autosuficiente.<br/>Contexto autogestionado mantiene vivas las sesiones maratón · un solo plugin, sin pegamento, completamente offline por defecto.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.26-2f80ed?style=plastic" alt="version v1.9.26"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-88%20suites%20%C2%B7%201324%20green-3fb950?style=plastic" alt="tests 88 suites · 1324 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.26-2f80ed?style=plastic" alt="version v1.9.26"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-91%20suites%20%C2%B7%201367%20green-3fb950?style=plastic" alt="tests 91 suites · 1367 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,7 +16,7 @@
 
 **117 herramientas. Un plugin. Sin nube.** El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente IA capaz y auto-gestionado con edición segura de archivos, búsqueda a prueba de cuelgues, builds en segundo plano, automatización de navegador headless, flujos de Git & GitHub, OCR, gráficos y RAG semántico; el **contexto auto-gestionado** mantiene vivas las sesiones maraton. Un plugin, cero código pegajoso, totalmente offline por defecto.
 
-> `v1.9.26` · `117 herramientas listas` · `1324 tests en verde (88 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
+> `v1.9.26` · `117 herramientas listas` · `1367 tests en verde (91 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
 
 > ⚠️ **Traducción** — Versión española de [README.md](README.md). El inglés es la versión canónica; en caso de divergencia prevalece README.md. Mantener esta archivo sincronizado cuando el original cambie.
 
@@ -61,7 +61,7 @@ El competidor directo más cercano en el Hub: mismo oficio (herramientas para LL
 | ✅ **Refactorización a nivel AST** (renombrar, mover funciones, limpiar imports muertos) — transformaciones seguras sintácticamente con rollback automático, no ediciones de cadena |
 | ✅ **RAG real:** índice vectorial local sobre PDF / DOCX / XLSX con procedencia por página — no solo búsqueda por palabras clave |
 | ✅ **Imagen y data-viz:** OCR en capturas y tomas, metadatos + comparación de imágenes, generación de gráficos |
-| ✅ **117 herramientas** vs ~49 — respaldadas por 1324 tests superados en 88 suites |
+| ✅ **117 herramientas** vs ~49 — respaldadas por 1367 tests superados en 91 suites |
 | ✅ **Escrituras resistentes a crash + rollback ante fallo:** una edición fallida nunca puede corromper tu archivo |
 
 Nuestra brecha de i18n anterior está cerrada: **ahora publicamos 5 localizaciones** (en · de · es · zh-CN · zh-TW), cada una un conjunto de traducción completo — y tests anti-stub custodian la suite para que los idiomas alias/fallback nunca regredan en silencio. Preferimos decírtelo a fingir que no existe.
@@ -116,7 +116,7 @@ Gráficos renderizados a archivos de imagen desde datos crudos (barras/líneas/c
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 88 suites / 1324 tests green (v1.9.26)
+npm test                        # full suite: 91 suites / 1367 tests green (v1.9.26)
 ```
 
 ---
@@ -165,7 +165,7 @@ Un plugin reemplaza a una estantería entera. Aquí va cada familia, qué cubre 
 | 📊 **RAG vectorial** | 7 | Búsqueda semántica sobre tu codebase *y* PDFs · documentos Word · hojas de cálculo + extracción web relevante a la consulta — local, acotado, a prueba de OOM | ✅ |
 | 💾 **Respaldo y restauración** | 5 | Snapshots ZIP de directorio completo (`create_backup`/`restore_backup`), listado, limpieza — más el sistema `.bak` por edición bajo todo | ✅ |
 | 📈 **Visualización de datos** | 1 | `generate_chart`: barras / líneas / circular / dona / dispersión / radar → archivo de imagen con fallback HTML · hermanas en el mismo conmutador: `markdown_preview`, `get_repeat_tool_advice` (DOC-PIN) | ✅ |
-| 🖼️ **Procesamiento de imagen** | 4 | OCR (`image_to_text`) · inspección de metadatos (`describe_image`) · captura de escritorio (`screenshot_desktop`) · comparación a nivel de bytes (`compare_images`) | ✅ |
+| 🖼️ **Procesamiento de imagen** | 4 | OCR (`image_to_text`) · inspección de metadatos (`describe_image`) · captura de escritorio (`screenshot_desktop`) · comparación de similitud perceptual (`compare_images`) | ✅ |
 | 📄 **Análisis de documentos** | 1 | PDF / DOCX / TXT directo a la conversación, seguro con binarios | ✅ |
 | 🌐 **Investigación web** | 3 | Búsqueda multi-motor con fallback · extracción limpia de texto de página | ✅ |
 | 🌍 **Automatización del navegador** | 5 | Chromium headless real: abrir páginas, sesiones persistentes, interacción de UI, previsualizar HTML | ✗ opt-in |
