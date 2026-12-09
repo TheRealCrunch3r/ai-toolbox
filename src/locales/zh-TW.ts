@@ -200,7 +200,7 @@ export const zhTWTranslations: FullTranslationSet = {
       { toolName: 'image_to_text', description: '透過 Tesseract.js 進行 OCR 文字擷取，帶置信度分數與語言偵測（最大 50 MB）', parameters: ['imagePath, language（選填）'] },
       { toolName: 'describe_image', description: '取得圖像中繼資料：PNG/JPG/BMP/GIF/WebP/TIFF 的尺寸、格式、大小與時間戳記', parameters: ['imagePath'] },
       { toolName: 'screenshot_desktop', description: '跨平台擷取桌面截圖（GDI+/screencapture/ImageMagick）', parameters: ['outputPath/format/quality（選填）'] },
-      { toolName: 'compare_images', description: '對兩張圖像進行位元組級與尺寸比較；相同編碼時給出精確比對狀態', parameters: ['image1Path, image2Path'] },
+      { toolName: 'compare_images', description: '對兩張圖像進行感知相似度比較（dHash 評分 0-100）；報告尺寸資訊，相同編碼走精確比對快速路徑', parameters: ['image1Path, image2Path'] },
     ],
   },
   backupRestore: {

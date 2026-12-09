@@ -200,7 +200,7 @@ export const enTranslations: FullTranslationSet = {
       { toolName: 'image_to_text', description: 'OCR text extraction via Tesseract.js with confidence scores and language detection (50 MB max)', parameters: ['imagePath, language (optional)'] },
       { toolName: 'describe_image', description: 'Get image metadata: dimensions, format, size and timestamps for PNG/JPG/BMP/GIF/WebP/TIFF', parameters: ['imagePath'] },
       { toolName: 'screenshot_desktop', description: 'Capture a desktop screenshot cross-platform (GDI+/screencapture/ImageMagick)', parameters: ['outputPath/format/quality (optional)'] },
-      { toolName: 'compare_images', description: 'Byte-level and dimension comparison of two images; exact-match status for identical encodings', parameters: ['image1Path, image2Path'] },
+      { toolName: 'compare_images', description: 'Perceptual similarity comparison of two images (dHash score 0-100); dimensions reported, exact-match fast-path for identical encodings', parameters: ['image1Path, image2Path'] },
     ],
   },
   backupRestore: {

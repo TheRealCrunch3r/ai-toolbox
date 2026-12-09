@@ -200,7 +200,7 @@ export const esTranslations: FullTranslationSet = {
       { toolName: 'image_to_text', description: 'Extracción OCR de texto vía Tesseract.js con puntuaciones de confianza y detección de idioma (máx. 50 MB)', parameters: ['imagePath, language (opcional)'] },
       { toolName: 'describe_image', description: 'Obtiene metadatos de imagen: dimensiones, formato, tamaño y marcas de tiempo para PNG/JPG/BMP/GIF/WebP/TIFF', parameters: ['imagePath'] },
       { toolName: 'screenshot_desktop', description: 'Captura una captura de pantalla del escritorio multiplataforma (GDI+/screencapture/ImageMagick)', parameters: ['outputPath/format/quality (opcional)'] },
-      { toolName: 'compare_images', description: 'Comparación a nivel de bytes y dimensiones de dos imágenes; estado de coincidencia exacta para codificaciones idénticas', parameters: ['image1Path, image2Path'] },
+      { toolName: 'compare_images', description: 'Comparación de similitud perceptual de dos imágenes (puntuación dHash 0-100); dimensiones reportadas, ruta rápida de coincidencia exacta para codificaciones idénticas', parameters: ['image1Path, image2Path'] },
     ],
   },
   backupRestore: {
