@@ -195,5 +195,37 @@ describe('Git/GitHub tools CWD routing (02.11 Option-1)', () => {
       expect((statusAfter as GitToolResult).success).toBe(true);
       expect(JSON.stringify((statusAfter as GitToolResult).data ?? {})).not.toContain('.pin-draft.txt');
     });
+
+    test('housekeeping-fix ① canary (09.12): UNSTAGED deletion in column-0 first position is NEVER reported staged', async () => {
+      // Reproduces the false-'D' defect end-to-end through real git. 'aaa-victim.txt' is deleted from the WORKTREE
+      // but stays unstaged; its porcelain line ' D aaa-victim.txt' sorts FIRST (alphabetically) and therefore sits
+      // in the very position safeExec's old .trim() corrupted — pre-fix this test fails: the leading space was eaten,
+      // so line[0] read 'D' (≠ ' ') and git_add listed it inside verifiedStagedFiles. Post-fix columns stay exact.
+      expect(setWorkingDir(repoDir)).toBe(true);
+
+      await fs.writeFile(path.join(repoDir, 'aaa-victim.txt'), 'tracked then deleted from worktree\n', 'utf-8');
+      await fs.writeFile(path.join(repoDir, 'zzz-candidate.txt'), 'candidate v1\n', 'utf-8');
+      execFileSync('git', ['add', 'aaa-victim.txt', 'zzz-candidate.txt'], { cwd: repoDir, stdio: 'pipe' });
+      execFileSync(
+        'git',
+        ['-c', 'user.email=cwd-pin@localhost', '-c', 'user.name=CWD Pin Fixture', 'commit', '-q', '-m', 'fix-1 canary fixture'],
+        { cwd: repoDir, stdio: 'pipe' },
+      );
+
+      // Unstaged worktree deletion (victim) + staged modification (candidate).
+      await fs.unlink(path.join(repoDir, 'aaa-victim.txt'));
+      await fs.appendFile(path.join(repoDir, 'zzz-candidate.txt'), 'staged edit\n', 'utf-8');
+
+      const add = await getImpl('git_add')?.({ paths: ['zzz-candidate.txt'] });
+      expect((add as GitToolResult).success).toBe(true);
+      const stagedList = ((add as GitToolResult).data as { verifiedStagedFiles?: string[] }).verifiedStagedFiles ?? [];
+
+      // The real candidate is in — and the unstaged deletion never masquerades as a staged entry.
+      expect(stagedList.some((l) => l.includes('zzz-candidate.txt'))).toBe(true);
+      expect(stagedList.some((l) => l.includes('aaa-victim'))).toBe(false);
+
+      // Hygiene: leave no residue for subsequent/other suites sharing the fixture repo.
+      await fs.writeFile(path.join(repoDir, 'aaa-victim.txt'), 'tracked then deleted from worktree\n', 'utf-8');
+    });
   });
 });

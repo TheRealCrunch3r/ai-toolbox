@@ -62,7 +62,13 @@ function safeExec(commandArgs: readonly string[], options?: { cwd?: string }): P
 
     proc.on('close', (code) => {
       if (code === 0 || code === undefined) {
-        resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
+        // HOUSEKEEPING-FIX ① (2026-12-09, false-'D' incident): plain .trim() ate column-0 whitespace of the FIRST
+        // output line — and in `git status --porcelain` v1 column 0 IS the index-status character (' D path' = an
+        // UNSTAGED worktree deletion). The one-character shift turned every such first line into a phantom staged
+        // 'D' entry (observed once live) because git_add's verification reads line[0]. Only trailing whitespace is
+        // safe to strip here; the leading column is structurally significant for porcelain consumers.
+        const trimTrailing = (s: string): string => s.replace(/\s+$/, '');
+        resolve({ stdout: trimTrailing(stdout), stderr: trimTrailing(stderr) });
       } else {
         // 02.12 FIX: include stdout in the error text — an observed real failure (git commit exiting 1) carried a
         // completely EMPTY stderr, and git routinely writes diagnostics like "nothing added to commit" to either
@@ -76,6 +82,22 @@ function safeExec(commandArgs: readonly string[], options?: { cwd?: string }): P
       reject(err);
     });
   });
+}
+
+/**
+ * HOUSEKEEPING-FIX ① (2026-12-09): pure parser for `git status --porcelain` v1 output → the lines that represent
+ * STAGED entries. Column 0 is the index-status character: ' ' = worktree-only change, '?' = untracked ('??'),
+ * anything else = staged in some form. Must ONLY be fed RAW porcelain — historically safeExec .trim()-ed its stdout
+ * first, which ate column-0 whitespace of the FIRST line and misread " D path" (unstaged deletion) as a staged 'D'
+ * entry (the false-'D' observation this whole fix exists for). Exported for unit pins.
+ */
+export function parsePorcelainStaged(porcelainStdout: string): string[] {
+  return porcelainStdout
+    .split('\n')
+    .map((line) => line.replace(/\r$/, '')) // CRLF-pipe hardening; git emits LF-terminated porcelain regardless of platform
+    // Column-0 exclusions: ' ' = worktree-only, '?' = untracked ('??'), '!' = IGNORED (v1's '!! path' lines — a real
+    // git shape under `status --ignored*`; they were never staged and must not leak into verifiedStagedFiles).
+    .filter((line) => line.length > 0 && line[0] !== ' ' && line[0] !== '?' && line[0] !== '!');
 }
 
 // Minimal interface matching isomorphic-git's public API for strict typing
@@ -467,9 +489,10 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
           await safeExec(['git', 'add', '--', '.'], { cwd: config.dir });
         }
 
-        // Post-add verification: porcelain lines whose index column (X) is neither blank nor '?' are staged entries.
+        // Post-add verification via the pure exported parser (HOUSEKEEPING-FIX ①): porcelain column 0 = index status.
+        // Column-exact by construction now — safeExec no longer trims leading whitespace off the first line either.
         const { stdout: statusOut } = await safeExec(['git', 'status', '--porcelain'], { cwd: config.dir });
-        const stagedLines = statusOut.split('\n').filter((line) => line.length > 0 && line[0] !== ' ' && line[0] !== '?');
+        const stagedLines = parsePorcelainStaged(statusOut);
 
         return { success: true, data: { staged: stagedLines.length > 0, verifiedStagedFiles: stagedLines } };
       } catch (error) {
