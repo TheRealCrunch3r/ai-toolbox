@@ -133,6 +133,10 @@ describe('Git/GitHub tools CWD routing (02.11 Option-1)', () => {
     test('RC4 (02.11): git_commit carries a MULTI-LINE body through `git commit -F` verbatim (argv spawn, no shell quoting)', async () => {
       expect(setWorkingDir(repoDir)).toBe(true);
 
+      // 02.12 contract change: git_commit no longer auto-stages (that stage-all once swept unrelated docs into a
+      // commit) — the caller stages explicitly, and the index must be non-empty or real git exits with code 1.
+      execFileSync('git', ['add', PROBE_FILE], { cwd: repoDir, stdio: 'pipe' });
+
       // Distinctive multi-line body with blank lines + the exact char classes that broke BOTH old string paths on cmd.exe:
       // the -m backslash-escape route (exit 129 'unknown switch') and the -F "path" re-quoting route (exit 128 ENOENT).
       const body = [
@@ -159,18 +163,25 @@ describe('Git/GitHub tools CWD routing (02.11 Option-1)', () => {
     test('RC5 canary (02.11): file staged then deleted before commit does NOT enter the tree', async () => {
       // Recreates today's live incident: .git-commit-msg.txt was `git add`-ed while present, then deleted from disk;
       // its stale index entry (porcelain "AD") survives isomorphic-git auto-stage (dir walk sees only on-disk files),
-      // so git_commit must reap it pre-commit via the RC5 porcelain scan + `git rm --cached` guard. Also pins the REAL
-      // auto-stage contract: working-tree modifications ARE picked up by add('.') and land in the commit.
+      // so git_commit — which under 02.12 no longer auto-stages anything — must STILL reap it pre-commit via the RC5
+      // porcelain scan + `git rm --cached` guard: an un-reaped 'AD' entry would commit the staged content of a file
+      // that no longer exists on disk. Also pins the 02.12 explicit-staging contract end-to-end (real-git add in
+      // git_add, verified via porcelain) — and now additionally asserts what actually landed in the index.
       expect(setWorkingDir(repoDir)).toBe(true);
 
       const draft = path.join(repoDir, '.pin-draft.txt');
       await fs.writeFile(draft, 'draft must NOT land in the tree\n', 'utf-8');
       const add = await getImpl('git_add')?.({ paths: ['.pin-draft.txt'] });
       expect((add as GitToolResult).success).toBe(true);
+      // 02.12: git_add now VERIFIES — before the unlink, porcelain must genuinely show .pin-draft.txt staged ('A ').
+      const addData = JSON.stringify((add as GitToolResult).data ?? {});
+      expect(addData).toContain('.pin-draft.txt');
       await fs.unlink(draft);
 
-      // Real working-tree change so the commit is non-empty.
+      // Real working-tree change so the commit is non-empty. Under 02.12 nothing auto-stages it, so stage explicitly —
+      // without this the index would hold only the (to-be-reaped) draft entry and the commit would legitimately fail.
       await fs.appendFile(path.join(repoDir, PROBE_FILE), 'rc4-canary\n', 'utf-8');
+      execFileSync('git', ['add', PROBE_FILE], { cwd: repoDir, stdio: 'pipe' });
 
       const commit = await getImpl('git_commit')?.({ message: 'RC4-PIN (02.11): staged-deleted reap canary' });
       expect(commit).toBeDefined();

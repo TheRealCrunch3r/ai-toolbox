@@ -11,7 +11,7 @@
 
 **117 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG; **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.26` · `117 ready-made tools` · `1324 tests green (88 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.26` · `117 ready-made tools` · `1367 tests green (91 suites)` · `5 locales` · `MIT` · `Node 20+`
 🌐 Full README (English): https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.md
 
 <div align="center"><table><tr><td style="border-left:4px solid #d1242f; padding:8px 16px;"><b>⚠️ LM Studio does NOT support automatic updates.</b><br/>If you encounter issues, update manually first: remove the current version and re-download from the plugin website. Note that LM Studio may show an "already installed" tooltip even if your version is outdated.</td></tr></table></div>
@@ -53,7 +53,7 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | ✅ **AST-level refactoring** (rename, move functions, dead-import cleanup) — syntax-safe transforms with auto-rollback, not string edits |
 | ✅ **Real RAG:** local vector index over PDF / DOCX / XLSX with page-level provenance — not just keyword search |
 | ✅ **Image & data viz:** OCR on screenshots and captures, image metadata + comparison, chart generation |
-| ✅ **117 tools** vs ~49 — backed by 1324 passing tests across 88 suites |
+| ✅ **117 tools** vs ~49 — backed by 1367 passing tests across 91 suites |
 | ✅ **Crash-resilient writes + rollback on failure:** a botched edit can never corrupt your file |
 
 Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh-CN · zh-TW), each a full translation set — and anti-stub tests guard the suite so alias/fallback languages can never silently regress. We'd rather tell you than pretend it doesn't exist.
@@ -108,7 +108,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 88 suites / 1324 tests green (v1.9.26)
+npm test                        # full suite: 91 suites / 1367 tests green (v1.9.26)
 ```
 
 ---
@@ -159,7 +159,7 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 - 📊 **Vector RAG** · 7 — Semantic search over your codebase *and* PDFs / Word docs / spreadsheets, plus query-relevant web extraction — local, bounded, OOM-proof
 - 💾 **Backup & Restore** · 5 — Full-directory ZIP snapshots (`create_backup`/`restore_backup`), listing, cleanup; the per-edit `.bak` system underneath everything
 - 📈 **Data Visualization** · 1 — `generate_chart`: bar / line / pie / doughnut / scatter / radar → image file with HTML fallback; siblings on the same toggle: `markdown_preview`, `get_repeat_tool_advice` (DOC-PIN)
-- 🖼️ **Image Processing** · 4 — OCR (`image_to_text`) · metadata inspection (`describe_image`) · desktop capture (`screenshot_desktop`) · byte-level comparison (`compare_images`)
+- 🖼️ **Image Processing** · 4 — OCR (`image_to_text`) · metadata inspection (`describe_image`) · desktop capture (`screenshot_desktop`) · perceptual similarity comparison (`compare_images`)
 - 📄 **Document Parsing** · 1 — PDF / DOCX / TXT straight into the conversation, binary-safe
 - 🌐 **Web Research** · 3 — Multi-engine search with fallback; clean page-text extraction
 

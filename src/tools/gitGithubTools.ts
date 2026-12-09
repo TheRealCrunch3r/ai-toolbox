@@ -64,7 +64,11 @@ function safeExec(commandArgs: readonly string[], options?: { cwd?: string }): P
       if (code === 0 || code === undefined) {
         resolve({ stdout: stdout.trim(), stderr: stderr.trim() });
       } else {
-        reject(new Error(`Command exited with code ${code}: ${stderr.trim()}`));
+        // 02.12 FIX: include stdout in the error text — an observed real failure (git commit exiting 1) carried a
+        // completely EMPTY stderr, and git routinely writes diagnostics like "nothing added to commit" to either
+        // stream depending on flags/context. Error text that only echoes stderr can be content-free by design.
+        const detail = [stderr.trim(), stdout.trim()].filter(Boolean).join(' | ');
+        reject(new Error(`Command exited with code ${code}${detail ? `: ${detail}` : ''}`));
       }
     });
 
@@ -369,8 +373,11 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
       try {
         const config = await getGitConfig();
         
-        // Stage all changes using isomorphic-git (filepath required for add)
-        await git.add({ ...config, filepath: '.', fs });
+        // 02.12 FIX: this previously ran an UNCONDITIONAL `git.add({ filepath: '.' })` (isomorphic-git, raw fs), so a
+        // caller's prior path-filtered git_add(paths) was silently defeated — ten unstaged doc files were swept into
+        // commit abc69d3 despite only five paths being staged. Staging is now explicit and exclusively the caller's:
+        // stage via git_add (which verifies against porcelain), then commit whatever is actually in the index. No
+        // regression to the RC5 reaper below — it works off real-git porcelain output, independent of any add here.
 
         // 02.11 Option-1 RC5 (observed live today): stale index entries for files that were staged while present and
         // then deleted from disk (porcelain XY "AD"/"MD") SURVIVE isomorphic-git's auto-stage — its dir walk only sees
@@ -448,17 +455,23 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
       try {
         const config = await getGitConfig();
         
+        // 02.12 FIX (observed live): per-path isomorphic-git add over the raw-fs interface was a SILENT no-op —
+        // .git/index never moved while this handler still returned an unconditional staged:true (~20 min of false
+        // successes downstream). The '.' walk had always worked, and real-git argv spawning is already proven in
+        // this file (status/diff/rm/commit). So: stage via real git through safeExec — argv array is quoting-proof
+        // by construction (RC4) and the `--` separator protects against paths starting with '-'. Then VERIFY via a
+        // porcelain scan instead of trusting the boolean, so callers see exactly what landed in the index.
         if (paths && paths.length > 0) {
-          for (const p of paths) {
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unnecessary-type-assertion
-            await git.add({ ...config, filepath: p, fs } as any);
-          }
+          await safeExec(['git', 'add', '--', ...paths], { cwd: config.dir });
         } else {
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unnecessary-type-assertion
-          await git.add({ ...config, filepath: '.', fs } as any);
+          await safeExec(['git', 'add', '--', '.'], { cwd: config.dir });
         }
-        
-        return { success: true, data: { staged: true } };
+
+        // Post-add verification: porcelain lines whose index column (X) is neither blank nor '?' are staged entries.
+        const { stdout: statusOut } = await safeExec(['git', 'status', '--porcelain'], { cwd: config.dir });
+        const stagedLines = statusOut.split('\n').filter((line) => line.length > 0 && line[0] !== ' ' && line[0] !== '?');
+
+        return { success: true, data: { staged: stagedLines.length > 0, verifiedStagedFiles: stagedLines } };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { success: false, error: `Git add failed: ${message}` };
