@@ -69,6 +69,8 @@ import { resetToolGuard } from './utils/withPipeline.js';
 import { repeatReminder } from './utils/repeatToolReminder.js';
 // Spill pattern A — immediate inline spill for oversized results
 import { spillTextIfNeeded } from './utils/toolPayloadSpill.js';
+// CTX-ZIPPER DETECTOR (12.12, owner directive): when the companion plugin is installed, its toolOffload stage moves oversized results out of context IN PLACE (hashed files + pointer previews) — ai_toolbox's inline spill cap defers to it instead of double-capping every result. Absent ⇒ native cap behavior unchanged.
+import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
 // Budget-Guard-Arc M2 (05.11, owner GO 04.11): budget-aware spill cap + self-describing marker — the FOURTH consumer of this wrapper's
 // shared projection (CTX-FOOTER / tier-2 / FIX-B are consumers 1–3); pure decision from src/budgetGuard.ts, no shared-state mutation.
 import { evaluateBudgetSpill, buildBudgetSpillMarker, resolveAutopauseThresholdPct, buildBudgetAutoPersistMarker } from './budgetGuard.js'; // + M3 (05.11): auto-persist threshold resolution & marker for the wrapper's session-scoped autopause rung
@@ -175,6 +177,14 @@ let midLoopCompactionFiredThisTurn = false;
 /** Test hook (mirrors resetForcedSaveFlagForTests): re-arm the once-per-turn mid-loop compression latch. */
 export function resetMidLoopCompactionFlagForTests(): void {
   midLoopCompactionFiredThisTurn = false;
+}
+
+/** Owner-disable (12.12) — runtime kill-switch for FIX B's host-history SWAP + FRESH-RECOUNT machinery. DEFAULT OFF in production: per SDK contract llm.history()/pullHistory() return COPIES (29.10 incident class), so the pop/append swap can never shrink LM Studio's real history, and fresh-recount reads fail on real hosts ("no handle" state observed in owner logs 10.12). Disabled ⇒ the block takes exactly its documented conservative fallback: PRE-compression baseline kept (stale-HIGH), adoptedFresh stays false ⇒ the intra-turn unrecoverable latch stays INERT, PART B at the next user boundary remains the native compression + recount path. Hermetic suites stubbing a working host opt in via the hook below; production never enables this. */
+let midLoopHostSwapRecountEnabled = false;
+
+/** Test hook (house convention): enable/disable the swap+recount machinery for hermetic suites — module state, re-asserted per beforeEach where a suite needs it (see tierB_midLoopCompaction.test.ts). */
+export function setMidLoopHostSwapRecountForTests(enabled: boolean): void {
+  midLoopHostSwapRecountEnabled = enabled;
 }
 
 let cachedToolsClustering: HubExclusionResult | null = null;
@@ -458,8 +468,8 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
       let result: unknown;
       try {
         result = await original(params, ctx);
-        // A spill pattern — immediate inline spill for oversized string results
-        if (config.compactionEnabled !== false && typeof result === 'string') {
+        // CTX-ZIPPER DEFER (12.12, owner directive): when ai-toolbox-ctx-zipper is installed, its toolOffload stage handles oversized results in place (>8KB → hashed file + pointer preview, content-hash dedup) — inline spill would double-cap every result against the same budget. Memoized detector ⇒ one filesystem probe per process lifetime; absent plugin keeps this cap exactly as before (config semantics unchanged).
+        if (!isCtxZipperInstalled() && config.compactionEnabled !== false && typeof result === 'string') { // A spill pattern — immediate inline spill for oversized string results
           // Use compaction max bytes config as spill threshold
           const absoluteMaxBytes = typeof config.compactionMaxResultBytes === 'number' && config.compactionMaxResultBytes > 0 ? config.compactionMaxResultBytes : 16 * 1024;
           // M2 Budget-aware Spill (Budget-Guard-Arc, owner GO 04.11) — the wrapper's shared projection gets a FOURTH consumer here:
@@ -603,7 +613,8 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
                           ? '[AI Toolbox] [TIER-2] ✅ Mid-loop forced session-memory save persisted before context crossed the compression threshold'
                           : `[AI Toolbox] [TIER-2] ⚠️ Continuity summary generated but persistence failed (${persistOutcome.error ?? 'unknown'}) — telemetry only`);
                       } else {
-                        console.warn('[AI Toolbox] [TIER-2] No structured continuity summary available (no usable model) — save skipped, compression still pending at next user message');
+                        // 12.12 owner GO (diagnosis from the 11.12 production log @15:32:50): generateSessionContinuity() resolves null on ANY by-design gate — no model/fallback, empty window, ARC C2a "no meaningful user content", unparsable output — so the old "(no usable model)" parenthetical was a FALSE claim (today's firing sat directly under the Arc C2a INFO line). warn→log per the ARC C2a/15.10 stderr→ERROR precedent; wording states only outcome + latch semantics, no cause guess and no stale "compression pending" clause (compression ownership moved to ctx-zipper on 12.12).
+                        console.log('[AI Toolbox] [TIER-2] No structured continuity summary generated this turn — session-memory save skipped; one-shot latch holds, boundary Arc-C at the next user message retries');
                       }
                     } else {
                       console.log('[AI Toolbox] [TIER-2] Forced-save gate crossed but published turn list leaves <10 messages to summarize after the last-10 exclusion — nothing summarizable yet; one-shot flag is latched (no re-fire this turn), PART B at the next user message covers it');
@@ -665,7 +676,8 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
                       ? `[AI Toolbox] [M3-AUTOSAVE] ✅ Session summary auto-persisted at ~${Math.round(projected).toLocaleString('en-US')} tok (≥ ${autopausePct}% autopause edge of ${limit.toLocaleString('en-US')}) — one-shot for this session`
                       : `[AI Toolbox] [M3-AUTOSAVE] ⚠️ Continuity summary generated but persistence failed (${persistM3.error ?? 'unknown'}) — telemetry only; latch holds (no re-fire)`);
                   } else {
-                    console.warn('[AI Toolbox] [M3-AUTOSAVE] No structured continuity summary available (no usable model) — auto-persist skipped, latch holds');
+                    // 12.12 owner GO: same defect class as the TIER-2 sibling above — a null-summary gate outcome mislabeled "(no usable model)" and rendered ERROR via stderr; rerouted warn→log (host maps plugin stderr lines to ERROR level). Latch semantics unchanged ("latch holds" is still true: no re-fire this session).
+                    console.log('[AI Toolbox] [M3-AUTOSAVE] No structured continuity summary generated this turn — auto-persist skipped, latch holds');
                   }
                 } else {
                   console.log(`[AI Toolbox] [M3-AUTOSAVE] Autopause edge crossed but published turn list leaves <10 messages to summarize after the last-10 exclusion — nothing summarizable yet; one-shot latch holds (no re-fire this session)`);
@@ -725,18 +737,16 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
                     // REBUILD the host history with the replacement array — EXACTLY the pop/append swap PART B in promptPreprocessor performs.
                     try {
                       const maybeCtx = ctx as PluginContextLike | null; // structural view of the tool-call context's client hop (see type doc above)
-                      const hostHistory = await maybeCtx?.client?.llm?.history?.();
+                      // Owner-disable (12.12): kill-switch OFF ⇒ host read skipped entirely — no pop/append swap attempted, setTurnMessages republish skipped (the published turn list remains the wire truth); falls into the silent no-handle path below.
+                      const hostHistory = midLoopHostSwapRecountEnabled ? await maybeCtx?.client?.llm?.history?.() : undefined;
                       if (hostHistory && typeof hostHistory.getLength === 'function' && typeof hostHistory.pop === 'function') {
                         while ((hostHistory.getLength() ?? 0) > 0) hostHistory.pop();
                         for (const msg of outcome.messages as unknown[]) hostHistory.append(msg);
                         // FIX #21 parity: re-publish the POST-compression list so tier-2/guard never see destroyed messages on later results.
                         TokenStatsManager.setTurnMessages(outcome.messages);
-                      } else {
-                        console.warn('[AI Toolbox] [TIER-2-COMPACT] Host history handle unavailable — compression produced a replacement array but it could NOT be swapped in; PART B at the next user message will compress natively (safe)');
-                      }
-                    } catch (swapErr) {
-                      // Non-fatal: host state stays as-is; the next boundary (PART B) still sees the original history and compresses there.
-                      console.warn(`[AI Toolbox] [TIER-2-COMPACT] Host-history swap failed (non-fatal): ${swapErr instanceof Error ? swapErr.message : String(swapErr)}`);
+                      } // Owner-requested disable (11.12): "Host history handle unavailable" warn REMOVED — per SDK contract llm.history() returns COPIES, so a missing/unswappable handle is the expected steady state, not an actionable failure; PART B at the next user message remains the native compression path (safe).
+                    } catch {
+                      // Owner-requested disable (12.12): "Host-history swap failed (non-fatal)" warn REMOVED — behavior unchanged: host state stays as-is, the next boundary (PART B) still sees the original history and compresses there; same no-live-handle steady-state rationale as the disabled branch above.
                     }
                     // FIX #20 A2 parity: recount the NEW history so the republished baseline reflects post-compression reality. The wrapper has no
                     // imageCount/historyTextLength inputs, so countTokens() takes its SDK-native/tiktoken path over the array — the same class of
@@ -746,7 +756,8 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
                     let freshReadFailed = false;
                     try {
                       const maybeCtxFresh = ctx as PluginContextLike | null; // same structural view + optional hops as the swap above
-                      const hostHistoryFresh = await maybeCtxFresh?.client?.llm?.history?.();
+                      // Owner-disable (12.12): kill-switch OFF ⇒ fresh-recount host read skipped — hostHistoryFresh stays undefined, so the documented freshReadFailed fallback fires silently below (pre-compression baseline preserved, conservative stale-HIGH).
+                      const hostHistoryFresh = midLoopHostSwapRecountEnabled ? await maybeCtxFresh?.client?.llm?.history?.() : undefined;
                       if (hostHistoryFresh && typeof hostHistoryFresh.getLength === 'function' && typeof hostHistoryFresh.at === 'function') { // FIX #2: .at missing ⇒ documented fallback below instead of a TypeError mid-loop
                         for (let i = 0; i < (hostHistoryFresh.getLength() ?? 0); i++) {
                           // Structural cast — PART B FIX-1A's fmView idiom: one typed view, zero `any`.
@@ -774,7 +785,7 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
                       console.log(`[AI Toolbox] [TIER-2-COMPACT] ✅ Pre-emptive mid-loop compression complete — baseline republished at ${freshCount.toLocaleString('en-US')} tokens from FRESH host-history recount (true usage on the wire; compressed-copy count intentionally NOT used)`);
                     } else if (freshReadFailed) {
                       // PART B catch-path parity: keep the PRE-compression turnBaseline as-is — stale-HIGH is the conservative direction. The pre-FIX-#2 fallback republish of the compressed-array count was removed deliberately (stale-LOW blinded the remaining per-turn gates).
-                      console.warn('[AI Toolbox] [TIER-2-COMPACT] ⚠️ FIX #2 fresh host-history recount unavailable (no handle or read failed) — keeping pre-compression baseline (conservative direction; compressed-array count intentionally NOT published)');
+                      // Owner-requested disable (12.12): "FIX #2 fresh host-history recount unavailable" warn REMOVED — behavior unchanged (baseline kept as-is); same no-live-handle steady-state rationale as above. Silent branch by design.
                     } else {
                       // 0 chars counted but the handle WAS readable → hermetic/empty view: last-resort fallback to the compressed-array estimate.
                       const postCompactCount = await compactGuard.countTokens(outcome.messages, 0);

@@ -209,6 +209,8 @@ module.exports = {
     '^\\.\\./attachmentManager\\.js$': '<rootDir>/src/attachmentManager.ts',
     // LLM-side limit awareness (02.10): src/toolsProvider.ts statically imports './utils/contextUsageFooter.js' — same RC#4 class as the utils entries above; per-file form only (G9 round-2: no generic rule)
     '^\\./utils/contextUsageFooter\\.js$': '<rootDir>/src/utils/contextUsageFooter.ts',
+    // CTX-ZIPPER DETECTOR (12.12): src/promptPreprocessor.ts + src/toolsProvider.ts statically import './utils/ctxZipperDetector.js' — same RC#4 class as the utils entries above; per-file form only (G9 round-2: generic rule hijacks node_modules requires), real-src target (pure memoized fs probe, no mock exists)
+    '^\\./utils/ctxZipperDetector\\.js$': '<rootDir>/src/utils/ctxZipperDetector.ts',
     // ── Package-level mock redirects (ESM-only deps) ──
     '^archiver$': '<rootDir>/tests/__mocks__/archiver.ts',
     '^unzipper$': '<rootDir>/tests/__mocks__/unzipper.ts',

@@ -19,6 +19,8 @@ import { getHostLocale, getOsLocale } from './hostLanguage.js';
 // UNIFIED LANGUAGE v2 step 5 (27.10): per-turn state-file sync — extensionless on purpose: ts-jest resolves it via
 // moduleFileExtensions and tsup/tsc accept the form ('./locales' precedent), so NO jest mapper entry is required.
 import { persistConcretePick } from './uiLabelBake';
+// CTX-ZIPPER DETECTOR (12.12, owner directive): companion plugin ai-toolbox-ctx-zipper hooks the prediction loop and compresses IN PLACE — when installed it is the single compression authority; PART B's boundary compression/recount/latch machinery defers to it. NOT installed ⇒ native behavior unchanged (solo operation stays fully supported).
+import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
 import type { LanguageCode, RuntimeTexts } from './locales/types.js'; // type-only — erased at runtime, never jest-resolved (RC#4 class avoided)
 
 /** Shipped locale IDs keyed by their lowercase config form — the concrete values resolveTurnLanguage() accepts. */
@@ -989,6 +991,9 @@ export async function preprocess(
       // i.e. the same safe no-op state as never publishing).
       maxTokens = contextGuard.getTokenLimit();
       const threshold = contextGuard.getThreshold();
+
+      // CTX-ZIPPER DEFER (12.12, owner directive): when the companion plugin is installed it compresses IN PLACE via the predictionLoopHandler — the ONLY mechanism that shrinks what reaches the model — so PART B's wire-affecting stages below (C-compact prune, compressHistory + history rebuild, FIX-1A fresh recount, FIX-1B verdict/latch/notice) are skipped. The session-memory half STAYS: pre-compression checkpoint, F1 notice, PART B-2 prompt settlement, and the Arc-C forced structured save still run — that persistence is ai_toolbox's unique value ctx-zipper does not provide. Memoized detector call ⇒ no per-turn filesystem cost.
+      const compressionSuppressed = isCtxZipperInstalled();
       
       // ✅ DIAGNOSTIC: Log accurate token counts against real model limits
       console.log(`✅ [TokenCheck] Model limit: ${maxTokens} | Tokens used: ${tokenCount} | Threshold: ${Math.round(threshold)}`);
@@ -1040,7 +1045,8 @@ export async function preprocess(
         // preview embeds a retrieval hint + opaque locator (C step 2). STORE-BEFORE-PRUNE ordering: if any
         // store fails, pruning for this turn is skipped entirely — history keeps full payloads exactly as
         // it does today (safe degradation; orphaned already-stored files are idempotency-safe).
-        if (pluginConfig.get('compactionEnabled') !== false) { // default ON; explicit false opts out entirely
+        // CTX-ZIPPER DEFER (12.12): prune-before-summarization feeds compressHistory only — suppressed together with the compression stages below (ctx-zipper's toolOffload covers giant-result handling in place). compactionEnabled config semantics unchanged when ctx-zipper is absent.
+        if (pluginConfig.get('compactionEnabled') !== false && !compressionSuppressed) { // default ON; explicit false opts out entirely
           try {
             const cfgMaxBytes = pluginConfig.get('compactionMaxResultBytes');
             const maxBytes = typeof cfgMaxBytes === 'number' && Number.isFinite(cfgMaxBytes) && cfgMaxBytes > 0
@@ -1161,18 +1167,21 @@ export async function preprocess(
           }
         }
 
-        // Forward the host abort signal so an in-flight summarization prediction stops when the user
-        // cancels this turn (same ctl.abortSignal already used for embedding/retrieval below).
-        const compressedMessages = await contextGuard.compressHistory(safeMessages, ctl.abortSignal) as unknown as ChatMessage[];
-        // Clear history by popping all messages
-        while ((history?.getLength() ?? 0) > 0) {
-          history.pop();
+        // CTX-ZIPPER DEFER (12.12, owner directive): when suppressed, compressHistory + the pop/append rebuild are skipped ENTIRELY — they mutate only a pullHistory() COPY (SDK contract), i.e. provable no-op on the wire while ctx-zipper compresses in place at the loop level. publishedTurnMessages stays the original safeMessages published above (wire truth); tokenCount stays the honest STEP-6 count.
+        if (!compressionSuppressed) {
+          // Forward the host abort signal so an in-flight summarization prediction stops when the user
+          // cancels this turn (same ctl.abortSignal already used for embedding/retrieval below).
+          const compressedMessages = await contextGuard.compressHistory(safeMessages, ctl.abortSignal) as unknown as ChatMessage[];
+          // Clear history by popping all messages
+          while ((history?.getLength() ?? 0) > 0) {
+            history.pop();
+          }
+          compressedMessages.forEach((msg: ChatMessage) => history.append(msg));
+          contextGuard.resetTokenCache();
+          // 🔹 FIX #21 (09.10): re-publish the POST-compression array — the wrapper-side forced save must never see
+          // messages that compression just destroyed (the pre-compression safeMessages is dead at this point).
+          publishedTurnMessages = compressedMessages as unknown as { role?: string; content?: unknown; [key: string]: unknown }[];
         }
-        compressedMessages.forEach((msg: ChatMessage) => history.append(msg));
-        contextGuard.resetTokenCache();
-        // 🔹 FIX #21 (09.10): re-publish the POST-compression array — the wrapper-side forced save must never see
-        // messages that compression just destroyed (the pre-compression safeMessages is dead at this point).
-        publishedTurnMessages = compressedMessages as unknown as { role?: string; content?: unknown; [key: string]: unknown }[];
 
         // 🔹 FIX-1A (29.10, owner GO — supersedes FIX #20 A2): the pop/append above mutates ONLY the pullHistory()
         // COPY — SDK contract (ProcessingController.pullHistory docblock): "The returned history is a copy, so
@@ -1184,6 +1193,8 @@ export async function preprocess(
         // turn start (Step 0.5 pattern: native text + serialized tool-call requests/results char sums, plus the
         // tool-definition overhead that rides every request) → the published baseline reflects reality again, so the
         // mid-loop guard (FIX B, 95% pre-emptive gate) evaluates true usage after compression.
+        // CTX-ZIPPER DEFER (12.12): the fresh recount exists ONLY to make the post-compression verdict honest — when compression is suppressed there is no verdict to inform, so the whole try/catch is skipped without touching pullHistory(). Statement-level guard = zero re-indentation of this block; behavior when ctx-zipper is absent is byte-identical.
+        if (!compressionSuppressed)
         try {
           const freshHistory = await ctl.pullHistory();
           let freshChars = 0;
@@ -1228,7 +1239,10 @@ export async function preprocess(
         // (29.10: ~15 consecutive send_error rejections, payload growing per retry) — so state that fact ONCE to
         // the user instead of implying a reset happened. F1 pattern: appended straight onto userPrompt, one-shot
         // (dies with this preprocess() run), independent of checkpointSuffix's hasPendingWarning()-gated paths.
-        if (tokenCount >= contextGuard.getThreshold()) {
+        // CTX-ZIPPER DEFER (12.12): no compression ran above ⇒ neither the "unrecoverable" verdict nor its latch update applies — ctx-zipper owns the window at loop level and archives/summarizes in place, so neither notice nor stale-latch carry-over is meaningful here. Prefix-branch form keeps every existing branch byte-identical when ctx-zipper is absent (solo behavior unchanged).
+        if (compressionSuppressed) {
+          // skipped by design — see CTX-ZIPPER DEFER note above.
+        } else if (tokenCount >= contextGuard.getThreshold()) {
           const unrecoverableNotice =
             '\n\n⚠️ CONTEXT WINDOW UNRECOVERABLE THIS CHAT: compression ran, but the host conversation history cannot be ' +
             `modified from a plugin — LM Studio is still sending ~${Math.round(tokenCount / 1000)}k tokens against the ${Math.round(contextGuard.getTokenLimit() / 1000)}k window. ` +
