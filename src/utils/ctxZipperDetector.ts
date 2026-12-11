@@ -1,5 +1,5 @@
 /**
- * CTX-ZIPPER DETECTOR (12.12, owner directive) — installation probe for the companion plugin
+ * CTX-ZIPPER DETECTOR (11.12, owner directive) — installation probe for the companion plugin
  * `ai-toolbox-ctx-zipper` (owner crunch3r).
  *
  * WHY: LM Studio core forbids tools-provider + predictionLoopHandler inside one plugin, so context
@@ -10,7 +10,7 @@
  * keeps its native behavior unchanged (solo operation stays fully supported).
  *
  * Detection method: LM Studio installs plugins under <home>/.lmstudio/extensions/plugins/<owner>/<name>/
- * with a manifest.json — verified on the owner machine 12.12 (crunch3r/ai-toolbox-ctx-zipper present).
+ * with a manifest.json — verified on the owner machine 11.12 (crunch3r/ai-toolbox-ctx-zipper present).
  * There is NO official cross-plugin discovery API in @lmstudio/sdk, so this filesystem scan IS the
  * detection; it is memoized once per process lifetime (plugin installs do not change mid-session —
  * a plugin reload re-evaluates), and ANY failure (missing dir, permissions, unexpected layout)

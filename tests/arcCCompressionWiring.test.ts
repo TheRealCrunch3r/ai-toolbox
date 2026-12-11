@@ -23,7 +23,7 @@ import { preprocess, setContextGuard } from '../src/promptPreprocessor';
 import { autoTracker } from '../src/autoTracker';
 import * as sessionSummaryPersist from '../src/sessionSummaryPersist';
 import type { SessionSummaryData } from '../src/tools/contextManagementTools';
-// CTX-ZIPPER DEFER (12.12): this suite pins ai_toolbox's NATIVE PART B wiring — pin the detector to NOT-installed so the compression stages run regardless of host-machine state (the owner machine HAS ctx-zipper installed; hermetic suites must not depend on it). Solo/native semantics under test are unchanged by the deferral feature itself.
+// CTX-ZIPPER DEFER (11.12): this suite pins ai_toolbox's NATIVE PART B wiring — pin the detector to NOT-installed so the compression stages run regardless of host-machine state (the owner machine HAS ctx-zipper installed; hermetic suites must not depend on it). Solo/native semantics under test are unchanged by the deferral feature itself.
 import { setCtxZipperDetectedForTests } from '../src/utils/ctxZipperDetector';
 setCtxZipperDetectedForTests(false);
 

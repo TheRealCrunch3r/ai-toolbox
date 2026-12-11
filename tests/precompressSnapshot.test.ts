@@ -11,7 +11,7 @@
 
 import { preprocess, setContextGuard } from '../src/promptPreprocessor';
 import { autoTracker } from '../src/autoTracker';
-// CTX-ZIPPER DEFER (12.12): this suite pins the NATIVE snapshot-before-compress ordering — pin the detector to NOT-installed so compressHistory runs regardless of host-machine state (owner machine HAS ctx-zipper installed; hermetic suites must not depend on it). Deferral semantics are covered by their own pin in arcCCompressionWiring-style suites.
+// CTX-ZIPPER DEFER (11.12): this suite pins the NATIVE snapshot-before-compress ordering — pin the detector to NOT-installed so compressHistory runs regardless of host-machine state (owner machine HAS ctx-zipper installed; hermetic suites must not depend on it). Deferral semantics are covered by their own pin in arcCCompressionWiring-style suites.
 import { setCtxZipperDetectedForTests } from '../src/utils/ctxZipperDetector';
 setCtxZipperDetectedForTests(false);
 

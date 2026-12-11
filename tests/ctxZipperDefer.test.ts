@@ -1,7 +1,7 @@
 /**
- * CTX-ZIPPER DEFER (12.12) — regression pins for the ai_toolbox → crunch3r/ai-toolbox-ctx-zipper deferral.
+ * CTX-ZIPPER DEFER (11.12) — regression pins for the ai_toolbox → crunch3r/ai-toolbox-ctx-zipper deferral.
  *
- * Contract under test (owner directive 12.12): when ai-toolbox-ctx-zipper is detected on disk,
+ * Contract under test (owner directive 11.12): when ai-toolbox-ctx-zipper is detected on disk,
  * ai_toolbox stops duplicating compression duties:
  *   1. promptPreprocessor PART B wire-affecting stages are SKIPPED — C-prune, compressHistory + the
  *      pop/append history rebuild, FIX-1A fresh recount (no pullHistory verdict path), FIX-1B verdict/latch/notice;
@@ -169,7 +169,7 @@ async function getProbeImplementation(controllerOpts?: Parameters<typeof createH
   return (probe as { implementation: (...args: unknown[]) => Promise<unknown> }).implementation!;
 }
 
-describe('CTX-ZIPPER DEFER (12.12) — PART B boundary compression', () => {
+describe('CTX-ZIPPER DEFER (11.12) — PART B boundary compression', () => {
   afterEach(() => {
     setContextGuard(null);
     persistMock().mockReset();
@@ -224,7 +224,7 @@ describe('CTX-ZIPPER DEFER (12.12) — PART B boundary compression', () => {
   });
 });
 
-describe('CTX-ZIPPER DEFER (12.12) — toolsProvider inline spill cap', () => {
+describe('CTX-ZIPPER DEFER (11.12) — toolsProvider inline spill cap', () => {
   beforeEach(() => {
     TokenStatsManager.resetMidLoopDelta(); // fresh turn state — no baseline/delta leaks between cases
     TokenStatsManager.setUnrecoverableWindowForTests(false); // latch hygiene regardless of what earlier tests left behind

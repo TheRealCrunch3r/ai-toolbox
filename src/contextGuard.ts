@@ -894,7 +894,7 @@ ${historyText}`;
             ? '[ContextGuard] [TIER-2-COMPACT] ✅ Structured continuity summary persisted before mid-loop compression'
             : `[ContextGuard] [TIER-2-COMPACT] ⚠️ Continuity summary generated but persistence failed (${persistOutcome.error ?? 'unknown'}) — telemetry only`);
         } else {
-          // 12.12 owner GO: same defect class as toolsProvider's TIER-2/M3 siblings — generateSessionContinuity()'s null is a by-design gate outcome (no model, empty/unparsable window), NOT proof of a missing model; the "(no usable model)" claim removed and warn→log per the ARC C2a/15.10 stderr→ERROR precedent. Telemetry-fallback semantics unchanged.
+          // 11.12 owner GO: same defect class as toolsProvider's TIER-2/M3 siblings — generateSessionContinuity()'s null is a by-design gate outcome (no model, empty/unparsable window), NOT proof of a missing model; the "(no usable model)" claim removed and warn→log per the ARC C2a/15.10 stderr→ERROR precedent. Telemetry-fallback semantics unchanged.
           console.log('[ContextGuard] [TIER-2-COMPACT] No structured continuity summary generated this turn — telemetry fallback applies');
         }
       } catch (arcErr) {
@@ -919,7 +919,7 @@ ${historyText}`;
     }
 
     this.resetTokenCache(); // PART B parity — post-compression recount is owned by the caller's republish step
-    // Owner-requested disable (12.12): ✅ "Mid-loop compression complete" info log REMOVED — noise reduction only; the compressed:true return, cache reset, and FAIL-LOUD guard above are unchanged. No test pins this text (verified 12.12). The wrapper-side ✅ republish log in toolsProvider remains but is unreachable while the mid-loop host swap/recount kill-switch (setMidLoopHostSwapRecountForTests) is OFF by default.
+    // Owner-requested disable (11.12): ✅ "Mid-loop compression complete" info log REMOVED — noise reduction only; the compressed:true return, cache reset, and FAIL-LOUD guard above are unchanged. No test pins this text (verified 11.12). The wrapper-side ✅ republish log in toolsProvider remains but is unreachable while the mid-loop host swap/recount kill-switch (setMidLoopHostSwapRecountForTests) is OFF by default.
     return { compressed: true, messages: compressedMessages };
   }
 

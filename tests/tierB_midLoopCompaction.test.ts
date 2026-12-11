@@ -18,7 +18,7 @@
  * the wrapper computes projected BEFORE recordToolResult for this pass (first pass delta ≈ 0):
  *   projected = baseline + getMidLoopDeltaTokens() + estimateTokensFromChars(payloadChars) + FOOTER_TOKEN_ESTIMATE(=25).
  */
-// Owner-disable (12.12): the swap+recount machinery is DEFAULT-OFF in production — this suite stubs a working host and opts in via setMidLoopHostSwapRecountForTests(true) in beforeEach below.
+// Owner-disable (11.12): the swap+recount machinery is DEFAULT-OFF in production — this suite stubs a working host and opts in via setMidLoopHostSwapRecountForTests(true) in beforeEach below.
 import { toolsProvider, resetForcedSaveFlagForTests, resetMidLoopCompactionFlagForTests, setMidLoopHostSwapRecountForTests } from '../src/toolsProvider.js';
 import { setContextGuard } from '../src/promptPreprocessor.js';
 import { TokenStatsManager, estimateTokensFromChars } from '../src/tokenStatsManager.js';
@@ -164,7 +164,7 @@ describe('FIX B (09.10) — pre-emptive mid-loop compression @95% — wrapper in
     TokenStatsManager.setUnrecoverableWindowForTests(false); // CTX-EST B3 (31.10): the LATCH is module state too — every test must start with a provably clear window regardless of what earlier tests left behind
     resetForcedSaveFlagForTests(); // re-arm tier-2's independent latch (module state in toolsProvider.ts)
     resetMidLoopCompactionFlagForTests(); // re-arm FIX B's independent latch
-    setMidLoopHostSwapRecountForTests(true); // Owner-disable (12.12) opt-in: production default is OFF — this suite stubs a working host, so the machinery must be explicitly enabled here; module state re-asserted per test (same hygiene convention as the latch resets above)
+    setMidLoopHostSwapRecountForTests(true); // Owner-disable (11.12) opt-in: production default is OFF — this suite stubs a working host, so the machinery must be explicitly enabled here; module state re-asserted per test (same hygiene convention as the latch resets above)
     setContextGuard(null); // no guard installed unless a test installs its fake explicitly
     mockPersist.mockReset();
     mockTextProcessingTools.registerTextProcessingTools.mockClear();
@@ -212,7 +212,7 @@ describe('FIX B (09.10) — pre-emptive mid-loop compression @95% — wrapper in
     expect(TokenStatsManager.getTurnBaseline()).toBe(61_500); // unchanged pre-compression value — stale-HIGH is the conservative direction (PART B catch-path parity)
     expect(TokenStatsManager.getMaxContextTokens()).toBe(LIMIT);
     const fix2Fallback = [...warnSpyFixB.mock.calls].map((c) => String(c[0])).filter((l) => l.includes('[TIER-2-COMPACT]'));
-    // Owner-requested disable (12.12): the "recount unavailable" warn was REMOVED from src/toolsProvider.ts — the branch is now silent by design; pin INVERTED to assert SILENCE. Behavior pins above unchanged: stale-HIGH baseline kept, countTokens never runs.
+    // Owner-requested disable (11.12): the "recount unavailable" warn was REMOVED from src/toolsProvider.ts — the branch is now silent by design; pin INVERTED to assert SILENCE. Behavior pins above unchanged: stale-HIGH baseline kept, countTokens never runs.
     expect(fix2Fallback.some((l) => l.includes('FIX #2 fresh host-history recount unavailable'))).toBe(false);
   });
 
