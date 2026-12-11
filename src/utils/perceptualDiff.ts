@@ -137,7 +137,23 @@ export async function decodeGrayLumaMatrix(imagePath: string): Promise<GrayLumaM
   // Assertion-free dual-shape unwrap (removes the `(mod as ...)` redundant-assertion finding):
   // under ESM interop the module exposes `default`; under CJS require interop the module object
   // itself is callable. The value flows through one validated local so TS still type-checks every use.
-  const mod: unknown = await import('sharp');
+  let mod: unknown;
+  try {
+    mod = await import('sharp');
+  } catch (importErr) {
+    // Jest CJS sandbox fix (11.12): without --experimental-vm-modules the native dynamic-import callback
+    // throws "A dynamic import callback was invoked without --experimental-vm-modules" — previously this
+    // surfaced only as computeDHashForFile → null ("perceptual pass unavailable") in the e2e pins. The
+    // package is CJS ("type": "commonjs"), so require interop yields the factory directly and the dual-shape
+    // unwrap below accepts it unchanged. Production Node keeps the import() path; this fallback fires only
+    // inside that sandbox (and any host where dynamic import is unavailable).
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      mod = require('sharp');
+    } catch {
+      throw importErr instanceof Error ? importErr : new Error(String(importErr));
+    }
+  }
   let factory: SharpFactory | undefined;
   if (typeof mod === 'function') {
     factory = mod as (...args: [string]) => SharpImageHandle; // CJS interop shape
