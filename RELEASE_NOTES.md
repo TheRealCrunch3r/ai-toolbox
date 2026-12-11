@@ -1,7 +1,7 @@
 # Release Notes — ai_toolbox
 
 Current: **v1.9.26** (07.12.2026) · 117 tools · MIT · Node 20+
-Pending since v1.9.26 (unreleased): explicit-staging git contract · perceptual-dHash `compare_images` + locale parity · column-exact porcelain parsing — running log in [CHANGELOG_v5.md](CHANGELOG_v5.md).
+Pending since v1.9.26 (unreleased): explicit-staging git contract · perceptual-dHash `compare_images` + locale parity · column-exact porcelain parsing · ctx-zipper deferral arc (compression + spill duties deferred when the companion plugin is installed; null-summary log-honesty fix) — running log in [CHANGELOG_v5.md](CHANGELOG_v5.md).
 Full history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (v1–v4)
 
 | Version | Date | What shipped |
