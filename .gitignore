@@ -55,3 +55,5 @@ RESEARCH_budget-guard.md
 
 # LM Studio Hub publish staging (pack:hub artifact - never commit)
 publish/
+# Fixture archives: only tests.7z is version-controlled — tools.7z was a stray local artifact (owner ruling 13.12)
+tools.7z
