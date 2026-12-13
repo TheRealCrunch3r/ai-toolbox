@@ -1632,7 +1632,7 @@ EXAMPLE:
   // delete_files_by_pattern tool — ASYNC readdir + unlink
   tools.push(tool({
     name: 'delete_files_by_pattern',
-    description: 'Delete multiple files in the current directory that match a regex pattern.',
+    description: 'Delete multiple files whose names match a regex pattern, in the current working directory ONLY (top level — subdirectories are NOT recursed; matching directories are reported as skipped, never deleted).',
     parameters: {
       pattern: z.string().describe('Regex pattern to match filenames'),
     },
@@ -1645,16 +1645,34 @@ EXAMPLE:
         const regex = new RegExp(pattern);
         const files = await fs.readdir(getWorkingDir());  // ASYNC
         const deletedFiles: string[] = [];
+        const skippedMatches: Array<{ name: string; reason: string }> = []; // 13.12 AUDIT fix (option A)
         
         for (const file of files) {
-          if (regex.test(file)) {
-            const fullPath = resolvePath(file);
+          if (!regex.test(file)) continue;
+          const fullPath = resolvePath(file);
+          // 13.12 AUDIT fix (option A): classify BEFORE unlink — the old code unlinked ANY match, so a matching
+          // DIRECTORY threw mid-loop (partial delete + envelope lost). Non-files are skipped with diagnostics instead.
+          let stats: _fs.Stats | null = null;
+          try { stats = await fs.stat(fullPath); } catch { skippedMatches.push({ name: file, reason: 'inaccessible' }); continue; }
+          if (!stats.isFile()) {
+            skippedMatches.push({ name: file, reason: stats.isDirectory() ? 'directory (not recursed)' : 'non-file entry' });
+            continue;
+          }
+          try {
             await fs.unlink(fullPath);  // ASYNC unlink
             deletedFiles.push(fullPath); // ✅ FULL PATH
+          } catch (err) {
+            skippedMatches.push({ name: file, reason: `unlink failed: ${err instanceof Error ? err.message : String(err)}` });
           }
         }
-        
-        return { success: true, data: { deletedCount: deletedFiles.length, deletedFiles } };
+
+        const data: Record<string, unknown> = { deletedCount: deletedFiles.length, deletedFiles };
+        if (skippedMatches.length > 0) data.skippedMatches = skippedMatches; // house convention: omit empty keys
+        if (deletedFiles.length === 0) {
+          // Zero-match diagnostic: the old envelope returned a silent {success:true, deletedCount:0} with no way to tell WHY.
+          data.note = `Scanned ${files.length} top-level entr${files.length === 1 ? 'y' : 'ies'}; none were deletable file matches. This tool does NOT recurse — use find_files + delete_path for nested files.`;
+        }
+        return { success: true, data };
       } catch (error) {
         return handleError(error);
       }

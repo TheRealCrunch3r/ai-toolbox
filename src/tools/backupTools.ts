@@ -421,6 +421,11 @@ EXAMPLE USAGE:
           };
         }
 
+        // 1a. Path safety (13.12 AUDIT option A): basename-only contract for the archive lookup inside backupDir.
+        if (/[/\\]/.test(backupFile) || backupFile.includes('..')) {
+          return { success: false, error: 'Invalid backup filename: only a bare file name is allowed (no separators or traversal)' };
+        }
+
         // 2. Validate backup file exists — ASYNC ===
         const backupPath = path.join(backupDir, backupFile);
         if (!await fsp.stat(backupPath).then(() => true).catch(() => false)) {  // ASYNC stat check
@@ -540,6 +545,11 @@ EXAMPLE USAGE:
             success: false,
             error: 'Only .zip backup files can be deleted',
           };
+        }
+
+        // 2a. Path safety (13.12 AUDIT option A): basename-only contract — the .zip suffix check above runs on the RAW string, so '..\\..\\x.zip' would pass it and unlink OUTSIDE backupDir.
+        if (/[/\\]/.test(backupFile) || backupFile.includes('..')) {
+          return { success: false, error: 'Invalid backup filename: only a bare file name is allowed (no separators or traversal)' };
         }
 
         // 3. Construct path and validate exists — ASYNC ===

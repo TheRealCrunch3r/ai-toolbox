@@ -13,6 +13,8 @@ import * as fs from 'fs/promises';
 import type { PluginConfig } from '../config.js';
 import { getWorkingDir, resolvePath } from '../workingDir.js';
 import { findBakFiles } from '../utils/bakScan';
+// 13.12 AUDIT fix (option A): family-consistent path-safety gate (see implementation below).
+import { validatePath } from '../security';
 
 /**
  * Scan the working directory RECURSIVELY for all .bak backup files.
@@ -80,6 +82,12 @@ RESTRICTIONS:
             success: false,
             error: 'Parameter validation failed: file_name is required and must be non-empty',
           };
+        }
+
+        // 13.12 AUDIT fix (option A): this was the only fs tool in the family without validatePath —
+        // '..\\..\\target' could restore/overwrite files OUTSIDE the working directory from their .bak copies.
+        if (!validatePath(file_name, getWorkingDir())) {
+          return { success: false, error: 'Invalid path: directory traversal detected' };
         }
 
         const fullPath = resolvePath(file_name);
