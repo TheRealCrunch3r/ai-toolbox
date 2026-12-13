@@ -82,6 +82,44 @@ interface ExtendedMessage {
 
 }
 
+/**
+ * SDK shape normalization at the getMessagesArray() choke point (13.12 root-cause fix — owner GO "A").
+ * PROVEN DEFECT: `ChatHistory.getMessagesArray()` returns ChatMessage INSTANCES whose fields live behind
+ * `.data` (MaybeMutable contract, node_modules/@lmstudio/sdk dist L4667/L7205) — there are NO own
+ * `.role`/`.content` properties; access goes through getRole()/getText() methods. The historical
+ * `as unknown as { role?, content? }[]` cast at the preprocess() call site laundered that mismatch past
+ * tsc, so every direct .role/.content consumer downstream was blind on live hosts: hasMeaningfulUserContent()
+ * saw role=undefined on EVERY message → Arc-C "no meaningful user-role content" gate fired permanently on
+ * all three trigger sites ("never worked" — runtime-probed against the installed SDK 13.12, gate false for
+ * instance / true for plain data with identical content). This helper converts ONLY accessor-shaped messages
+ * (getRole present) to plain { role, content: getText() } at the single choke point; PLAIN objects pass
+ * through byte-identically (identity preserved — every hermetic test fixture and legacy shape untouched),
+ * and any accessor throw falls back to the original object (non-fatal contract). Exported for hermetic unit
+ * tests with real SDK instance shapes (tests/sdkHistoryNormalization.test.ts) — house pattern cf.
+ * hasMeaningfulUserContent(). Known residual (NOT changed here, owner scope discipline): toolCalls/files
+ * counting still reads plain fields — instances never populated those via this loop either; token math is
+ * unaffected because historyTextLength iterates the native ChatHistory with getText()/getToolCall* methods.
+ */
+export function normalizeSdkHistoryMessage(
+  msg: unknown,
+): { role?: string; content?: unknown; [key: string]: unknown } {
+  type AccessorShape = { getRole?: () => unknown; getText?: () => unknown };
+  const candidate = msg as AccessorShape | null;
+  if (candidate === null || typeof candidate !== 'object' || typeof candidate.getRole !== 'function') {
+    return msg as { role?: string; content?: unknown; [key: string]: unknown };
+  }
+  try {
+    const roleValue = candidate.getRole();
+    const textValue = typeof candidate.getText === 'function' ? candidate.getText() : undefined;
+    return {
+      role: typeof roleValue === 'string' ? roleValue : undefined,
+      content: typeof textValue === 'string' ? textValue : '',
+    };
+  } catch {
+    return msg as { role?: string; content?: unknown; [key: string]: unknown };
+  }
+}
+
 
 /** Minimal interface for LM Studio LLM model objects with optional metadata */
 interface LLMModelWithOptionalFields {
@@ -836,7 +874,13 @@ export async function preprocess(
       if (!history) { console.warn('[ContextGuard] pullHistory() returned undefined, skipping'); return userPrompt; }
       history.append(userMessage);
       console.log('[ContextGuard DEBUG] Step 3: getMessagesArray()...');
-      const messages = history.getMessagesArray() as unknown as { role?: string; content?: unknown; [key: string]: unknown }[] | undefined;
+      // SDK shape normalization (13.12 root-cause fix — see normalizeSdkHistoryMessage docblock): the raw array holds
+      // ChatMessage INSTANCES with fields behind `.data`; the identity-guarded helper converts them to plain
+      // { role, content } here so every downstream consumer (hasMeaningfulUserContent gate, system-prompt extraction,
+      // summary input builder) finally sees real data. Plain/legacy shapes pass through byte-identically.
+      const rawMessages = history.getMessagesArray();
+      const messages: { role?: string; content?: unknown; [key: string]: unknown }[] | undefined =
+        Array.isArray(rawMessages) ? rawMessages.map(normalizeSdkHistoryMessage) : undefined;
       console.log('[ContextGuard DEBUG] Step 4: messages type:', typeof messages, 'isArray:', Array.isArray(messages));
       
       // Safely extract files/images, handling both arrays and single objects
