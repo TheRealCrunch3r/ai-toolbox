@@ -3,6 +3,9 @@
  */
 
 import * as fs from 'node:fs';
+// BUG #4 pattern port (13.12 owner GO — cast-blindness sweep): shared attachment resolution ladder; the shipped
+// SDK FileHandle has no readFile()/read() members, so extractPdfText's old cast probe could never succeed live.
+import { resolveAttachmentBuffer } from './utils/attachmentResolution.js';
 import * as path from 'node:path';
 
 import { type ChatMessage, type FileHandle, type PromptPreprocessorController } from '@lmstudio/sdk';
@@ -370,16 +373,14 @@ ${originalMessage}
 
 async function extractPdfText(fileHandle: FileHandle): Promise<string> {
   try {
-    // Typed interface for FileHandle with optional readFile method
-    type FileHandleWithReadFile = { 
-      name: string;
-      readFile?: () => Promise<Buffer>;
-      read?: () => Promise<unknown>;
-    };
-    const typedHandle = fileHandle as unknown as FileHandleWithReadFile;
-    const buffer = typedHandle.readFile 
-      ? await typedHandle.readFile()
-      : Buffer.from(await (typedHandle.read?.() as Promise<string>) ?? '');
+    // BUG #4 pattern port (13.12 owner GO — cast-blindness sweep): the old {readFile?, read?} cast probe could
+    // NEVER succeed live — the shipped SDK FileHandle exposes getFilePath(), not readFile/read (same defect class
+    // as imageProcessingTools' BUG #4 fix, 08.12). The shared resolver prefers the host disk path and keeps the
+    // legacy surfaces as fallbacks; null = no readable surface → keep this function's throw-and-log contract.
+    const buffer = await resolveAttachmentBuffer(fileHandle);
+    if (!buffer) {
+      throw new Error(`Attachment "${fileHandle.name}" exposes no readable content surface (getFilePath/readFile/read)`);
+    }
     const data = await pdfParse(buffer);
     return data.text.trim();
   } catch (error) {

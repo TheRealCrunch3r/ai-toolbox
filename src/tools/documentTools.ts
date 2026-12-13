@@ -3,6 +3,9 @@ import { tool } from '@lmstudio/sdk';
 import { z } from 'zod';
 import * as path from 'path';
 import * as fs from 'fs/promises';  // ASYNC import
+// BUG #4 pattern port (13.12 owner GO — cast-blindness sweep): shared attachment resolution ladder; the old
+// {readFile?, read?} probe never matched the shipped SDK FileHandle surface live (getFilePath is the real member).
+import { resolveAttachmentBuffer } from '../utils/attachmentResolution.js';
 import type { PluginConfig } from '../config.js';
 import { getAttachment } from '../attachmentManager';
 import { evaluatePreCallCost, buildBudgetAdvisory, resolveAdvisoryThresholdPct } from '../budgetGuard.js'; // Budget-Guard-Arc M1 (05.11)
@@ -71,15 +74,9 @@ async function readDocument({ file_path, max_length }: ReadDocumentParams): Prom
     if (attachment) {
       console.log(`[AI Toolbox] Reading attached file: ${file_path}`);
 
-      // Typed interface for attachment object
-      type AttachmentWithReadFile = { readFile?: () => Promise<Buffer>; read?: () => Promise<unknown> };
-      const typedAttachment = attachment as unknown as AttachmentWithReadFile;
-      let buffer: Buffer | undefined;
-      if (typedAttachment.readFile) {
-        buffer = await typedAttachment.readFile();  // ASYNC already
-      } else if (typedAttachment.read) {
-        buffer = Buffer.from(await typedAttachment.read() as string);  // ASYNC already
-      }
+      // BUG #4 pattern port (13.12 owner GO — cast-blindness sweep): resolver ladder getFilePath → readFile → read
+      // (provenance + rationale in src/utils/attachmentResolution.ts; same fix live in imageProcessingTools since 08.12).
+      const buffer = (await resolveAttachmentBuffer(attachment)) ?? undefined;
 
       if (!buffer) {
         return { success: false, error: `Unable to read attached file: ${file_path}` };
