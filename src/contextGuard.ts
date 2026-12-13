@@ -31,6 +31,9 @@ function cachedJSONStringify(obj: unknown): string {
 
 import type { LMStudioClient, LLMPredictionStats } from '@lmstudio/sdk';
 import { TokenStatsManager, estimateTokensFromChars } from './tokenStatsManager.js';
+// EXACT-COUNT BRIDGE (13.12 owner directive): when companion plugin ai-toolbox-ctx-zipper is installed it
+// publishes measured window figures every loop round; a fresh relay read outranks every estimation tier below.
+import { readExactTurnUsage } from './utils/ctxZipperRelay.js';
 // Arc C (07.10): structured continuity generation at the compression trigger — parser + persist live in
 // sessionSummaryPersist.ts; cycle-free by construction (toolsProvider / all src/tools modules never import
 // contextGuard or promptPreprocessor, only index.ts imports both sides of that graph). FIX B (09.10) reuses BOTH
@@ -220,6 +223,28 @@ export class ContextGuard {
   ): Promise<number> {
     // 🔹 P1 #3: Conditional logging
     debugLog('[COUNT]', `Processing ${messages.length} messages.`);
+
+    // 🎯 STEP 0 — EXACT-COUNT BRIDGE (13.12 owner directive): ai-toolbox-ctx-zipper publishes its MEASURED
+    // window figures every reply-loop round via the measurement-relay bridge. A fresh reading is a measured
+    // number of what was actually sent — it outranks every estimation tier below and flows through
+    // TokenStatsManager.setTurnEvaluation() to budgetGuard/context tiers unchanged (same publish seam as any
+    // count). Stale/missing/blind-schema-free relay ⇒ null ⇒ the existing cascade runs byte-identically, so
+    // solo operation without ctx-zipper stays exactly today's behavior. Schema-blind figures are still used
+    // but flagged loudly: they under-report what is really sent (template refused tool definitions).
+    const exact = readExactTurnUsage();
+    if (exact !== null) {
+      let totalTokens = exact.measuredUsed;
+      if (imageCount > 0) {
+        totalTokens += imageCount * 500; // same conservative per-image term as the primary path — the relay never sees multimodal payloads
+      }
+      this.cachedTokenCount = totalTokens;
+      this._lastMessageHash = this.computeMessageHash(messages);
+      console.log(
+        `[ContextGuard] 🎯 Exact count via ctx-zipper measurement relay: ${exact.measuredUsed.toLocaleString('en-US')} / ${exact.limit.toLocaleString('en-US')} tokens (measured${exact.stampMs ? ` @ ${new Date(exact.stampMs).toISOString()}` : ''})` +
+        (exact.schemaIncluded ? ' — matches the request that was sent' : ' — WARNING: figure EXCLUDES refused tool schemas, treat as advisory and keep extra headroom'),
+      );
+      return totalTokens;
+    }
 
     // ✅ PRIMARY METHOD: If historyTextLength is provided (from native API), use the shared agentic-density
     // ratio from tokenStatsManager — recalibrated to the MEASURED content density in 10.11 (TOKEN-DIVERGENCE arc;
