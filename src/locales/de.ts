@@ -20,7 +20,7 @@ export const deTranslations: FullTranslationSet = {
       { toolName: 'move_file', description: 'Datei/Ordner verschieben oder umbenennen', parameters: ['source, destination'] },
       { toolName: 'copy_file', description: 'Datei an neuen Ort kopieren', parameters: ['source, destination'] },
       { toolName: 'delete_path', description: 'Datei oder Ordner löschen (zerstörerisch)', parameters: ['path'] },
-      { toolName: 'delete_files_by_pattern', description: 'Dateien matching Regex-Pattern löschen', parameters: ['pattern (regex)'] },
+      { toolName: 'delete_files_by_pattern', description: 'Dateien matching Regex-Pattern löschen (nur oberste Ebene)', parameters: ['pattern (regex)'] },
       { toolName: 'find_files', description: 'Dateien nach Name-Pattern rekursiv finden', parameters: ['pattern, max_depth (optional)'] },
       { toolName: 'fuzzy_find_local_files', description: 'Fuzzy-Suche Dateien nach Name/Pfad-Ähnlichkeit', parameters: ['query, path (optional), max_results (optional)'] },
       { toolName: 'get_file_metadata', description: 'Datei-Größe, Daten, Typ-Info erhalten', parameters: ['path'] },

@@ -20,7 +20,7 @@ export const esTranslations: FullTranslationSet = {
       { toolName: 'move_file', description: 'Mueve o renombra archivo/directorio', parameters: ['source, destination'] },
       { toolName: 'copy_file', description: 'Copia un archivo a una nueva ubicación', parameters: ['source, destination'] },
       { toolName: 'delete_path', description: 'Elimina un archivo o directorio (destructivo)', parameters: ['path'] },
-      { toolName: 'delete_files_by_pattern', description: 'Elimina archivos que coincidan con una expresión regular', parameters: ['pattern (regex)'] },
+      { toolName: 'delete_files_by_pattern', description: 'Elimina archivos que coincidan con una expresión regular (solo nivel superior)', parameters: ['pattern (regex)'] },
       { toolName: 'find_files', description: 'Busca archivos por patrón de nombre recursivamente', parameters: ['pattern, max_depth (opcional)'] },
       { toolName: 'fuzzy_find_local_files', description: 'Búsqueda difusa de archivos por similitud de nombre/ruta', parameters: ['query, path (opcional), max_results (opcional)'] },
       { toolName: 'get_file_metadata', description: 'Obtiene tamaño, fechas e información de tipo del archivo', parameters: ['path'] },

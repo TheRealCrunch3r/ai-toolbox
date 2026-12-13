@@ -20,7 +20,7 @@ export const enTranslations: FullTranslationSet = {
       { toolName: 'move_file', description: 'Move or rename file/directory', parameters: ['source, destination'] },
       { toolName: 'copy_file', description: 'Copy file to new location', parameters: ['source, destination'] },
       { toolName: 'delete_path', description: 'Delete file or directory (destructive)', parameters: ['path'] },
-      { toolName: 'delete_files_by_pattern', description: 'Delete files matching regex pattern', parameters: ['pattern (regex)'] },
+      { toolName: 'delete_files_by_pattern', description: 'Delete files matching regex pattern (top level only)', parameters: ['pattern (regex)'] },
       { toolName: 'find_files', description: 'Find files by name pattern recursively', parameters: ['pattern, max_depth (optional)'] },
       { toolName: 'fuzzy_find_local_files', description: 'Fuzzy search files by name/path similarity', parameters: ['query, path (optional), max_results (optional)'] },
       { toolName: 'get_file_metadata', description: 'Get file size, dates, type info', parameters: ['path'] },

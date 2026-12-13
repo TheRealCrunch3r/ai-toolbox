@@ -65,7 +65,7 @@
 | `make_directory` | Create directory with recursive parent creation; idempotent (succeeds if exists) |
 | `move_file` | Move/rename files or directories using async atomic rename with cross-filesystem copy+delete fallback |
 | `copy_file` | Copy file to new location with async atomic write and parent directory auto-creation |
-| `delete_files_by_pattern` | Delete multiple files in the current directory matching a regex pattern |
+| `delete_files_by_pattern` | Delete multiple files whose names match a regex pattern — top level of the working directory only (no recursion); directories are never deleted, skipped matches and zero-match scans return diagnostics |
 
 ### ⚡ Crash-Resilient Atomic Writes (v1.9.7)
 

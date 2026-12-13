@@ -20,7 +20,7 @@ export const zhTWTranslations: FullTranslationSet = {
       { toolName: 'move_file', description: '移動或重新命名檔案／資料夾', parameters: ['source, destination'] },
       { toolName: 'copy_file', description: '將檔案複製到新位置', parameters: ['source, destination'] },
       { toolName: 'delete_path', description: '刪除檔案或資料夾（破壞性操作）', parameters: ['path'] },
-      { toolName: 'delete_files_by_pattern', description: '依正規表示式模式刪除檔案', parameters: ['pattern（正規表示式）'] },
+      { toolName: 'delete_files_by_pattern', description: '依正規表示式模式刪除檔案（僅頂層）', parameters: ['pattern（正規表示式）'] },
       { toolName: 'find_files', description: '遞迴搜尋符合名稱模式的檔案', parameters: ['pattern, max_depth（選填）'] },
       { toolName: 'fuzzy_find_local_files', description: '依名稱／路徑相似度模糊搜尋檔案', parameters: ['query, path（選填）, max_results（選填）'] },
       { toolName: 'get_file_metadata', description: '取得檔案大小、日期與型別資訊', parameters: ['path'] },

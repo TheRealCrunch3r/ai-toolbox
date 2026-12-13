@@ -20,7 +20,7 @@ export const zhCNTranslations: FullTranslationSet = {
       { toolName: 'move_file', description: '移动或重命名文件/目录', parameters: ['source, destination'] },
       { toolName: 'copy_file', description: '将文件复制到新位置', parameters: ['source, destination'] },
       { toolName: 'delete_path', description: '删除文件或目录（破坏性操作）', parameters: ['path'] },
-      { toolName: 'delete_files_by_pattern', description: '按正则表达式模式删除文件', parameters: ['pattern（正则）'] },
+      { toolName: 'delete_files_by_pattern', description: '按正则表达式模式删除文件（仅顶层）', parameters: ['pattern（正则）'] },
       { toolName: 'find_files', description: '递归查找匹配名称模式的文件', parameters: ['pattern, max_depth（可选）'] },
       { toolName: 'fuzzy_find_local_files', description: '按名称/路径相似度模糊搜索文件', parameters: ['query, path（可选）, max_results（可选）'] },
       { toolName: 'get_file_metadata', description: '获取文件大小、日期与类型信息', parameters: ['path'] },
