@@ -34,6 +34,11 @@ const CONTEXT_GUARD_OVERHEAD = 8;
 const MID_LOOP_HYSTERESIS_MIN_TOKENS = 4096; // est tokens — absolute floor for any model context size
 const MID_LOOP_HYSTERESIS_CTX_FRACTION = 0.05; // or 5% of the model context window, whichever is larger
 
+// 🔹 FIX-A-RACE (13.12, owner GO): quiet window for guardMidLoopThreshold() after a continuity predict dies on the
+// engine's "Context size has been exceeded" error — prevents instant re-fire of the same doomed full-transcript
+// predict against a saturated KV cache (incident 21:05). Time-based, survives _midLoopGuardedAt resets.
+const MID_LOOP_OVERFLOW_BACKOFF_MS = 120_000; // 2 minutes</arg_value><|mask_end|>
+
 /** Maximum buffer size before forced auto-flush (safety cap) */
 const MAX_BUFFER_SIZE = 50;
 
@@ -179,6 +184,21 @@ export class AutoTracker {
   // 🔹 FIX #20 (A2): cumulative tokens at which this turn's mid-loop guard already fired.
   // Re-fires only if usage grows beyond that point again (e.g., one more huge tool payload).
   private _midLoopGuardedAt = 0;
+
+  // 🔹 FIX-A-RACE (13.12, owner GO — overflow incident 21:05 tasks 310638/310659): serialization guard around the
+  // continuity predict inside autoSaveSessionMemory(). The mid-loop guard is fired fire-and-forget from toolsProvider
+  // after EVERY tool result (`void autoTracker.guardMidLoopThreshold(...)`), so a slow generateSessionContinuity()
+  // predict can overlap a later evaluation — two full-transcript predicts from THIS plugin, racing any concurrent
+  // ctx-zipper reply predict on the engine's KV cache. While in flight, overlapping evaluations skip (the hysteresis
+  // floor + next tool result re-evaluate naturally); nothing is lost because the telemetry checkpoint already wrote.
+  private _continuityInFlight = false;
+
+  // 🔹 FIX-A-RACE backoff (13.12): epoch-ms until which guardMidLoopThreshold() must not fire again after a
+  // context-exceeded failure. Without this, saveResult.saved === false resets _midLoopGuardedAt to 0 and the very
+  // next tool result re-fires the SAME doomed full-transcript predict against an already-saturated engine (the
+  // incident's retry-hammering pattern, mirrored by ctx-zipper's act RETRY on code-500 overflow). Cooldown is time-
+  // based so it survives state resets; after it elapses the guard behaves like a first crossing again.
+  private _midLoopOverflowBackoffUntil = 0;
 
   // 🔹 FIX-A (09.10, owner GO): pending one-shot user-visible notice of a mid-loop threshold crossing — armed by
   // guardMidLoopThreshold() on successful checkpoint save and consumed EXACTLY ONCE via takePendingMidLoopNotice(),
@@ -506,6 +526,22 @@ export class AutoTracker {
       return { fired: false };
     }
 
+    // 🔹 FIX-A-RACE (13.12, owner GO): serialize against an in-flight continuity predict — see _continuityInFlight
+    // docblock. Skipping here leaves _midLoopGuardedAt untouched, so the crossing is re-evaluated on the next tool
+    // result once the previous summary predict has finished (no permanent loss).
+    if (this._continuityInFlight) {
+      debugLog('[MIDLOOP]', `Continuity predict in flight — deferring checkpoint evaluation (~${usagePercentage.toFixed(1)}% usage)`);
+      return { fired: false };
+    }
+
+    // 🔹 FIX-A-RACE backoff (13.12): after a context-exceeded failure, stay quiet for the cooldown window instead of
+    // re-firing the same doomed predict on the very next tool result (incident 21:05 retry-hammering amplifier).
+    const nowMs = Date.now();
+    if (this._midLoopOverflowBackoffUntil > nowMs) {
+      debugLog('[MIDLOOP]', `Overflow backoff active (~${Math.ceil((this._midLoopOverflowBackoffUntil - nowMs) / 1000)}s remaining) — skipping checkpoint evaluation`);
+      return { fired: false };
+    }
+
     // 🔹 F2 (17.09 D-1 fix) re-fire hysteresis: after a mid-loop save, fire again only once usage has grown by at
     // least the floor below since that save — previously ANY growth past _midLoopGuardedAt re-fired (~14 full
     // checkpoint saves in one 17.09 session). The FIRST threshold crossing (guard not yet fired this cycle,
@@ -700,6 +736,9 @@ export class AutoTracker {
           if (!guard || typeof guard.generateSessionContinuity !== 'function') {
             debugLog('[CHECKPOINT]', `No continuity generator wired (continuityGuardGetter unset or incomplete) — telemetry-only checkpoint (${entryId})`);
           } else {
+            // 🔹 FIX-A-RACE (13.12, owner GO): serialize the continuity predict — overlapping mid-loop evaluations
+            // are deferred via _continuityInFlight in guardMidLoopThreshold() (see its docblock + incident 21:05).
+            this._continuityInFlight = true;
             try {
               const summary = await guard.generateSessionContinuity(summarizable, opts?.fallbackModelId ? { fallbackModelId: opts.fallbackModelId } : undefined);
               if (summary) {
@@ -712,7 +751,19 @@ export class AutoTracker {
               }
             } catch (summaryError) {
               // Non-fatal: a summary failure must never fail the checkpoint itself.
-              console.error(`[AutoTracker] [CHECKPOINT] Full-summary generation/persist failed (non-fatal): ${summaryError instanceof Error ? summaryError.message : String(summaryError)}`);
+              const errMsg = summaryError instanceof Error ? summaryError.message : String(summaryError);
+              if (/context size has been exceeded/i.test(errMsg)) {
+                // 🔹 FIX-A-RACE backoff (13.12, owner GO): the engine's KV cache rejected this full-transcript predict
+                // (incident 21:05 — concurrent dual-plugin predicts at ~80-85% fill). Arm the time-based quiet window so
+                // guardMidLoopThreshold() does not re-fire the same doomed predict on the very next tool result. The
+                // telemetry checkpoint entry was already persisted above; only the model-generated summary is deferred.
+                this._midLoopOverflowBackoffUntil = Date.now() + MID_LOOP_OVERFLOW_BACKOFF_MS;
+                console.warn(`[AutoTracker] [CHECKPOINT] Continuity generation hit engine context overflow — backing off ${MID_LOOP_OVERFLOW_BACKOFF_MS / 1000}s before the next mid-loop evaluation (checkpoint entry still saved)`);
+              } else {
+                console.error(`[AutoTracker] [CHECKPOINT] Full-summary generation/persist failed (non-fatal): ${errMsg}`);
+              }
+            } finally {
+              this._continuityInFlight = false; // always release the serialization flag, even on failure (mirrors isFlushing discipline)
             }
           }
         }
