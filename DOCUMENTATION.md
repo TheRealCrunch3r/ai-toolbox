@@ -10,7 +10,7 @@
 |-----------|--------|-------|
 | **Tool Count** | ✅ Re-audited against live code: i18n locale reference `src/locales/en.ts` carries exactly **120 toolName entries / 118 distinct names per locale set — identical in all five sets (re-audited 07.11, `apply_patch` gap closed, diff-verified)** · prior state 115/113 as of the 29.09 closure (locale↔code drift fully closed: 4 ghost-only entries purged + 4 unlisted utility tools added; `read_document` and `rag_web_content` appear in two categories each); code registration as of that audit — **113 live tool definitions across the 22 registered module files** (+ `apply_patch` shipped 07.11 → now 114; GOD MODE max ≈ 116 per canon) (ARCHITECTURE.md § "Tool Registration Summary"; per-category counts incl. cross-category duplicates: TOOLS_REFERENCE.md Overview); **locale sets re-audit pending since the apply_patch ship** | All registered via declarative pattern (v1.8.2+) |
 | **Context Management** | ✅ Scoping + Heuristic Scoring + TTL Pruning | v1.9.1+ improvements active |
-| **Token Counting** | ✅ Native History API × 0.24 ratio | Matches LM Studio sidebar <0.3% deviation |
+| **Token Counting** | ✅ Measured figures from ctx-zipper when installed (exact-count bridge, 13.12); density estimation otherwise | Exact where the companion runs; estimation fallback matches LM Studio sidebar <0.3% deviation |
 | **Graphify Intelligence Suite** | ✅ Fully Implemented (v1.9.5) | Confidence tags, hub-exclusion clustering, project auto-detection, tier provenance, cluster-aware priority |
 | **Gateway Pattern** | ⚠️ Abandoned (v1.8.0+) | Direct SDK registration + schema minification handles compatibility |
 | **Priority System** | ❌ Removed (v1.6.4) | Replaced by toolsSchemaMinifier.ts description truncation |
