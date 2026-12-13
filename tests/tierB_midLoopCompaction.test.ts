@@ -25,6 +25,9 @@ import { TokenStatsManager, estimateTokensFromChars } from '../src/tokenStatsMan
 import { getToolOverheadChars } from '../src/toolOverhead.js'; // CTX-EST B2 (31.10): the fresh-count expectation derives tool-def overhead through the SAME function the wrapper reads live — one source of truth, no re-typed literal
 import { FOOTER_TOKEN_ESTIMATE } from '../src/utils/contextUsageFooter.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
+// CTX-ZIPPER DEFER (13.12, owner option A): the FIX-B gate now requires !isCtxZipperInstalled() — pin the memoized probe to NOT-installed so this suite hermetically pins solo-operation semantics regardless of any companion plugin installed on the host machine (the detector reads the real ~/.lmstudio/extensions/plugins tree; owner has ctx-zipper installed). Same convention as arcCCompressionWiring / precompressSnapshot.
+import { setCtxZipperDetectedForTests } from '../src/utils/ctxZipperDetector.js';
+setCtxZipperDetectedForTests(false);
 
 // Probe registration — registry-ID identity per house rule (same as tier2MidLoopSave / contextUsageFooter suites).
 const DEFAULT_PROBE_TOOL = {

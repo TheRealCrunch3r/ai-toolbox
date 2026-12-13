@@ -710,6 +710,11 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
           const preemptiveLimit = limit * PREEMPTIVE_COMPRESSION_PERCENT / 100;
           if (!midLoopCompactionFiredThisTurn
               && config.contextGuardEnabled === true
+              // CTX-ZIPPER DEFER (13.12, owner option A): when the companion plugin is installed it compresses in place at the
+              // loop level — this pipeline's headline output (compressHistory) only mutates a pullHistory() COPY and is provably
+              // no-op on the wire (same ruling as PART B's CTX-ZIPPER DEFER 11.12). TIER-2's forced session-memory save (gate
+              // above, fires before this block) and boundary Arc-C persistence are independent of it and remain untouched.
+              && !isCtxZipperInstalled()
               && limit > 0
               // LATCH SUB-ITEM (30.10, owner GO — FIX #1 Part A guard): PART B's FRESH boundary recount has already proven
               // this chat's window unrecoverable in-band — the full mid-loop pipeline (prune → snapshot → Arc-C regeneration

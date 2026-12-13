@@ -17,6 +17,9 @@ import { toolsProvider, resetForcedSaveFlagForTests } from '../src/toolsProvider
 import { setContextGuard } from '../src/promptPreprocessor.js';
 import { TokenStatsManager } from '../src/tokenStatsManager.js';
 import { DEFAULT_CONFIG } from '../src/config.js';
+// CTX-ZIPPER DEFER (13.12, owner option A): the FIX-B gate now requires !isCtxZipperInstalled() — pin the memoized probe to NOT-installed so this suite hermetically pins solo-operation semantics regardless of any companion plugin installed on the host machine (the detector reads the real ~/.lmstudio/extensions/plugins tree; owner has ctx-zipper installed). Same convention as arcCCompressionWiring / precompressSnapshot.
+import { setCtxZipperDetectedForTests } from '../src/utils/ctxZipperDetector.js';
+setCtxZipperDetectedForTests(false);
 
 const PROBE_TOOL = {
   name: 'latch_probe_tool',
