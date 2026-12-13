@@ -1047,7 +1047,8 @@ promptPreprocessor() → Native History API Iteration
     ▼
 contextGuard.countTokens(messages, imageCount, modelId, systemPrompt, historyTextLength)
     │
-    ├── PRIMARY METHOD: History Text Length × 0.25 ratio (v1.8.8+) — effective ~0.275 with +10% buffer
+    ├── STEP 0 (since 13.12): exact measured figures via the ctx-zipper measurement relay when installed and fresh (`src/utils/ctxZipperRelay.ts`) — outranks everything below
+├── PRIMARY METHOD: History Text Length × 0.25 ratio (v1.8.8+) — effective ~0.275 with +10% buffer
     │   ├── If historyTextLength provided from native API iteration:
     │   │         │
     │   │         ├── primaryTokenCount = Math.ceil(historyTextLength * 0.25)
@@ -1213,7 +1214,7 @@ src/
     ├── node-notifier.d.ts      # Node.js notifier type declarations
     └── types.d.ts              # Core shared type definitions
 
-tests/                          # Jest test suite — 95 suites / 1388 tests (v1.9.27)
+tests/                          # Jest test suite — 96 suites / 1403 tests (v1.9.27)
 ├── security.test.ts            # Core security validation tests
 ├── security.edge-cases.test.ts # Security boundary & edge case testing
 ├── config.test.ts              # Zod schema + UI schematics validation
