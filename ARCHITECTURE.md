@@ -124,7 +124,7 @@ export function main(context: PluginContext) {
 }
 ```
 
-### 2. Tool Registration Flow (current state · v1.9.26 / manifest rev 1)
+### 2. Tool Registration Flow (current state · v1.9.27 / manifest rev 1)
 
 ```
 toolsProvider() called by LM Studio SDK
@@ -1213,7 +1213,7 @@ src/
     ├── node-notifier.d.ts      # Node.js notifier type declarations
     └── types.d.ts              # Core shared type definitions
 
-tests/                          # Jest test suite — 93 suites / 1376 tests (v1.9.26)
+tests/                          # Jest test suite — 95 suites / 1388 tests (v1.9.27)
 ├── security.test.ts            # Core security validation tests
 ├── security.edge-cases.test.ts # Security boundary & edge case testing
 ├── config.test.ts              # Zod schema + UI schematics validation

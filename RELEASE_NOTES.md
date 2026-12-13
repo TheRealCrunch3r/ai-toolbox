@@ -1,11 +1,12 @@
 # Release Notes — ai_toolbox
 
-Current: **v1.9.26** (07.12.2026) · 117 tools · MIT · Node 20+
-Pending since v1.9.26 (unreleased): explicit-staging git contract · perceptual-dHash `compare_images` + locale parity · column-exact porcelain parsing · ctx-zipper deferral arc (compression + spill duties deferred when the companion plugin is installed; null-summary log-honesty fix) — running log in [CHANGELOG_v5.md](CHANGELOG_v5.md).
+Current: **v1.9.27** (13.12.2026) · 117 tools · MIT · Node 20+
+
 Full history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (v1–v4)
 
 | Version | Date | What shipped |
 |---|---|---|
+| **v1.9.27** | 13.12.2026 | Version-move release folding the post-v1.9.26 pile: GitHub token fallback chain · image-attachment E2E BUG #1–#4 + cast-blindness sweep (shared attachmentResolution) · perceptual dHash `compare_images` incl. jest require-fallback · git explicit-staging contract + column-exact porcelain parsing · ctx-zipper deferral arc incl. FIX-B gate extension · Arc-C SDK-history choke-point normalization · destructive-tool safety sweep (option A). Canon 95 suites / 1388 tests · manifest rev 1. |
 | **v1.9.26** | 07.12.2026 | Version-move release: AB-v2 compression layer removed (runtime compaction owned by ctx-zipper) · child-stream 10 MB caps (02.12) · ARC-C non-fatal model-generated session summaries at all three auto-checkpoint trigger sites · canon 86 suites / 1314 tests · manifest rev 1. |
 | **v1.9.25** | 18.11.2026 | Version-move release (`bf1605e`): `run_powershell` win32 spawn fix — cmd-intermediated via `useShell=true` (direct Electron→pwsh spawn killed native grandchildren) · pwsh 7.x preferred with 5.1 fallback (`resolveShellExe()`) · docs re-stamped to then-current canon. |
 | **v1.9.24** | 06.11.2026 | Budget-Guard context-limit protection: M1 pre-read advisory, M2 spill cap (92 %), M3 insurance auto-persist at 85 %. Master switch ON by default; OFF restores legacy behavior byte-identically. Settings rows localized in all 5 locales. |
