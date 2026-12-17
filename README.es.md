@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <b>Español</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — Plugin todo-en-uno de agentes y herramientas de IA autónomos para LLMs locales en LM Studio</h1><hr/>
 <b>117 herramientas. Un plugin. Sin nube.</b> El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente de IA capaz y autosuficiente.<br/>Contexto autogestionado mantiene vivas las sesiones maratón · un solo plugin, sin pegamento, completamente offline por defecto.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.27-2f80ed?style=plastic" alt="version v1.9.27"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-97%20suites%20%C2%B7%201407%20green-3fb950?style=plastic" alt="tests 97 suites · 1407 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.27-2f80ed?style=plastic" alt="version v1.9.27"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-122%20suites%20%C2%B7%201739%20green-3fb950?style=plastic" alt="tests 122 suites · 1739 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,7 +16,7 @@
 
 **117 herramientas. Un plugin. Sin nube.** El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente IA capaz y auto-gestionado con edición segura de archivos, búsqueda a prueba de cuelgues, builds en segundo plano, automatización de navegador headless, flujos de Git & GitHub, OCR, gráficos y RAG semántico; el **contexto auto-gestionado** mantiene vivas las sesiones maraton. Un plugin, cero código pegajoso, totalmente offline por defecto.
 
-> `v1.9.27` · `117 herramientas listas` · `1407 tests en verde (97 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
+> `v1.9.27` · `117 herramientas listas` · `1739 tests en verde (122 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
 
 > ⚠️ **Traducción** — Versión española de [README.md](README.md). El inglés es la versión canónica; en caso de divergencia prevalece README.md. Mantener esta archivo sincronizado cuando el original cambie.
 
@@ -61,7 +61,7 @@ El competidor directo más cercano en el Hub: mismo oficio (herramientas para LL
 | ✅ **Refactorización a nivel AST** (renombrar, mover funciones, limpiar imports muertos) — transformaciones seguras sintácticamente con rollback automático, no ediciones de cadena |
 | ✅ **RAG real:** índice vectorial local sobre PDF / DOCX / XLSX con procedencia por página — no solo búsqueda por palabras clave |
 | ✅ **Imagen y data-viz:** OCR en capturas y tomas, metadatos + comparación de imágenes, generación de gráficos |
-| ✅ **117 herramientas** vs ~49 — respaldadas por 1407 tests superados en 97 suites |
+| ✅ **117 herramientas** vs ~49 — respaldadas por 1739 tests superados en 122 suites |
 | ✅ **Escrituras resistentes a crash + rollback ante fallo:** una edición fallida nunca puede corromper tu archivo |
 
 Nuestra brecha de i18n anterior está cerrada: **ahora publicamos 5 localizaciones** (en · de · es · zh-CN · zh-TW), cada una un conjunto de traducción completo — y tests anti-stub custodian la suite para que los idiomas alias/fallback nunca regredan en silencio. Preferimos decírtelo a fingir que no existe.
@@ -85,7 +85,7 @@ Reemplazo in-place · inserciones ancladas por línea · lecturas por chunks en 
 Renombrados, mudanzas y extracciones de funciones dirigidas por AST con rollback automático — el agente refatora como un desarrollador, no como `sed`.
 
 ### Tareas largas sin perder el hilo
-Lanza builds y watchers en **segundo plano**, sigue chateando, hace polling o cancela bajo demanda. JS/Python en sandbox para lógica rápida; shell completo (pipes, redirecciones, variables de entorno) cuando haga falta — pero *desactivado por defecto*. Tu suite de tests se ejecuta sola: runner detectado automáticamente, resultados de vuelta en el chat.
+Lanza builds y watchers en **segundo plano**, sigue chateando, hace polling o cancela bajo demanda. JS/Python para lógica rápida (lista de bloqueo de texto — no es una sandbox de seguridad); shell completo (pipes, redirecciones, variables de entorno) cuando haga falta — pero *desactivado por defecto*. Tu suite de tests se ejecuta sola: runner detectado automáticamente, resultados de vuelta en el chat.
 
 ### Investigación web y automatización del navegador
 Búsqueda multi-motor con fallback automático · extracción limpia de texto de página · un **navegador headless real** con sesiones persistentes (no un raspador de una vez) · cliente HTTP para cualquier llamada JSON GET/POST — con salvaguarda SSRF.
@@ -116,7 +116,7 @@ Gráficos renderizados a archivos de imagen desde datos crudos (barras/líneas/c
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 97 suites / 1407 tests green (v1.9.27)
+npm test                        # full suite: 122 suites / 1739 tests green (v1.9.27)
 ```
 
 ---
@@ -137,7 +137,7 @@ npm test                        # full suite: 97 suites / 1407 tests green (v1.9
 - 🛡️ Cada herramienta que modifica archivos escribe primero un `.bak` — la restauración es una llamada (`restore_from_bak`)
 - 🛡️ `ripgrep` / `find_replace_all`: escaneo aislado en worker (la hilo del host no puede atascarse), watchdog de 3 s, degradación automática del dialecto Rust divulgada vía `pattern_mode` + pista
 - 🛡️ Rutas RAG y web: lecturas acotadas (presupuestos de 250K–500K caracteres), abortos de 30 s por intento de fetch, bucles de chunking que *terminan* — sin OOM del host del plugin por documentos tóxicos
-- 🛡️ Ejecución JS/Python en sandbox; shell completo disponible pero **desactivado por defecto**
+- 🛡️ Ejecución JS/Python (lista de bloqueo de texto — no es una sandbox de seguridad); shell completo disponible pero **desactivado por defecto**
 - Modelo de amenazas y proceso de divulgación completos → [SECURITY.md](SECURITY.md)
 
 ---
@@ -160,7 +160,7 @@ Un plugin reemplaza a una estantería entera. Aquí va cada familia, qué cubre 
 | 🧬 **Refactorización y motor Recode** | `refactor_code` + reglas | Rename AST · mover-función · extraer · limpieza de imports muertos — más un motor de reglas enchufable (pistas de código muerto, inferencia de tipos, modernizador asíncrono) con diffs en modo prueba | ✅ |
 | 🔍 **Procesamiento de texto** | 3 | Transformaciones regex (clase `sed`), extracción estructurada (clase `awk`), tablas Markdown instantáneas (cirugía de líneas movida a Sistema de archivos, 23.09 Q6) | ✅ |
 | 📋 **Planificación de tareas** | 4 | Planes objetivo + pasos a través de una máquina de estados real con métricas de finalización en vivo — los pasos bloqueados reintentan limpiamente · `remove_plan` gateado por confirmación + auto-eliminación al finalizar naturalmente (05.10) | ✅ |
-| ⚡ **Ejecución** | 5 | JS y Python en sandbox (eval/require bloqueados) · shell completo y terminal nativo (opt-in) · **auto-ejecuta la suite de tests de tu proyecto** (detecta Jest/Mocha/Vitest) | mixto |
+| ⚡ **Ejecución** | 5 | JS y Python con lista de bloqueo de texto (patrones eval/require/child_process bloqueados; no es una sandbox de seguridad) · shell completo y terminal nativo (opt-in) · **auto-ejecuta la suite de tests de tu proyecto** (detecta Jest/Mocha/Vitest) | mixto |
 | 🧠 **Contexto y memoria** | 22 | Auto-resumen, memoria tipada con poda TTL y recuerdo heurístico, seguimiento de eventos — **más entre proyectos**: registrar/buscar/conmutar entre proyectos, explorador del índice de sesiones + arranque de reanudación solo lectura en una llamada (`restore_session_context`, 25.09) | ✅ |
 | 📊 **RAG vectorial** | 7 | Búsqueda semántica sobre tu codebase *y* PDFs · documentos Word · hojas de cálculo + extracción web relevante a la consulta — local, acotado, a prueba de OOM | ✅ |
 | 💾 **Respaldo y restauración** | 5 | Snapshots ZIP de directorio completo (`create_backup`/`restore_backup`), listado, limpieza — más el sistema `.bak` por edición bajo todo | ✅ |
@@ -185,7 +185,7 @@ Un plugin reemplaza a una estantería entera. Aquí va cada familia, qué cubre 
 
 | Versión | Titular |
 |---|---|
-| **v1.9.27** | 13.12.2026 | 🛡️ Barrido de seguridad (opción A del audit) · corrección del punto de estrangulamiento Arc-C · barrido ciego de adjunciones — agrupa el depósito posterior a v1.9.26 (staging explícito de git, comparación dHash, cadena de respaldo de token, diferimiento ctx-zipper incl. puerta FIX-B) — canon 97 suites / 1407 tests |
+| **v1.9.27** | 13.12.2026 | 🛡️ Barrido de seguridad (opción A del audit) · corrección del punto de estrangulamiento Arc-C · barrido ciego de adjunciones — agrupa el depósito posterior a v1.9.26 (staging explícito de git, comparación dHash, cadena de respaldo de token, diferimiento ctx-zipper incl. puerta FIX-B) — canon 122 suites / 1739 tests |
 | **v1.9.26** | 🗜️ Capa de compresión AB-v2 eliminada — ctx-zipper gestiona la compresión en tiempo de ejecución · límites de 10 MB para child streams (02.12) · ARC-C: resúmenes de sesión generados por el modelo en los tres puntos de activación del auto-checkpoint · canon 86 suites / 1314 tests · manifiesto rev 1 |
 | **v1.9.25** | ⚙️ Fix de spawn win32 para `run_powershell` — arranque mediado por cmd vía `useShell=true` (el spawn directo Electron→pwsh mataba a los procesos nietos nativos) · pwsh 7.x preferido con fallback 5.1 (`resolveShellExe()`) · docs re-sellados |
 | **v1.9.24** | 💰 Protección de límite de contexto Budget-Guard ENTREGADA Y PUBLICADA — M1 puerta de aviso pre-lectura (`read_file` / `read_document`: aviso de presupuesto auto-descrito en vez del volcado completo cuando el uso proyectado cruzaría el 80 %), M2 tope de spill consciente del presupuesto (borde 92 %, margen de seguridad 8 %), M3 auto-persistencia de seguro de la memoria de sesión al 85 % — interruptor maestro ON por defecto, desactivarlo explícitamente restaura el comportamiento legacy idéntico byte a byte; las cinco filas de ajustes localizadas en todos los locales · 🧪 NUEVA suite `tests/budgetGuard.test.ts` (+1 suite / +18 tests → canon **83 suites / 1234 tests**, densidades fijas 1.307–1.670 c/tok; superado 07.11 por el ship de apply_patch — canon ahora **84 suites / 1262 tests** · 116 herramientas) |

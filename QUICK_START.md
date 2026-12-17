@@ -8,7 +8,7 @@ Every tool category has its own toggle in the plugin settings; what you enable i
 |---|---|
 | fileSystem · webSearch · documentParsing · imageProcessing · vectorRAG · uiGeneration · contextManagement · textProcessing · refactorCode · utility · taskPlanning | browserAutomation · gitOperations · packageManage · databaseQueries · backgroundCommands · httpClient |
 
-Within Execution: sandboxed `run_javascript` / `run_python` are ON; terminal, shell and the test runner start OFF. **🛡️ God Mode** bypasses every toggle at once (power users only).
+Within Execution: `run_javascript` / `run_python` are ON (source-text blocklist — **not** a security sandbox); terminal, shell and the test runner start OFF. **🛡️ God Mode** bypasses every toggle at once (power users only).
 
 ## How to Use
 
@@ -19,7 +19,7 @@ In LM Studio plugin settings:
 
 ### 2. Execution Controls
 Execution tools have fine-grained toggles:
-- `executionJavaScript` / `executionPython`: Sandboxed code execution (enabled by default)
+- `executionJavaScript` / `executionPython`: JS/Python execution with a source-text blocklist — **not** a security sandbox (enabled by default)
 - `executionTerminal` / `executionShell`: Full shell commands (disabled by default for security)
 - `executionTests`: Test suite runner (disabled by default)
 

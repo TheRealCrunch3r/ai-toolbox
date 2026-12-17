@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <b>Deutsch</b> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — All-in-One autonomes KI-Agenten- & Tool-Plugin für lokale LLMs in LM Studio</h1><hr/>
 <b>117 Tools. Ein Plugin. Keine Cloud nötig.</b> Das vollständigste LM-Studio-Hub-Plugin — macht jedes lokale Modell zu einem fähigen, selbstverwaltenden AI-Agenten.<br/>Selbstverwaltender Kontext hält Marathon-Sessions am Leben · ein Plugin, kein Glue-Code, standardmäßig vollständig offline.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.27-2f80ed?style=plastic" alt="version v1.9.27"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-97%20suites%20%C2%B7%201407%20green-3fb950?style=plastic" alt="tests 97 Suiten · 1407 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.27-2f80ed?style=plastic" alt="version v1.9.27"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-122%20suites%20%C2%B7%201739%20green-3fb950?style=plastic" alt="tests 122 Suiten · 1739 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,7 +16,7 @@
 
 **117 Tools. Ein Plugin. Keine Cloud nötig.** Das vollständigste Plugin im LM Studio Hub — verwandelt jedes lokale Modell in einen fähigen, selbstverwaltenden KI-Agenten mit sicherer Dateibearbeitung, hang-sicherer Codebase-Suche, Hintergrund-Builds, headloser Browser-Automatisierung, Git- & GitHub-Workflows, OCR, Chart-Erstellung und semantischem RAG; **selbstverwaltender Kontext** hält Marathon-Sitzungen am Leben. Ein Plugin, null Klebcode, standardmäßig vollständig offline.
 
-> `v1.9.27` · `117 fertige Tools` · `1407 Tests grün (97 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
+> `v1.9.27` · `117 fertige Tools` · `1739 Tests grün (122 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
 
 > ⚠️ **Übersetzung** — Deutsche Fassung von [README.md](README.md). Englisch ist die maßgebliche Version (canonical); bei Abweichungen gilt README.md. Diese Datei bei Änderungen am Original mit synchronisieren.
 
@@ -61,7 +61,7 @@ Der nächstliegende direkte Wettbewerber im Hub: gleiche Aufgabe (Tools für lok
 | ✅ **AST-level Refactoring** (Rename, Funktionsverschiebung, Dead-Import-Cleanup) — syntaksichere Transformationen mit Auto-Rollback, keine String-Bearbeitungen |
 | ✅ **Echtes RAG:** lokaler Vektorindex über PDF / DOCX / XLSX mit Seitenebenen-Provenienz — nicht nur Keyword-Suche |
 | ✅ **Bilder & Data-Viz:** OCR auf Screenshots und Aufnahmen, Bild-Metadaten + Vergleich, Chart-Erstellung |
-| ✅ **117 Tools** vs ~49 — gestützt durch 1407 bestandene Tests in 97 Suiten |
+| ✅ **117 Tools** vs ~49 — gestützt durch 1739 bestandene Tests in 122 Suiten |
 | ✅ **Crash-resiliente Schreibvorgänge + Rollback bei Fehlschlag:** eine missglückte Bearbeitung kann Ihre Datei nie korrupt machen |
 
 Unsere frühere i18n-Lücke ist geschlossen: **wir liefern jetzt 5 Lokalisationen** (en · de · es · zh-CN · zh-TW), jeweils ein vollständiger Übersetzungssatz — und Anti-Stub-Tests bewachen die Suite, damit Alias-/Fallback-Sprachen nie stillschweigend regressieren. Wir sagen Ihnen das lieber, als zu behaupten, es gäbe sie nicht.
@@ -85,7 +85,7 @@ In-place-Ersetzung · zeilenverankerte Einfügungen · Chunked-Reads auf riesige
 AST-gesteuerte Renames, Funktionsverschiebungen & Extraktionen mit Auto-Rollback — der Agent refaktoriert wie ein Entwickler, nicht wie `sed`.
 
 ### Lange Jobs ohne den Faden zu verlieren
-Startet Builds und Watcher im **Hintergrund**, bleibt beim Chatten, pollt oder bricht auf Anforderung ab. Gesandboxtes JS/Python für schnelle Logik; volle Shell (Pipes, Redirects, Env-Variablen) wenn nötig — aber *standardmäßig aus*. Ihre Test-Suite führt sich selbst: automatisch erkannter Runner, Ergebnisse zurück im Chat.
+Startet Builds und Watcher im **Hintergrund**, bleibt beim Chatten, pollt oder bricht auf Anforderung ab. JS/Python für schnelle Logik (Text-Blockliste — keine Sicherheits-Sandbox); volle Shell (Pipes, Redirects, Env-Variablen) wenn nötig — aber *standardmäßig aus*. Ihre Test-Suite führt sich selbst: automatisch erkannter Runner, Ergebnisse zurück im Chat.
 
 ### Web-Recherche & Browser-Automatisierung
 Multi-Engine-Suche mit automatischem Fallback · saubere SeitenText-Extraktion · ein **echter headloser Browser** mit persistenten Sitzungen (kein Einmal-Scraper) · HTTP-Client für jeden GET/POST-JSON-Aufruf — SSRF-geschützt.
@@ -116,7 +116,7 @@ Charts aus Rohdaten gerendert zu Bilddateien (Balken/Linie/Kreis/Donut/Streuung/
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 97 Suiten / 1407 tests green (v1.9.27)
+npm test                        # full suite: 122 Suiten / 1739 tests green (v1.9.27)
 ```
 
 ---
@@ -137,7 +137,7 @@ npm test                        # full suite: 97 Suiten / 1407 tests green (v1.9
 - 🛡️ Jedes dateimodifizierende Tool schreibt zuerst eine `.bak` — Wiederherstellung ist ein Aufruf (`restore_from_bak`)
 - 🛡️ `ripgrep` / `find_replace_all`: worker-isoliertes Scanning (der Host-Thread kann nicht klemmen), 3-s-Wallclock-Überwachung, automatische Demotion des Rust-Dialekts offengelegt via `pattern_mode` + Hinweis
 - 🛡️ RAG & Web-Pfade: begrenzte Reads (250K–500K Zeichen-Budgets), 30-s-Abbrüche pro Fetch-Versuch, Chunking-Schleifen, die *terminieren* — kein Plugin-Host-OOM durch Gift-Dokumente
-- 🛡️ Gesandboxte JS/Python-Ausführung; volle Shell verfügbar, aber **standardmäßig aus**
+- 🛡️ JS/Python-Ausführung (Text-Blockliste — keine Sicherheits-Sandbox); volle Shell verfügbar, aber **standardmäßig aus**
 - Vollständiges Threat-Modell & Disclosure-Prozess → [SECURITY.md](SECURITY.md)
 
 ---
@@ -160,7 +160,7 @@ Ein Plugin ersetzt eine ganze Regalwand. Hier ist jede Familie, was sie abdeckt 
 | 🧬 **Refactoring & Recode-Engine** | `refactor_code` + Regeln | AST-Rename · move-function · extract · Dead-Import-Cleanup — plus eine anpassbare Regel-Engine (Dead-Code-Hinweise, Typinferenz, Async-Modernizer) mit Dry-Run-Diffs | ✅ |
 | 🔍 **Textverarbeitung** | 3 | Regex-Transformationen (`sed`-Klasse), strukturierte Extraktion (`awk`-Klasse), sofortige Markdown-Tabellen (Zeilenoperationen nach Dateisystem verschoben, 23.09 Q6) | ✅ |
 | 📋 **Aufgabenplanung** | 4 | Ziel- + Schritt-Pläne durch eine echte Zustandsmaschine mit Live-Abschlussmetriken — blockierte Schritte retry sauber · bestätigungsgated `remove_plan` + Auto-Removed bei natürlicher Vollendung (05.10) | ✅ |
-| ⚡ **Execution** | 5 | Gesandboxtes JS & Python (eval/require blockiert) · volle Shell & natives Terminal (opt-in) · **führt automatisch die Test-Suite Ihres Projekts aus** (Jest/Mocha/Vitest erkannt) | gemischt |
+| ⚡ **Execution** | 5 | JS & Python mit Text-Blockliste (eval/require/child_process-Muster blockiert; keine Sicherheits-Sandbox) · volle Shell & natives Terminal (opt-in) · **führt automatisch die Test-Suite Ihres Projekts aus** (Jest/Mocha/Vitest erkannt) | gemischt |
 | 🧠 **Kontext & Speicher** | 22 | Auto-Zusammenfassung, typisierter Speicher mit TTL-Pflege & Heuristik-Recall, Ereignis-Tracking — **plus projektübergreifend**: Projekte registrieren/suchen/wechseln, Session-Index-Browser + Ein-Aufruf-read-only-Resume-Bootstrap (`restore_session_context`, 25.09) | ✅ |
 | 📊 **Vektor-RAG** | 7 | Semantische Suche über Ihre Codebase *und* PDFs · Word-Dokumente · Tabellen + abfrage-relevante Web-Extraktion — lokal, begrenzt, OOM-sicher | ✅ |
 | 💾 **Backup & Restore** | 5 | Vollverzeichnis-ZIP-Snapshots (`create_backup`/`restore_backup`), Auflistung, Cleanup — plus das per-Bearbeitung `.bak`-System unter allem | ✅ |
@@ -185,7 +185,7 @@ Ein Plugin ersetzt eine ganze Regalwand. Hier ist jede Familie, was sie abdeckt 
 
 | Version | Schlagzeile |
 |---|---|
-| **v1.9.27** | 13.12.2026 | 🛡️ Sicherheits-Sweep (Audit Option A) · Arc-C-Chokepoint-Fix · Attachment-Cast-Blindness-Sweep — bündelt den Stapel seit v1.9.26 (explizites Git-Staging, dHash-Vergleich, Token-Fallback-Kette, ctx-zipper-Deferral inkl. FIX-B-Gate) — Kanon 95 Suiten / 1388 Tests |
+| **v1.9.27** | 13.12.2026 | 🛡️ Sicherheits-Sweep (Audit Option A) · Arc-C-Chokepoint-Fix · Attachment-Cast-Blindness-Sweep — bündelt den Stapel seit v1.9.26 (explizites Git-Staging, dHash-Vergleich, Token-Fallback-Kette, ctx-zipper-Deferral inkl. FIX-B-Gate) — Kanon 122 Suiten / 1739 Tests |
 | **v1.9.26** | 🗜️ AB-v2-Kompressionsschicht entfernt — Laufzeit-Komprimierung übernimmt ctx-zipper · 10-MB-Caps für Child-Streams (02.12) · ARC-C: modellgenerierte Sitzungszusammenfassungen an allen drei Auto-Checkpoint-Triggerpunkten · Kanon 86 Suiten / 1314 Tests · Manifest-Rev 1 |
 | **v1.9.25** | ⚙️ win32-Spawn-Fix für `run_powershell` — cmd-vermittelter Start via `useShell=true` (direkter Electron→pwsh-Spawn tötete native Enkelprozesse) · pwsh 7.x bevorzugt mit 5.1-Fallback (`resolveShellExe()`) · Docs neu gestempelt |
 | **v1.9.24** | 💰 Budget-Guard Kontext-Limit-Schutz — M1 Pre-Read-Advisory (`read_file` / `read_document`: selbstbeschreibendes Budget-Advisory statt vollem Dump, wenn die projektive Nutzung 80 % überschreiten würde), M2 budget-aware Spill-Cap (Spill-Kante 92 %, Sicherheitsmarge 8 %), M3 Versicherungs-Auto-Persist der Session-Memory bei 85 % — Master-Switch standardmäßig AN, explizites AUS stellt das byte-identische Altverhalten wieder her; alle fünf Einstellungszeilen in allen Locales lokalisiert · 🧪 NEUE Suite `tests/budgetGuard.test.ts` (+1 Suite / +18 Tests → Canon **83 Suiten / 1234 Tests**, gepinnte Dichten 1.307–1.670 c/tok; abgelöst 07.11 durch den apply_patch-SHIP — Canon jetzt **84 Suiten / 1262 Tests** · 116 Tools) |

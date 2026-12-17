@@ -552,18 +552,22 @@ Layer 2: Tool-Category Enforcement
     Allow Execution
 ```
 
-### Code Sandboxing (JavaScript)
+### Code Execution Guard (JavaScript) — Source-Text Blocklist, NOT a Sandbox
+
+`run_javascript` / `run_python` gate the source TEXT against a blocklist before spawning Node/Python. This is not a security sandbox: the check is trivially bypassable (string-built module names, dynamic require, unrestricted `fs` access remain possible), and the tool descriptions say so explicitly (16.12 honesty fix).
 
 ```
-JavaScript Code
+JavaScript Source Text
     │
-    ├── require() detection ─────────► Reject
-    ├── eval() detection ────────────► Reject
-    ├── fs/child_process access ─────► Reject
-    ├── Function constructor ────────► Reject
-    ├── Dynamic import() ────────────► Reject
-    └── __proto__ access ────────────► Reject
+    ├── eval() / exec() / Function constructor ──► Reject (blocklist patterns)
+    ├── String.fromCharCode() ───────────────────► Reject (blocklist pattern)
+    ├── __proto__ / require.resolve ─────────────► Reject (blocklist patterns)
+    ├── child_process / os.system / os.popen ───► Reject (blocklist patterns)
+    ├── net. / http / dns. usage ────────────────► Reject (blocklist patterns)
+    └── everything else ─────────────────────────► runs with a timeout
 ```
+
+Caveat (honest, by design): plain `require('fs')` reads, string-concatenated module names (`"child_proc" + "ess"`), and `importlib` in Python are NOT caught — real isolation would need a VM/worker jail or OS sandbox, which this plugin does not provide.
 
 ---
 
@@ -1214,7 +1218,7 @@ src/
     ├── node-notifier.d.ts      # Node.js notifier type declarations
     └── types.d.ts              # Core shared type definitions
 
-tests/                          # Jest test suite — 97 suites / 1407 tests (v1.9.27)
+tests/                          # Jest test suite — 122 suites / 1739 tests (v1.9.27)
 ├── security.test.ts            # Core security validation tests
 ├── security.edge-cases.test.ts # Security boundary & edge case testing
 ├── config.test.ts              # Zod schema + UI schematics validation
@@ -1224,7 +1228,7 @@ tests/                          # Jest test suite — 97 suites / 1407 tests (v1
 ├── browserAutomationTools.test.ts # Puppeteer session management tests
 ├── gitGithubTools.test.ts      # Git local ops + GitHub API tests
 ├── databaseTools.test.ts       # SQLite query validation tests
-├── executionTools.test.ts      # JS/Python/Terminal sandboxed execution tests
+├── executionTools.test.ts      # JS/Python/Terminal execution tests
 ├── utilityTools.test.ts        # Utility tools (backup, chart, line ops) tests
 ├── backgroundCommands.test.ts  # Background process management tests
 ├── toolsProvider.test.ts       # Declarative registry pattern integration tests

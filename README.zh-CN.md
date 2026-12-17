@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一体化自主 AI Agent & 工具插件</h1><hr/>
 <b>117 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.27-2f80ed?style=plastic" alt="version v1.9.27"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-97%20suites%20%C2%B7%201407%20green-3fb950?style=plastic" alt="tests 97 个套件 · 1407 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.27-2f80ed?style=plastic" alt="version v1.9.27"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-122%20suites%20%C2%B7%201739%20green-3fb950?style=plastic" alt="tests 122 个套件 · 1739 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,7 +16,7 @@
 
 **117 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> `v1.9.27` · `117 个即用工具` · `1407 项测试通过（97 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
+> `v1.9.27` · `117 个即用工具` · `1739 项测试通过（122 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
 > ⚠️ **译文声明** —— 本文件为 [README.md](README.md) 的简体中文版。英文版为准（canonical），如有出入以 README.md 为准；原文变更时请同步更新本文件。
 
@@ -61,7 +61,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 | ✅ **AST 级重构**（重命名、移动函数、清理无用 import）—— 语法安全变换带自动回滚，不是字符串编辑 |
 | ✅ **真正的 RAG：** 基于 PDF / DOCX / XLSX 的本地向量索引，带页级溯源 —— 不只是关键词搜索 |
 | ✅ **图像与数据可视化：** 对截图和屏幕捕捉做 OCR、图片元数据 + 对比、图表生成 |
-| ✅ **117 个工具** vs ~49 —— 由 97 个套件共 1407 项通过的测试支撑 |
+| ✅ **117 个工具** vs ~49 —— 由 122 个套件共 1739 项通过的测试支撑 |
 | ✅ **崩溃 resilient 的写入 + 失败回滚：** 一次失败的编辑永远不会损坏你的文件 |
 
 我们此前的 i18n 缺口已关闭：**现在提供 5 种语言**（en · de · es · zh-CN · zh-TW），每种都是完整翻译集 —— 并且有反 stub 测试守护套件，保证别名/回退语言不会静默退化。我们宁可直接告诉你，也不假装它不存在。
@@ -85,7 +85,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 AST 驱动的重命名、函数移动与提取，带自动回滚 —— Agent 像开发者一样重构，而不是像 `sed`。
 
 ### 长任务不丢线索
-在**后台**启动构建和 watcher，继续聊天，按需轮询或取消。沙箱 JS/Python 处理快速逻辑；需要时上完整 shell（管道、重定向、环境变量）—— 但*默认关闭*。测试套件自己跑：自动识别 runner，结果回到聊天里。
+在**后台**启动构建和 watcher，继续聊天，按需轮询或取消。JS/Python 处理快速逻辑（文本黑名单——非安全沙箱）；需要时上完整 shell（管道、重定向、环境变量）—— 但*默认关闭*。测试套件自己跑：自动识别 runner，结果回到聊天里。
 
 ### 网页研究与浏览器自动化
 多引擎搜索带自动回退 · 干净的页面文本抽取 · **真正的无头浏览器**带持久会话（不是一锤子爬虫）· 任意 GET/POST JSON 调用的 HTTP 客户端 —— SSRF 防护。
@@ -116,7 +116,7 @@ PDF、Word 文档与电子表格 → **本地语义向量搜索**（数据不出
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 97 个套件 / 1407 tests green (v1.9.27)
+npm test                        # full suite: 122 个套件 / 1739 tests green (v1.9.27)
 ```
 
 ---
@@ -137,7 +137,7 @@ npm test                        # full suite: 97 个套件 / 1407 tests green (v
 - 🛡️ 每个会修改文件的工具都先写 `.bak` —— 恢复只需一次调用（`restore_from_bak`）
 - 🛡️ `ripgrep` / `find_replace_all`：worker 隔离扫描（宿主线程不会被卡死），3 秒墙钟看门狗，Rust 方言自动降级通过 `pattern_mode` + 提示明示
 - 🛡️ RAG 与网页路径：有界读取（250K–500K 字符预算）、每次 fetch 尝试 30 秒中止、分块循环*必然终止* —— 毒文档不会 OOM 插件宿主
-- 🛡️ JS/Python 沙箱执行；完整 shell 可用但**默认关闭**
+- 🛡️ JS/Python 执行（文本黑名单——非安全沙箱）；完整 shell 可用但**默认关闭**
 - 完整威胁模型与披露流程 → [SECURITY.md](SECURITY.md)
 
 ---
@@ -160,7 +160,7 @@ npm test                        # full suite: 97 个套件 / 1407 tests green (v
 | 🧬 **重构与 Recode 引擎** | `refactor_code` + 规则 | AST 重命名 · 移动函数 · 提取 · 清理无用 import —— 外加可插拔规则引擎（死代码提示、类型推断、异步现代化）带 dry-run diff | ✅ |
 | 🔍 **文本处理** | 3 | 正则变换（`sed` 类）、结构化抽取（`awk` 类）、即时 Markdown 表格（行级手术已移入文件系统，2023.09 Q6） | ✅ |
 | 📋 **任务规划** | 4 | 目标 + 步骤计划，经由真实状态机带实时完成度指标 —— blocked 步骤干净重试 · `remove_plan` 确认门控 + 自然完成自动移除（05.10） | ✅ |
-| ⚡ **执行** | 5 | 沙箱 JS & Python（eval/require 被拦截）· 完整 shell 与原生终端（opt-in）· **自动运行你项目的测试套件**（识别 Jest/Mocha/Vitest） | 混合 |
+| ⚡ **执行** | 5 | JS & Python（文本黑名单拦截 eval/require/child_process 模式；非安全沙箱）· 完整 shell 与原生终端（opt-in）· **自动运行你项目的测试套件**（识别 Jest/Mocha/Vitest） | 混合 |
 | 🧠 **上下文与记忆** | 22 | 自动摘要、带 TTL 剪枝与启发式召回的类型化记忆、事件追踪 —— **外加跨项目**：注册/搜索/切换项目，会话索引浏览器 + 一次调用的只读恢复引导（`restore_session_context`，25.09） | ✅ |
 | 📊 **向量 RAG** | 7 | 对你的代码库*以及* PDF · Word 文档 · 电子表格做语义搜索 + 按查询相关的网页抽取 —— 本地、有界、OOM 免疫 | ✅ |
 | 💾 **备份与恢复** | 5 | 全目录 ZIP 快照（`create_backup`/`restore_backup`）、列表、清理 —— 外加底层支撑一切的逐编辑 `.bak` 系统 | ✅ |
@@ -185,7 +185,7 @@ npm test                        # full suite: 97 个套件 / 1407 tests green (v
 
 | 版本 | 头条 |
 |---|---|
-| **v1.9.27** | 13.12.2026 | 🛡️ 破坏性工具安全扫描（方案 A）· Arc-C SDK 历史瓶颈点修复 · 附件类型盲扫 — 并入 v1.9.26 之后的全部工作（显式 Git 暂存、dHash 图像比较、令牌回退链、ctx-zipper 延迟含 FIX-B 门控）— 正典 95 套件 / 1388 测试 |
+| **v1.9.27** | 13.12.2026 | 🛡️ 破坏性工具安全扫描（方案 A）· Arc-C SDK 历史瓶颈点修复 · 附件类型盲扫 — 并入 v1.9.26 之后的全部工作（显式 Git 暂存、dHash 图像比较、令牌回退链、ctx-zipper 延迟含 FIX-B 门控）— 正典 122 套件 / 1739 测试 |
 | **v1.9.26** | 🗜️ 移除 AB-v2 压缩层 —— 运行时压缩由 ctx-zipper 负责 · 子流 10 MB 上限（02.12）· ARC-C：三个自动检查点触发点均生成模型驱动的阶段摘要 · 正典 86 套件 / 1314 测试 · 清单 rev 1 |
 | **v1.9.25** | ⚙️ `run_powershell` win32 进程启动修复 —— 经 cmd 中转（`useShell=true`）（直接 Electron→pwsh 启动会杀死原生子进程）· 优先 pwsh 7.x，5.1 回退（`resolveShellExe()`）· 文档重新标注 |
 | **v1.9.24** | 💰 Budget-Guard 上下文限制保护已交付并发布 —— M1 预读咨询门（`read_file` / `read_document`：当预测用量将超过 80 % 时，返回自描述的预算咨询而非完整转储）、M2 感知预算的溢出上限（溢出边缘 92 %，安全边际 8 %）、M3 保险式会话记忆自动持久化于 85 % —— 主开关默认开启，显式关闭可恢复字节级相同的旧行为；五个设置行在所有语言中均已本地化 · 🧪 新测试套件 `tests/budgetGuard.test.ts`（+1 套件 / +18 测试 → 基准 **83 个套件 / 1234 项测试**，固定密度 1.307–1.670 c/tok） |

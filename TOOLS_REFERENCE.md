@@ -1,6 +1,6 @@
 # 🛠️ AI Toolbox — Complete Tool Reference
 
-> **Current state:** v1.9.27 · manifest rev 1 · canon **97 suites / 1407 tests** · **117 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
+> **Current state:** v1.9.27 · manifest rev 1 · canon **122 suites / 1739 tests** · **117 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
 > Audited against live code (`src/tools/*.ts` + `toolsProvider.ts`): 115 tool definitions across 23 module files, declarative registry pattern; per-module tables last fully re-audited 28.09 and kept current through v1.9.24.
 > Version history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (older volumes).
 
@@ -275,7 +275,7 @@ The `src/tools/recodeTool/` module implements a pluggable rule engine for advanc
 | `browser_session_control` | Manage persistent browser session lifecycle including connection state and inactivity timers |
 | `browser_session_close` | Gracefully close browser session preventing orphaned Chromium processes |
 | `preview_html` | Render raw HTML or existing .html file in default system browser via OS shell command |
-| `open_file` | Open files/URLs in system default application (Windows start, macOS open, Linux xdg-open) |
+| `open_file` | Open a file inside the current working directory, or an http(s) URL (URL targets pass the shared SSRF guard; file targets must resolve inside the working dir), in the system's default application |
 
 ---
 
@@ -326,7 +326,7 @@ The file may be plain `gho_…` on one line, with optional `#` comments and blan
 
 | Tool | Description |
 |------|-------------|
-| `query_database` | Read-only SQLite queries with SQL injection prevention; parameterized binding for safe input handling |
+| `query_database` | Read-only SQLite queries (single SELECT or read-only PRAGMA only; mutating PRAGMAs and semicolons rejected); `db_path` defaults to `:memory:` and must resolve inside the current working directory; results capped at 1000 rows (`truncated` reported when hit) |
 
 ---
 
@@ -342,12 +342,14 @@ The file may be plain `gho_…` on one line, with optional `#` comments and blan
 
 ## ⚡ Execution (5)
 
-### Sandboxed Code Execution
+### Code Execution (Source-Text Blocklist — NOT a Sandbox)
+
+> **Honesty note (16.12 fix):** these tools gate source text against a blocklist of common dangerous patterns; the check is trivially bypassable (string-built module names, unrestricted `fs`/`open()` access remain possible). It is not a security sandbox — only run code you have reviewed.
 
 | Tool | Description |
 |------|-------------|
-| `run_javascript` | Execute JS in isolated VM context; blocks eval, require, child_process with 5s timeout default |
-| `run_python` | Execute Python in controlled environment; blocks os/subprocess/sys imports with 10s timeout default |
+| `run_javascript` | Execute JS via Node.js; a source-text blocklist rejects common dangerous patterns (eval, child_process, network, prototype pollution), but this is NOT a security sandbox; 5s timeout default |
+| `run_python` | Execute Python via a local interpreter; a source-text blocklist rejects common dangerous patterns (import os/subprocess/shutil, eval/exec), but this is NOT a security sandbox; 5s timeout default |
 
 ### Shell & Terminal Execution (⚠️ Security-sensitive)
 
@@ -478,9 +480,9 @@ The file may be plain `gho_…` on one line, with optional `#` comments and blan
 
 | Tool | Description |
 |------|-------------|
-| `create_backup` | Compressed ZIP backup of entire working directory stored in `.ai_toolbox_backups/`; requires confirm=true |
+| `create_backup` | Compressed ZIP backup (async zip, non-blocking) of entire working directory stored in `.ai_toolbox_backups/`; enforced size ceilings: 100 MiB per file / 512 MiB total uncompressed; requires confirm=true |
 | `list_backups` | List backups sorted by date newest-first with filename, path, size bytes, and creation timestamp |
-| `restore_backup` | Restore full working directory from archive (⚠️ overwrites all files; requires confirm=true) |
+| `restore_backup` | Restore working directory from archive via OVERLAY merge (⚠️ files present in the backup are overwritten; files not in the backup are preserved — nothing is deleted; requires confirm=true) |
 | `delete_backup` | Remove specific backup file (⚠️ irreversible; validates existence before deletion) |
 | `cleanup_backups` | Recursively list and optionally delete `.bak` edit backups anywhere in the working-dir tree (21.10 fix for missed nested backups; never descends into node_modules / .git / plugin-state dirs; dry-run by default; confirm required to delete) — registered under the `utility` toggle key (`cleanupBackupsTool.ts`) |
 | `restore_from_bak` | Restore one file from its `.bak` backup created by a file-modifying tool (named for the original file, without the `.bak` suffix) — same `utility` key (`restoreFromBak.ts`, 28.09 re-audit: previously undocumented here) |
@@ -632,8 +634,8 @@ All tools implement multiple security layers:
 - ✅ Path traversal prevention via `validatePath()`
 - ✅ Command sanitization blocks dangerous patterns (`rm -rf`, `sudo`)
 - ✅ SQL injection prevention in database queries
-- ✅ Code sandboxing for JS/Python execution (no `require()`, `eval()`, or `child_process`)
-- ✅ SSRF protection blocking private IP ranges via HTTP client
+- ✅ Source-text blocklist for JS/Python execution rejects common dangerous patterns (`eval()`, `child_process`, `import os/subprocess`) — **not a security sandbox**; string-built module names and unrestricted fs/open remain possible (see Execution section)
+- ✅ SSRF protection: private IP, metadata (169.254.*), loopback/link-local (127.*, ::1, fe80:) blocking with hostname normalization; redirects followed manually (≤5 hops) with per-hop re-validation
 - ✅ Regex ReDoS protection treating unsafe patterns as literals
 
 ⚠️ **Important**: Most dangerous tools disabled by default requiring explicit user opt-in through settings panel. God Mode bypasses all category restrictions.

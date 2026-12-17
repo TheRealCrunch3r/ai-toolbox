@@ -1,6 +1,6 @@
 # Documentation Update Summary — AI Toolbox Plugin
 
-> `v1.9.27` · manifest revision 1 · canon **97 suites / 1407 tests** (destructive-tool safety sweep + Arc-C choke-point fix + attachment cast-blindness sweep shipped)
+> `v1.9.27` · manifest revision 1 · canon **122 suites / 1739 tests** (16.12 code-review fix round: 18 High + ~60 Medium + ~35 Low resolved)
 
 ---
 
@@ -280,7 +280,7 @@ All dangerous tool categories are **disabled by default**:
 | `browserAutomation` | `false` |
 | `gitOperations` | `false` |
 | `databaseQueries` | `false` |
-| `executionJavaScript` / `executionPython` | Enabled (sandboxed) |
+| `executionJavaScript` / `executionPython` | Enabled (source-text blocklist — not a sandbox) |
 | `executionTerminal` / `executionShell` | `false` |
 
 ---
@@ -348,7 +348,7 @@ All dangerous tool categories are **disabled by default**:
 
 | File | Changes Made |
 |------|-------------|
-| `README.md` | Rewritten 05.09.2026 (v1.9.15): SEO restructure + code-verified figures — test counts since superseded by the current canon (**97 suites / 1407 tests**); Security Hardening bullet corrected for current `isSafeRegex` behavior; **130+ tools**; unverified "24 modules" convention dropped; `utilityTools` (~27 incl. secret_scan) footnoted as not yet registered |
+| `README.md` | Rewritten 05.09.2026 (v1.9.15): SEO restructure + code-verified figures — test counts since superseded by the current canon (**122 suites / 1739 tests**, 16.12 re-stamp); Security Hardening bullet corrected for current `isSafeRegex` behavior; **130+ tools**; unverified "24 modules" convention dropped; `utilityTools` (~27 incl. secret_scan) footnoted as not yet registered |
 | `ARCHITECTURE.md` | Gateway Pattern marked as ABANDONED; tool counts corrected to 20 modules |
 | `TOOLS_REFERENCE.md` | Up-to-date (~132 tools documented) |
 | `DOCUMENTATION.md` | Deprecated features clearly marked; tool count corrections applied |

@@ -11,7 +11,7 @@
 
 **117 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG; **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.27` · `117 ready-made tools` · `1407 tests green (97 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.27` · `117 ready-made tools` · `1739 tests green (122 suites)` · `5 locales` · `MIT` · `Node 20+`
 🌐 Full README (English): https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.md
 
 <div align="center"><table><tr><td style="border-left:4px solid #d1242f; padding:8px 16px;"><b>⚠️ LM Studio does NOT support automatic updates.</b><br/>If you encounter issues, update manually first: remove the current version and re-download from the plugin website. Note that LM Studio may show an "already installed" tooltip even if your version is outdated.</td></tr></table></div>
@@ -53,7 +53,7 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | ✅ **AST-level refactoring** (rename, move functions, dead-import cleanup) — syntax-safe transforms with auto-rollback, not string edits |
 | ✅ **Real RAG:** local vector index over PDF / DOCX / XLSX with page-level provenance — not just keyword search |
 | ✅ **Image & data viz:** OCR on screenshots and captures, image metadata + comparison, chart generation |
-| ✅ **117 tools** vs ~49 — backed by 1407 passing tests across 97 suites |
+| ✅ **117 tools** vs ~49 — backed by 1739 passing tests across 122 suites |
 | ✅ **Crash-resilient writes + rollback on failure:** a botched edit can never corrupt your file |
 
 Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh-CN · zh-TW), each a full translation set — and anti-stub tests guard the suite so alias/fallback languages can never silently regress. We'd rather tell you than pretend it doesn't exist.
@@ -77,7 +77,7 @@ In-place replace · line-anchored inserts · chunked reads on huge files · diff
 AST-driven renames, function moves & extractions with auto-rollback — the agent refactors like a developer, not like `sed`.
 
 ### Long Jobs Without Losing the Thread
-Kicks off builds and watchers in the **background**, keeps chatting, polls or cancels on demand. Sandboxed JS/Python for quick logic; full shell (pipes, redirects, env vars) when needed — but *off by default*. Your test suite runs itself: auto-detected runner, results back in chat.
+Kicks off builds and watchers in the **background**, keeps chatting, polls or cancels on demand. JS/Python for quick logic (source-text blocklist — not a security sandbox); full shell (pipes, redirects, env vars) when needed — but *off by default*. Your test suite runs itself: auto-detected runner, results back in chat.
 
 ### Web Research & Browser Automation
 Multi-engine search with automatic fallback · clean page-text extraction · a **real headless browser** with persistent sessions (not a one-shot scraper) · HTTP client for any GET/POST JSON call — SSRF-guarded.
@@ -108,7 +108,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 97 suites / 1407 tests green (v1.9.27)
+npm test                        # full suite: 122 suites / 1739 tests green (v1.9.27)
 ```
 
 ---
@@ -129,7 +129,7 @@ npm test                        # full suite: 97 suites / 1407 tests green (v1.9
 - 🛡️ Every file-modifying tool writes a `.bak` first — restore is one call (`restore_from_bak`)
 - 🛡️ `ripgrep` / `find_replace_all`: worker-isolated scanning (the host thread can't wedge), 3 s wall-clock watchdog, Rust-dialect auto-demotion disclosed via `pattern_mode` + hint
 - 🛡️ RAG & web paths: bounded reads (250K–500K char budgets), 30 s aborts per fetch attempt, chunking loops that *terminate* — no plugin-host OOM from poison documents
-- 🛡️ Sandboxed JS/Python execution; full shell available but **off by default**
+- 🛡️ JS/Python execution (source-text blocklist — not a security sandbox); full shell available but **off by default**
 - Full threat model & disclosure process → [SECURITY.md](SECURITY.md)
 
 ---
@@ -154,7 +154,7 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 - 🧬 **Refactoring & Recode engine** · `refactor_code` + rules — AST rename, move-function, extract, dead-import cleanup; pluggable rule engine (dead-code hints, type inference, async modernizer) with dry-run diffs
 - 🔍 **Text Processing** · 3 — Regex transforms (`sed`-class), structured extraction (`awk`-class), instant Markdown tables (line surgery moved to File System, 23.09 Q6)
 - 📋 **Task Planning** · 4 — Goal + step plans through a real state machine with live completion metrics; blocked steps retry cleanly; confirm-gated `remove_plan` + natural-completion auto-removal (05.10)
-- ⚡ **Execution** · 5 · *mixed* — Sandboxed JS & Python (eval/require blocked); full shell & native terminal are opt-in within the family; **auto-runs your project's test suite** (Jest/Mocha/Vitest detected)
+- ⚡ **Execution** · 5 · *mixed* — JS & Python with a source-text blocklist (eval/require/child_process patterns blocked; not a security sandbox); full shell & native terminal are opt-in within the family; **auto-runs your project's test suite** (Jest/Mocha/Vitest detected)
 - 🧠 **Context & Memory** · 22 — Auto-summarization, typed memory with TTL pruning & heuristic recall, event tracking — plus cross-project: register/search/switch between projects, session index browser + one-call read-only resume bootstrap (`restore_session_context`, 25.09)
 - 📊 **Vector RAG** · 7 — Semantic search over your codebase *and* PDFs / Word docs / spreadsheets, plus query-relevant web extraction — local, bounded, OOM-proof
 - 💾 **Backup & Restore** · 5 — Full-directory ZIP snapshots (`create_backup`/`restore_backup`), listing, cleanup; the per-edit `.bak` system underneath everything
@@ -170,7 +170,7 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 - ⏳ **Background Commands** · 3 — Run long jobs without blocking the chat: monitor stdout/stderr, cancel anytime; no Docker required
 - 📡 **HTTP Client** · 3 — Any-method requests with retry/timeout, JSON GET/POST helpers; SSRF-guarded
 - 🎨 **UI Generation** · 3 — Build & preview live HTML/CSS/JS components in-browser; extract data back out
-- 🗃️ **Database** · 1 — Read-only SQLite with injection-proof parameterized queries
+- 🗃️ **Database** · 1 — Read-only SQLite (enforced: single SELECT/read-only PRAGMA) with injection-proof parameterized queries, 1000-row cap
 
 > *Counts are code-verified (source-of-truth audit, Sep 2026); exposed tool count is always toggle-dependent.*
 
@@ -182,7 +182,7 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 
 | Version | Headline |
 |---|---|
-| **v1.9.27** | 13.12.2026 | 🛡️ Safety sweep (destructive-tool audit option A) · Arc-C SDK-history choke-point fix · attachment cast-blindness sweep — folds the post-v1.9.26 pile (git explicit-staging, dHash compare_images, token fallback chain, ctx-zipper deferral incl. FIX-B gate) — canon 97 suites / 1407 tests |
+| **v1.9.27** | 13.12.2026 | 🛡️ Safety sweep (destructive-tool audit option A) · Arc-C SDK-history choke-point fix · attachment cast-blindness sweep — folds the post-v1.9.26 pile (git explicit-staging, dHash compare_images, token fallback chain, ctx-zipper deferral incl. FIX-B gate) — canon 122 suites / 1739 tests |
 | **v1.9.26** | 🗜️ AB-v2 compression layer removed — runtime compaction owned by ctx-zipper · child-stream 10 MB caps (02.12) · ARC-C: model-generated session summaries at all three auto-checkpoint trigger sites · canon 86 suites / 1314 tests · manifest rev 1 |
 | **v1.9.25** | ⚙️ `run_powershell` win32 spawn fix — cmd-intermediated launch via `useShell=true` (direct Electron→pwsh spawn killed native grandchildren) · pwsh 7.x preferred with 5.1 fallback (`resolveShellExe()`) · docs re-stamped |
 | **v1.9.24** | 💰 Budget-Guard context-limit protection — M1 pre-read advisory gate (`read_file` / `read_document`: self-describing budget advisory instead of a full dump when projected usage would cross 80 %), M2 budget-aware spill cap (spill edge 92 %, safety margin 8 %), M3 insurance session-memory auto-persist at 85 % — master switch ON by default, explicit OFF restores legacy behavior byte-identically; all five settings rows localized in every locale · 🧪 NEW suite `tests/budgetGuard.test.ts` (+1 suite / +18 tests → canon **83 suites / 1234 tests**, pinned densities 1.307–1.670 c/tok; superseded 07.11 by the apply_patch ship — canon now **84 suites / 1262 tests** · 116 tools) |

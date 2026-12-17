@@ -42,26 +42,33 @@ All user inputs are validated using Zod schemas before processing:
 
 ### Layer 2: Path Validation
 
-All file paths pass through `validatePath()` in `src/security.ts`:
+All file paths pass through `validatePath()` in `src/security.ts`. The containment check shown below was previously *intended* behavior only; it is now **IMPLEMENTED** (16.12 review fix round) and mirrors the real code:
 
 ```typescript
 function validatePath(userPath: string, basePath: string): boolean {
   // Empty check
-  if (!userPath) return false;
-  
-  // UNC path prevention
-  if (userPath.startsWith('\\\\')) return false;
-  
-  // Resolve against base path and verify within allowed boundaries
-  const resolved = resolvePath(userPath);
-  return isWithinAllowedBase(resolved, basePath);
+  if (!userPath || !basePath) return false;
+
+  // Fast string pre-filter (pinned behavior): reject ../ traversal and UNC paths
+  const normalizedPath = userPath.replace(/\\/g, '/');
+  if (normalizedPath.startsWith('../') || normalizedPath === '..' || normalizedPath.includes('/../')) return false;
+  if (userPath.startsWith('\\\\') || userPath.startsWith('//')) return false;
+
+  // CONTAINMENT (16.12 fix): resolve against basePath and require the result to land inside
+  // basePath itself or one of getAllAllowedBases() = plugin root + current working directory.
+  const resolved = path.resolve(basePath, userPath); // throws on malformed input → rejected
+  const boundaries = [basePath, ...getAllowedBases()];
+  return boundaries.some((base) => isWithinBase(resolved, base)); // case-insensitive on Windows
 }
 ```
+
+**DECISION (16.12 review, MEDIUM finding — `basePath` never read):** the old body ignored `basePath`, so ANY absolute path passed the gate for the ~20 fs tools calling `validatePath(path, basePath)`. Containment is now enforced, and it is evaluated against the **current working directory** (`getAllowedBases()` re-resolves `getWorkingDir()` on every call) — so `change_directory` moves the boundary with it: absolute paths inside the current wd (or the plugin root) stay allowed, absolute paths outside are rejected. `basePath` is honored as a boundary too (every production caller passes `getWorkingDir()`; test fixtures pass explicit bases). The `../`/UNC string checks stay as a fast pre-filter; the resolve step additionally catches shapes the string scan misses (e.g. `"a/../../b"`, drive-absolute escapes).
 
 **Threats Mitigated:**
 - Directory traversal (`../`, `..\\`)
 - UNC path attacks (`\\\\server\\share`)
-- Path normalization bypasses
+- Path normalization bypasses (string pre-checks + resolve-based containment)
+- Absolute paths outside allowed bases → rejected
 - Symlink abuse (indirectly via base path enforcement)
 
 ### Layer 3: Command Sanitization
@@ -132,10 +139,10 @@ Tools are gated by configuration categories in `src/config.ts`:
 **Risk:** Medium  
 **Mitigation:** Multi-layer defense against catastrophic backtracking:
 
-1. **`isSafeRegex()` — Nested repetition detection**: Precise pattern analysis detecting genuinely dangerous structures:
-   - Nested repetition (`(.+)+`, `(a*)*`) — exponential backtracking risk (detected by the FIX-35c linear scans, 28.09)
-   - Alternating groups with quantifiers (`((a|b)+)+`) — catastrophic backtracking
-   - Patterns with alternation inside a repeated group (e.g. `(a|b)+`) are rejected and demoted to literal; safe patterns like `[a-z]+`, `^import\s+` and bounded repeats (`(a*){50}`, D2 30.08) are accepted
+1. **`isSafeRegex()` — Nested repetition detection**: Precise pattern analysis detecting genuinely dangerous structures. Patterns longer than 500 chars are rejected outright (ceiling in `isSafeRegex`). Current checks:
+   - Nested repetition (`(.+)+`, `(a*)*`) — exponential backtracking risk (detected by the FIX-35c linear scans, 28.09). **16.12 fix**: group-prefix markers (`(?:`, `(?=`, `(?!`, `(?<`) are no longer false-positived as quantifiers — the `?` in them is a group prefix, not a quantifier, so ordinary `(?:…)+` patterns are no longer silently literal-demoted; real nested quantifiers like `(a+)+` and `(?:[a-z]+)+` remain rejected. Unbounded brace repeats `{n,}` now get the same star/plus treatment (both inside a group body and after a quantified group, e.g. `(a+){1,}` ≡ `(a+)+`, and in the adjacent-token run: `\d+\s*\d{1,}` is rejected); bounded `{n}` / `{n,m}` stay literal-safe per D2 (30.08 — `(a*){50}` must not be flagged).
+   - Alternating groups with quantifiers (`((a|b)+)+`) — catastrophic backtracking; alternation inside a repeated group (`(a|b)+`) is rejected and demoted to literal. Safe patterns like `[a-z]+`, `^import\s+` and bounded repeats (`(a*){50}`, D2 30.08) are accepted.
+   - Adjacent quantified top-level tokens (`\d+\s*\d*`, `[0-9]*[0-9]`) — exponential decomposition class from the 28.09 incident, caught by the second linear scan.
    - Hang-proof by construction: every check in the gate is linear-time (FIX-35c, 28.09) — the pre-fix clause-1 meta-regex catastrophically backtracked on ordinary patterns containing one lone unescaped `(`, blocking the event loop so no wall cap or demotion could react (28.09 18:22 + 19:15 lockups; repro pinned in `tests/security.test.ts`)
 
 2. **`hasTopLevelAlternation()` — Top-level alternation detection** (v1.9.3; **SUPERSEDED — no longer in the codebase, verified zero hits under `src/` 28.–29.09**: superseded by the gate+demotion model — patterns failing `isSafeRegex()` are demoted to literal before any disk I/O): Character-by-character scanner tracking parenthesis depth to detect unescaped `\|` at depth 0. Patterns like `'validateImageFile\(|\.resolvedPath!|await validateImageFile'` that contain shared substrings across branches are now caught.
@@ -160,8 +167,8 @@ Tools are gated by configuration categories in `src/config.ts`:
 
 #### 4. SSRF (Server-Side Request Forgery)
 **Risk:** High  
-**Mitigation:** URL protocol validation (`http`/`https` only), private IP blocking  
-**Test Case:** `url="file:///etc/passwd"` → Should be rejected with "Protocol not allowed"
+**Mitigation:** URL protocol validation (`http`/`https` only), private IP / metadata / link-local blocking with hostname normalization, and manual redirect-following with per-hop re-validation (≤5 hops)  
+**Test Case:** `url="file:///etc/passwd"` → Should be rejected with "Protocol not allowed"; `url="http://169.254.169.254/"` → blocked (cloud metadata); a public host redirecting to `http://127.0.0.1` → blocked at the hop
 
 #### 5. Large File Denial of Service
 **Risk:** Medium  
@@ -209,27 +216,38 @@ parameters: {
 All file paths pass through `validatePath()` before any filesystem operation:
 
 ```typescript
-// In security.ts
+// In security.ts (16.12 fix: containment enforced, not just intended)
 export function validatePath(userPath: string, basePath: string): boolean {
-  if (!userPath || userPath.startsWith('\\\\')) return false;
-  
-  const resolved = resolvePath(userPath);
-  return isWithinAllowedBase(resolved, basePath);
+  if (!userPath || !basePath) return false;
+
+  // Fast string pre-filter: ../ traversal and UNC rejection
+  const normalizedPath = userPath.replace(/\\/g, '/');
+  if (normalizedPath.startsWith('../') || normalizedPath === '..' || normalizedPath.includes('/../')) return false;
+  if (userPath.startsWith('\\\\') || userPath.startsWith('//')) return false;
+
+  // CONTAINMENT: resolve against basePath, require landing inside basePath
+  // or one of getAllAllowedBases() (plugin root + current working dir)
+  let resolved: string;
+  try { resolved = path.resolve(basePath, userPath); } catch { return false; }
+  const boundaries = [basePath, ...getAllowedBases()];
+  return boundaries.some((base) => isWithinBase(resolved, base));
 }
 
-// Helper to check if path is within allowed boundaries
-function isWithinAllowedBase(path: string, base: string): boolean {
-  const normalizedPath = path.replace(/\\/g, '/').toLowerCase();
-  const normalizedBase = base.replace(/\\/g, '/').toLowerCase();
-  return normalizedPath.startsWith(normalizedBase + '/') || normalizedPath === normalizedBase;
+// Helper to check if path is within allowed boundaries (case-insensitive on Windows)
+function isWithinBase(candidate: string, base: string): boolean {
+  const norm = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const c = norm(path.resolve(candidate));
+  const b = norm(path.resolve(base));
+  if (c === b) return true;
+  return c.startsWith(b + path.sep) || c.startsWith(b + '/');
 }
 ```
 
 **Edge Cases Handled:**
 - Empty paths → Rejected
 - UNC paths (`\\server\share`) → Rejected
-- Relative paths with `..` traversal → Resolved and validated against base
-- Absolute paths outside allowed bases → Rejected
+- Relative paths with `..` traversal → Rejected by string pre-check AND caught by resolve-based containment
+- Absolute paths outside allowed bases → Rejected (true since the 16.12 containment fix)
 
 ### 3. Command Sanitization
 
@@ -263,21 +281,27 @@ export function sanitizeCommand(command: string): { safe: boolean; reason?: stri
 }
 ```
 
-### 4. Code Sandboxing (JavaScript/Python Execution)
+### 4. Code Execution Guard (JavaScript/Python) — Source-Text Blocklist, NOT a Sandbox
 
-Execution tools block dangerous patterns before running code:
+> **Honesty note (16.12 review fix):** `run_javascript` and `run_python` are gated by a **source-text blocklist**, not a security sandbox. The check rejects common dangerous literals before spawning the interpreter, but it is trivially bypassable: string-concatenated module names (e.g. building `"child_proc" + "ess"`), dynamic requires, and unrestricted `fs`/`open()` access all remain possible. Tool descriptions no longer claim "sandbox" or "isolated VM" — they state the blocklist and its limits explicitly. Only run code you have reviewed; treat generated snippets as untrusted.
 
-**JavaScript Sandbox:**
+Execution tools block dangerous patterns in the source text before running code:
+
+**JavaScript blocklist (`executionTools.ts`):**
 ```typescript
 const dangerousPatterns = [
   /\beval\s*\(/i,               // Code injection
-  /\bexec\s*\(/i,              // Code execution  
-  /Function\s*\(/i,            // Function constructor (eval alternative)
+  /\bexec\s*\(/i,               // Code execution
+  /Function\s*\(/i,             // Function constructor (eval alternative)
   /String\.fromCharCode\s*\(/i, // fromCharCode bypass
-  /__proto__/i,                // Prototype pollution
-  /require\.resolve/i,         // Module resolution abuse
-  /\bchild_process\b/i,        // Process spawning
-  /os\.system/i,               // OS command execution
+  /__proto__/i,                 // Prototype pollution
+  /require\.resolve/i,          // Module resolution abuse
+  /\bchild_process\b/i,         // Process spawning
+  /os\.system/i,                // OS command execution
+  /os\.popen/i,                 // OS pipe execution
+  /\bnet\./i,                   // Raw network access
+  /\bhttp\s*[.(]/i,             // HTTP requests
+  /\bdns\./i,                   // DNS resolution
 ];
 
 for (const pattern of dangerousPatterns) {
@@ -285,14 +309,19 @@ for (const pattern of dangerousPatterns) {
 }
 ```
 
-**Python Sandbox:**
+**Python blocklist (`executionTools.ts`):**
 ```typescript
 const dangerousPatterns = [
   /\bimport\s+os\b/i,
-  /import\s+subprocess\b/i,
+  /\bfrom\s+os\s+import\b/i,
+  /\bimport\s+subprocess\b/i,
+  /\bfrom\s+subprocess\s+import\b/i,
+  /\bimport\s+shutil\b/i,
   /__import__\s*\(/i,
   /\beval\s*\(/i,
   /\bexec\s*\(/i,
+  /os\.system/i,
+  /os\.popen/i,
 ];
 
 for (const pattern of dangerousPatterns) {
@@ -300,59 +329,97 @@ for (const pattern of dangerousPatterns) {
 }
 ```
 
-### 5. SQL Injection Prevention
+**Residual risk (by design, documented):** the blocklist scans the source text only. `importlib.import_module("os")`, `[].constructor.constructor(...)`, or plain `fs.readFileSync` calls are not caught. Real isolation would require a VM/worker jail or OS-level sandboxing, which this plugin does not provide.
 
-Database queries are validated against unsafe patterns:
+### 5. SQL Injection Prevention (query_database)
+
+`query_database` enforces read-only behavior **four ways** (16.12 review fix round, FINDING 5/6):
+
+1. **SQL-level guard, twice**: `validateSQLQuery()` in `src/security.ts` (still exported and called by the tool) accepts only statements starting with `SELECT` or `PRAGMA`, rejects dangerous keywords (`DROP`, `DELETE`, `UPDATE`, `INSERT`, `ALTER`, `CREATE`, `REPLACE`, `TRUNCATE`, `GRANT`, `REVOKE`) and any semicolons; `assertReadOnlyStatement()` in `src/tools/databaseTools.ts` then re-checks locally (load-bearing even if `validateSQLQuery` is mocked): single statement only — **no semicolons at all** (trailing `;` included) — and only `SELECT` or read-only `PRAGMA`; PRAGMA statements that assign values (`= value` / `TO value`) and known mutating PRAGMAs (`writable_schema`, `journal_mode`, `optimize`, `mmap_size`, `memory_size`, `cache_size`, `temp_store`, `busy_timeout`) are rejected.
+2. **Connection-level**: `DatabaseSync` is opened with `{ readOnly: true }` (verified live on Node v26.13.0 — writes throw "attempt to write a readonly database"; older runtimes may ignore the option, so the SQL guard above is the load-bearing layer and this is defense-in-depth).
+3. **Path-level**: `resolveDbPath()` requires `db_path` to be `:memory:` (default) or to resolve **inside the current working directory** — no opening arbitrary DB files elsewhere on the machine.
+4. **Result cap**: rows are capped at `MAX_RESULT_ROWS = 1000` (row-at-a-time `iterate()` where available, `all()+slice` fallback); the envelope reports `rowLimit` and `truncated` when the cap is hit.
 
 ```typescript
+// In security.ts (still exported; databaseTools.ts layers assertReadOnlyStatement on top)
 export function validateSQLQuery(query: string): { valid: boolean; reason?: string } {
-  const dangerousPatterns = [
-    /\bDROP\s+/i,           // Destructive operations
-    /\bDELETE\s+FROM/i,     // Data deletion
-    /\bUPDATE\s+\w+\s+SET\b/i, // Data modification without WHERE
-    /;\s*SELECT\b/i,        // Stacked queries
-  ];
-  
-  for (const pattern of dangerousPatterns) {
-    if (pattern.test(query)) return { valid: false, reason: 'Unsafe SQL query detected' };
+  const trimmed = query.trim().toUpperCase();
+  if (!trimmed.startsWith('SELECT') && !trimmed.startsWith('PRAGMA')) {
+    return { valid: false, reason: 'Only SELECT and PRAGMA queries are allowed' };
   }
-  
+  const dangerousSQLKeywords = [/\bDROP\b/i, /\bDELETE\b/i, /\bUPDATE\b/i, /\bINSERT\b/i,
+    /\bALTER\b/i, /\bCREATE\b/i, /\bREPLACE\b/i, /\bTRUNCATE\b/i, /\bGRANT\b/i, /\bREVOKE\b/i];
+  for (const keyword of dangerousSQLKeywords) {
+    if (keyword.test(trimmed)) return { valid: false, reason: `Dangerous SQL operation detected: ${keyword.source}` };
+  }
+  if ((trimmed.match(/;/g) || []).length > 0) return { valid: false, reason: 'Multiple SQL statements detected' };
   return { valid: true };
 }
 ```
 
 ### 6. SSRF Protection (HTTP Client)
 
-URL validation prevents access to internal/private resources:
+URL validation prevents access to internal/private resources, and redirects are followed **manually** so no hop can escape the guard (16.12 review fix round, Finding 2):
 
 ```typescript
+// In httpClientTools.ts — also reused by browserAutomationTools.ts for every page.goto / browser_open_page URL
+function normalizeHostname(raw: string): string {
+  let h = raw.toLowerCase().trim();
+  if (h.startsWith('[') && h.endsWith(']')) h = h.slice(1, -1); // IPv6 literal brackets
+  while (h.endsWith('.')) h = h.slice(0, -1);                    // trailing dots ("localhost.")
+  return h;
+}
+
 function validateUrl(url: string): { valid: boolean; error?: string } {
   const parsed = new URL(url);
-  
-  // Block non-HTTP protocols
   if (!['http:', 'https:'].includes(parsed.protocol)) {
-    return { valid: false, error: `Protocol "${parsed.protocol}" is not allowed` };
+    return { valid: false, error: `Only HTTP/HTTPS protocols are allowed` };
   }
-  
-  // Block private IP ranges (basic check)
-  const hostname = parsed.hostname;
+  const hostname = normalizeHostname(parsed.hostname); // trailing dots + [::1] brackets normalized first
   const blockedPatterns = [
     /^127\./,           // localhost
     /^10\./,            // 10.0.0.0/8
-    /^172\.1[6-9]\./,   // 172.16.0.0/12
-    /^172\.2[0-9]\./,   // 172.16.0.0/12  
-    /^172\.3[0-1]\./,   // 172.16.0.0/12
+    /^172\.1[6-9]\./, /^172\.2[0-9]\./, /^172\.3[0-1]\./, // 172.16.0.0/12
     /^192\.168\./,      // 192.168.0.0/16
-    /^localhost$/,      // localhost hostname
+    /^0\.0\.0\.0$/,     // 0.0.0.0
+    /^localhost$/,      // localhost hostname (trailing-dot form normalized above)
+    /^169\.254\./,      // link-local — includes cloud metadata 169.254.169.254
+    /^::1$/,            // IPv6 loopback (bracket form normalized above)
+    /^fe80:/,           // IPv6 link-local
   ];
-  
   if (blockedPatterns.some(pattern => pattern.test(hostname))) {
-    return { valid: false, error: `Access to ${hostname} is blocked for security reasons` };
+    return { valid: false, error: `Access to ${parsed.hostname} is blocked for security reasons` };
   }
-  
   return { valid: true };
 }
+
+// Manual redirect-follow: fetch's default redirect:'follow' would let any public server
+// 302 to http://127.0.0.1 (e.g. LM Studio's own API) — the old guard was defeated by that hop.
+const MAX_REDIRECT_HOPS = 5;
+
+async function fetchWithSsrfGuards(url: string, init: RequestInit): Promise<Response> {
+  let currentUrl = url; let currentInit = init;
+  for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
+    const response = await fetch(currentUrl, { ...currentInit, redirect: 'manual' });
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) return response; // redirect without Location — hand back as-is
+      const nextUrl = new URL(location, currentUrl).toString();
+      const validation = validateUrl(nextUrl);            // re-validate EVERY hop
+      if (!validation.valid) throw new Error(`Redirect blocked: ${validation.error}`);
+      currentUrl = nextUrl;
+      if (response.status === 303) currentInit = { ...currentInit, method: 'GET', body: undefined }; // 303 → GET, no body
+      continue;
+    }
+    const validation = validateUrl(currentUrl);           // validate the FINAL URL before the body is read
+    if (!validation.valid) throw new Error(validation.error);
+    return response;
+  }
+  throw new Error(`Too many redirects (limit ${MAX_REDIRECT_HOPS})`);
+}
 ```
+
+Response bodies are also read under a bounded budget (`MAX_HTTP_BODY_CHARS = 500_000`) during transfer, so an oversized payload cannot OOM the process.
 
 ---
 
@@ -382,6 +449,11 @@ Conservative defaults prevent resource exhaustion:
 | Web fetch (`fetch_web_content`) | 50 KB | Prevent OOM from large pages |
 | ripgrep wall-clock bound | 3 s watchdog, then abort + partial results (no result limits) | Prevent runaway scans / token explosion |
 | matched-line shaping | ~150 chars + ellipsis (ripgrep engine default); 300 chars default `matchLineLength` (pattern_scan) | Balance readability and token economy |
+| `create_backup` (16.12) | 100 MiB per file + 512 MiB total uncompressed (`BACKUP_SIZE_LIMITS`); zipping is async (fflate `zipAsync`) so compression cannot block the event loop | Hard bound instead of full-buffer unbounded zip |
+| `query_database` (16.12) | 1,000-row result cap (`MAX_RESULT_ROWS`); envelope reports `rowLimit`/`truncated` | No full-table buffering into the response |
+| `rag_index_files` (16.12) | Per-call ceilings: 500 files / 10,000 chunks (`MAX_INDEX_FILES_PER_CALL` / `MAX_INDEX_CHUNKS_PER_CALL`); re-index dedupes by file path (previous entries replaced, not duplicated) | Bound scan-work per call; reported via truncation flags, never silent |
+| `pattern_scan` (16.12) | 16 MB hard ceiling on caller-supplied `maxFileSizeBytes` (`MAX_SCAN_FILE_SIZE_BYTES`); clamping reported via `clampedParams`, serialized as `clamped_params` in the tool envelope | Caller-defeatable ceilings closed; never silently applied |
+| Regex patterns via `isSafeRegex()` (16.12) | 500-char pattern ceiling — longer patterns rejected | Bounds the linear safety scan |
 
 ---
 
