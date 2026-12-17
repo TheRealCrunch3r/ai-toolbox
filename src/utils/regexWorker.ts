@@ -33,8 +33,13 @@
  *     the per-session host baseline (worker-creation latency) is a log fact, not an assumption.
  *
  * The eval loop itself (first-match-per-line over compiled regexes), the watchdog contract and the result union
- * type are UNCHANGED from ITEM-B v1 — callers (grep_files processWithRegex, pattern_scan scanFileWithLimits, tests)
- * see identical { ok } | { kind: 'budget' } | { kind: 'error' } | { kind: 'aborted' } outcomes.
+ * type are UNCHANGED from ITEM-B v1 — { ok } | { kind: 'budget' } | { kind: 'error' } | { kind: 'aborted' } outcomes.
+ *
+ * PRODUCTION STATUS (LOW review 16.12, F8): this module is currently ORPHANED IN PRODUCTION — its former
+ * callers migrated away (pattern_scan de-stroangled to inline eval per src/utils/grepGuard.ts; grep_files runs
+ * on src/utils/ripgrepEngine.ts), so the only live consumer is tests/regexWorker.test.ts. The pool machinery is
+ * kept intact and functional for re-adoption; the historical caller references below (grep_files
+ * processWithRegex, pattern_scan scanFileWithLimits) describe the 05.09–15.09 era, not today's wiring.
  */
 
 import { Worker } from 'worker_threads';
@@ -44,8 +49,9 @@ import { Worker } from 'worker_threads';
  * contended host even benign per-line .test() loops balloon past 2 s, so the default must fail FAST and let callers
  * re-scope instead of stalling; the load-bearing guarantee is that ANY spin terminates by this deadline).
  * NOTE: this replaces the FIX-HANG-5-carryover value (2000 ms) — tests/regexWorker.test.ts pin was updated in the same
- * change. Both production call sites can override per eval via options.budgetMs (grep_files/pattern_scan currently use
- * the default). Consequence to know: a LEGITIMATELY slow eval (> 250 ms on this host under load) is terminated and its
+ * change. Any caller can override per eval via options.budgetMs (LOW review 16.12, F8: no production call sites
+ * remain — the module is test-only; the override stays part of the public contract for re-adoption). Consequence to know:
+ * a LEGITIMATELY slow eval (> 250 ms on this host under load) is terminated and its
  * file reported as skipped:'regex-timeout' — faster containment, less headroom for big line windows.
  */
 export const REGEX_WORKER_BUDGET_MS = 250;

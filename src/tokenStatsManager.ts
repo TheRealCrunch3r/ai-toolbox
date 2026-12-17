@@ -238,22 +238,34 @@ export async function drainActiveToolTurns(options: DrainWaitOptions = {}): Prom
   }
 }
 
+/**
+ * 🔹 REVIEW FIX (16.12, M-4): JSON length with ONE non-throwing fallback shared by BOTH payload shapes.
+ * JSON.stringify throws on circular references and BigInt items. Pre-fix only the non-array branch had the
+ * try/catch — the array branch stringified each item bare, so a payload like `['ok', circularRef]` or
+ * `[..., 42n]` threw OUT of measurePayloadChars → recordToolResult. Because toolsProvider's wrapper runs
+ * recordToolResult AND `void autoTracker.guardMidLoopThreshold(...)` in ONE try block, that throw also
+ * SKIPPED the mid-loop guard evaluation for the tool result and left the payload's delta unrecorded.
+ */
+function jsonLengthOrFallback(value: unknown): number {
+  try {
+    return JSON.stringify(value)?.length ?? 0;
+  } catch {
+    // Non-serializable (e.g., circular refs, BigInt) — fall back to a rough size estimate
+    return String(value).length;
+  }
+}
+
 /** Measure the character size of an arbitrary tool result payload (string | string[] | object → JSON). */
 function measurePayloadChars(payload: unknown): number {
   if (typeof payload === 'string') return payload.length;
   if (Array.isArray(payload)) {
     let sum = 0;
     for (const item of payload) {
-      sum += typeof item === 'string' ? item.length : JSON.stringify(item)?.length ?? 0;
+      sum += typeof item === 'string' ? item.length : jsonLengthOrFallback(item);
     }
     return sum;
   }
-  try {
-    return JSON.stringify(payload)?.length ?? 0;
-  } catch {
-    // Non-serializable (e.g., circular refs) — fall back to a rough size estimate
-    return String(payload).length;
-  }
+  return jsonLengthOrFallback(payload);
 }
 
 export class TokenStatsManager {

@@ -2,8 +2,12 @@
  * Tests for security utilities (path validation, binary detection, ReDoS protection)
  */
 
+import * as path from 'path';
+import * as fs from 'fs';
+import * as os from 'os';
 import { validatePath, isBinaryFile, isSafeRegex, applySecurityChecks, sanitizeCommand, validateSQLQuery } from '../src/security';
 import { DEFAULT_CONFIG } from '../src/config';
+import { getWorkingDir, setWorkingDir, resetWorkingDir } from '../src/workingDir';
 
 describe('validatePath', () => {
   test('should allow valid paths', () => {
@@ -19,6 +23,43 @@ describe('validatePath', () => {
   test('should handle empty inputs', () => {
     expect(validatePath('', '.')).toBe(false);
     expect(validatePath('file.txt', '')).toBe(false);
+  });
+});
+
+// ===== 16.12 review fix (MEDIUM): basePath containment — validatePath now RESOLVES against
+// basePath and requires the result to stay inside basePath or getAllowedBases() (plugin root +
+// current working dir). Previously any absolute path passed for the ~20 fs tools. =====
+describe('validatePath — containment (16.12 fix)', () => {
+  const outsidePath = process.platform === 'win32' ? 'D:\\outside\\evil.txt' : '/outside/evil.txt';
+
+  test('rejects absolute paths outside the working dir / plugin root (the escape the old gate allowed)', () => {
+    expect(validatePath(outsidePath, '.')).toBe(false);
+    expect(validatePath(process.platform === 'win32' ? 'C:\\Windows\\System32\\config\\SAM' : '/etc/passwd', '.')).toBe(false);
+  });
+
+  test('accepts absolute paths inside the working dir (needed: tools receive wd-resolved paths)', () => {
+    expect(validatePath(path.join(process.cwd(), 'inside.txt'), '.')).toBe(true);
+  });
+
+  test('follows the change_directory precedent: the boundary moves WITH the working dir', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sec-containment-'));
+    try {
+      expect(setWorkingDir(tempDir)).toBe(true);
+      // path inside the NEW working dir → allowed; absolute path outside → rejected
+      expect(validatePath(path.join(tempDir, 'notes.txt'), getWorkingDir())).toBe(true);
+      expect(validatePath(outsidePath, getWorkingDir())).toBe(false);
+    } finally {
+      resetWorkingDir();
+    }
+  });
+
+  test('rejects mid-path traversal the old string scan missed (e.g. a/../../x)', () => {
+    expect(validatePath('a/../../outside.txt', '.')).toBe(false);
+  });
+
+  test('explicit basePath is honored as a boundary (test-fixture contract)', () => {
+    expect(validatePath('subdir/file.txt', '/safe/dir')).toBe(true);
+    expect(validatePath('../outside.txt', '/safe/dir')).toBe(false);
   });
 });
 
@@ -138,6 +179,38 @@ describe('isSafeRegex', () => {
       expect(typeof isSafeRegex(adversarial)).toBe('boolean');
     }
     expect(Date.now() - t0).toBeLessThan(50); // 200 full gate runs — the old meta-regex exceeded this budget on ONE call
+  });
+});
+
+// ===== 16.12 review fixes (MEDIUM + LOW): group-prefix false positives and brace-quantifier consistency =====
+describe('isSafeRegex — group prefixes & braces (16.12 fix)', () => {
+  test('16.12 MEDIUM: (?:…)+ non-capturing quantified group is SAFE (was silently literal-demoted)', () => {
+    expect(isSafeRegex('(?:ab)+')).toBe(true);
+    expect(isSafeRegex('(?:foo)bar')).toBe(true);
+    expect(isSafeRegex('a(?:b)+c')).toBe(true); // quantified non-capturing group inline in prose-ish pattern
+    // NOTE: '^https?:\/\/[^\s]+$' stays REJECTED — pre-existing rule-2 adjacency (s? then \/\/[^\s]+ tokens),
+    // untouched by this fix and out of scope for the group-prefix finding.
+  });
+
+  test('16.12 MEDIUM: lookahead/assertion groups are not quantifier targets', () => {
+    expect(isSafeRegex('(?=abc)def')).toBe(true);
+    expect(isSafeRegex('(?!abc)def')).toBe(true);
+  });
+
+  test('16.12 MEDIUM: real nested quantifiers stay rejected (no detection loss)', () => {
+    expect(isSafeRegex('(a+)+')).toBe(false);
+    expect(isSafeRegex('(?:[a-z]+)+')).toBe(false); // quantified body inside a non-capturing group is still dangerous
+    expect(isSafeRegex('(a*)*')).toBe(false);
+    expect(isSafeRegex('(a+)+$')).toBe(false);
+  });
+
+  test('16.12 LOW: unbounded {n,} brace quantifiers get star/plus treatment', () => {
+    expect(isSafeRegex('(a+){1,}')).toBe(false);      // ≡ (a+)+ — nested unbounded repetition
+    expect(isSafeRegex('\\d+ \\d{1,}')).toBe(false);  // adjacency now caught like the pinned '\d+\s*\d+'
+    expect(isSafeRegex('(a*){5,}')).toBe(false);      // unbounded brace after quantified group
+    expect(isSafeRegex('(a*){50}')).toBe(true);       // D2 bounded pin intact
+    expect(isSafeRegex('hello{3}')).toBe(true);       // exact repeat stays safe
+    expect(isSafeRegex('(a{2})+')).toBe(true);        // bounded inner repeat — consistent with the star/plus policy
   });
 });
 

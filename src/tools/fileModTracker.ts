@@ -23,6 +23,22 @@ interface FileModEntry {
 const tracker = new Map<string, FileModEntry>();
 
 /**
+ * LOW review 16.12 (F6): hard cap on tracked paths — resetTracking() has no production caller, so
+ * without a cap the map grows once per distinct modified path for the whole session. Cap +
+ * oldest-entry eviction (Map insertion order = first-modified order) bounds memory; eviction only
+ * drops paths not recently re-modified, whose drift guidance is stale anyway.
+ */
+const MAX_TRACKED_PATHS = 500;
+
+function evictOldestIfOverCap(): void {
+    while (tracker.size > MAX_TRACKED_PATHS) {
+        const oldest = tracker.keys().next().value;
+        if (oldest === undefined) break;
+        tracker.delete(oldest);
+    }
+}
+
+/**
  * Record a file modification and return guidance for the LLM based on operation count.
  * 
  * @param filePath - The absolute file path that was just modified
@@ -51,10 +67,16 @@ export function recordFileModification(
                 `ALTERNATIVE: Use 'save_file' with full content replacement, or use \`replace_text_in_file\` with pattern matching instead of line-number-based operations.`;
         }
         
+        // LOW review 16.12 (F6): refresh recency so eviction drops least-recently-modified paths.
+        tracker.delete(filePath);
+        tracker.set(filePath, existing);
+        evictOldestIfOverCap();
+        
         return { guidance, count: existing.count };
     } else {
         // New file modification — record it
         tracker.set(filePath, { path: filePath, count: 1, lastOpType: opType });
+        evictOldestIfOverCap(); // LOW review 16.12 (F6): bound growth
         return { guidance: null, count: 1 };
     }
 }
@@ -69,6 +91,8 @@ export function getFileModCount(filePath: string): number {
 
 /**
  * Reset tracking for all files (call at session boundaries).
+ * LOW review 16.12 (F6): no production caller currently invokes this; growth is bounded anyway by
+ * MAX_TRACKED_PATHS + oldest-entry eviction in recordFileModification(). Kept as the explicit hook.
  */
 export function resetTracking(): void {
     tracker.clear();

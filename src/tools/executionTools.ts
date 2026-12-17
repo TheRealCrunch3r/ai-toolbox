@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import type { PluginConfig } from '../config.js';
-import { sanitizePowerShellScript, sanitizeCommand } from '../security.js';
+import { sanitizePowerShellScript, sanitizeCommand, validatePath } from '../security.js';
 import { getWorkingDir, resolvePath } from '../workingDir.js';
 import type { Confidence } from '../types/confidenceTypes.js';
 
@@ -31,6 +31,29 @@ export function resolveShellExe(): string {
 /** Test hook: reset the per-process shell resolution cache so suites can re-resolve under mocked env/fs. */
 export function resetShellResolveCacheForTests(): void {
   cachedShellExe = null;
+}
+
+/** 16.12 LOW-FIX (B3): platform-aware executable location on PATH — replaces the dead shell probes in
+ *  run_javascript/run_python (`where x 2>nul | head -1`): cmd.exe has NO `head`, so nothing was ever filtered
+ *  and the probe was dead on Windows; and `2>nul` on POSIX CREATED A JUNK FILE named "nul" in the cwd.
+ *  Direct fs.statSync walk instead — same idiom as resolveShellExe() above — no shell, no pipes, no redirect
+ *  files. WindowsApps Store-alias dirs are excluded (same trap resolveShellExe guards against for pwsh).
+ *  Extensionless names expand to .exe/.cmd/.bat on win32 (PATHEXT coverage). Exported for tests. */
+export function locateExecutableOnPath(names: string[]): string | null {
+  const isWin = process.platform === 'win32';
+  const expanded: string[] = [];
+  for (const n of names) {
+    if (isWin && !path.extname(n)) expanded.push(`${n}.exe`, `${n}.cmd`, `${n}.bat`);
+    else expanded.push(n);
+  }
+  for (const dir of (process.env.PATH ?? '').split(isWin ? ';' : ':')) {
+    if (!dir || /windowsapps/i.test(dir)) continue; // Store App Execution Alias trap (same as resolveShellExe)
+    for (const name of expanded) {
+      const full = path.join(dir, name);
+      try { if (fs.statSync(full).isFile()) return full; } catch { /* keep probing */ }
+    }
+  }
+  return null;
 }
 
 // ==================== Shared Spawn Helper ====================
@@ -158,6 +181,11 @@ async function safeSpawn(
     let stderrCapped = false;
 
     if (input) {
+      // 16.12 CRASH-FIX (stdin EPIPE, same class as the 02.12 stream incident above): if the child exits before
+      // consuming stdin, write()/end() makes the stdin stream emit an ASYNC 'error' (EPIPE / ERR_STREAM_DESTROYED) —
+      // with no listener that is an uncaught exception and takes the whole plugin down. Attach a swallow listener
+      // BEFORE writing: an early-exiting child has already settled via its own 'close', so there is nothing to report.
+      proc.stdin?.on('error', () => {});
       proc.stdin?.write(input);
       proc.stdin?.end();
     }
@@ -247,11 +275,13 @@ function abortedEnvelope(hint: string, extra?: Record<string, unknown>): { succe
 export function registerExecutionTools(_config: PluginConfig): Tool[] {
   const tools: Tool[] = [];
 
-  // run_javascript tool — SANDBOXED with deno (if available) or node with strict restrictions
+  // run_javascript tool — executes via node/npx with a SOURCE-TEXT blocklist (NOT a sandbox — 16.12 honesty fix:
+  // the guard is trivially bypassable, e.g. process.mainModule.require('child' + '_process'), so the description
+  // must not claim isolation; it states the limitation plainly instead).
   // S5 FIX: Enhanced dangerous pattern detection to prevent eval/require bypasses
   tools.push(tool({
     name: 'run_javascript',
-    description: 'Run JavaScript code snippet using Node.js (sandboxed). No external module imports allowed. Standard library only.',
+    description: 'Run JavaScript code snippet using Node.js. A source-text blocklist rejects common dangerous patterns (eval, child_process, network, prototype pollution), but this is NOT a security sandbox — the check is trivially bypassable (e.g. string-built module names, unrestricted fs access). Only run code you have reviewed; treat generated snippets as untrusted.',
     parameters: {
       javascript: z.string().describe('The JavaScript code to execute'),
       timeout_seconds: z.number().min(0.1).max(60).optional().default(5).describe('Timeout in seconds (max 60)'),
@@ -308,29 +338,26 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
           } catch { /* continue to next candidate */ }
         }
 
-        // Final fallback: use shell to find node via PATH/where/node -v
+        // Final fallback: direct PATH scan for node (16.12 LOW-FIX B3 — no shell probe)
         if (result?.aborted) return abortedEnvelope('Aborted by a host cancel mid-run — the child process was terminated before completion.', { provenance: 'run_javascript' }); // 04.10 ABORT-CONTRACT
 
         const jsErrLower = result?.error?.toLowerCase() || '';
         if (jsErrLower.includes('not found') || jsErrLower.includes('enoent')) {
           fallbackUsed = true;
-          const isWindows = process.platform === 'win32';
-          const whichCmd = isWindows ? 'where node' : 'which node';
+          // 16.12 LOW-FIX (B3): platform-aware direct PATH scan replaces the old shell probe
+          // (`where node 2>nul | head -1` — dead on Windows: cmd.exe has no `head` so nothing was ever
+          // filtered; `2>nul` on POSIX CREATED A JUNK FILE named "nul" in the cwd). No shell, no pipes.
+          const nodePath = locateExecutableOnPath(['node']);
           if (ctx?.signal?.aborted) return abortedEnvelope('Aborted by a host cancel mid-run — the child process was terminated before completion.', { provenance: 'run_javascript' }); // 04.10 ABORT-CONTRACT
-          result = await safeSpawn(isWindows ? 'cmd.exe' : 'sh', 
-            [isWindows ? '/c' : '-c', `${whichCmd} 2>nul | head -1`], timeoutMs, undefined, false, ctx?.signal); // 04.10 ABORT-CONTRACT
-          
-          if (result.success && result.data?.stdout) {
-            const nodePath = result.data.stdout.trim().split('\n')[0];
-            if (ctx?.signal?.aborted) return abortedEnvelope('Aborted by a host cancel mid-run — the child process was terminated before completion.', { provenance: 'run_javascript' }); // 04.10 ABORT-CONTRACT
+          if (nodePath) {
             result = await safeSpawn(nodePath, ['-e', javascript], timeoutMs, undefined, false, ctx?.signal); // 04.10 ABORT-CONTRACT
-          } else {
-            // Try 'node.cmd' as last resort on Windows
-            if (isWindows) {
-              fallbackUsed = true;
-              result = await safeSpawn('cmd.exe', ['/c', `node -e "${javascript.replace(/"/g, '\\\"')}"`], timeoutMs, undefined, false, ctx?.signal); // 04.10 ABORT-CONTRACT;
-            }
           }
+          
+          // 16.12 LOW-FIX (B4): the old last-resort `cmd.exe /c node -e "…"` fallback is REMOVED. It was
+          // (a) misquoted — `\"` is NOT a cmd escape and JS source full of quotes/metacharacters (& | < > ^ %)
+          //     fragmented the command line — and (b) unreachable after B3: cmd.exe resolves `node` via the
+          //     SAME PATH this scan just walked exhaustively (with .exe/.cmd/.bat expansion), so if the scan
+          //     found nothing, cmd could not find it either. Failure now surfaces the not-found error below.
         }
 
         if (!result || !result.success) {
@@ -361,10 +388,12 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
     },
   }));
 
-  // run_python tool — SANDBOXED with strict import restrictions
+  // run_python tool — executes via a local Python interpreter with a SOURCE-TEXT blocklist (NOT a sandbox —
+  // 16.12 honesty fix: importlib.import_module('o'+'s') or plain open() bypass it, so the description states
+  // the limitation plainly instead of claiming isolation).
   tools.push(tool({
     name: 'run_python',
-    description: 'Run Python code snippet (sandboxed, no external modules). Standard library only.',
+    description: 'Run Python code snippet via a local Python interpreter. A source-text blocklist rejects common dangerous patterns (import os/subprocess/shutil, eval/exec), but this is NOT a security sandbox — the check is trivially bypassable (e.g. importlib with a constructed module name, unrestricted open()). Only run code you have reviewed; treat generated snippets as untrusted.',
     parameters: {
       python: z.string().describe('The Python code to execute'),
       timeout_seconds: z.number().min(0.1).max(60).optional().default(5).describe('Timeout in seconds (max 60)'),
@@ -418,30 +447,25 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
           } catch { /* continue to next candidate */ }
         }
 
-        // Final fallback: use shell to find python via PATH/where/py -0
+        // Final fallback: direct PATH scan for py/python3/python (16.12 LOW-FIX B3 — no shell probe)
         if (result?.aborted) return abortedEnvelope('Aborted by a host cancel mid-run — the child process was terminated before completion.', { provenance: 'run_python' }); // 04.10 ABORT-CONTRACT
 
         const pyErr = result?.error?.toLowerCase() || '';
         if (pyErr.includes('not found') || pyErr.includes('enoent')) {
           fallbackUsed = true;
-          const isWindows = process.platform === 'win32';
-          const whichCmd = isWindows ? 'where py' : 'which python3 || which python';
+          // 16.12 LOW-FIX (B3): platform-aware direct PATH scan replaces the old shell probe
+          // (`where py 2>nul | head -1` — dead on Windows: cmd.exe has no `head`; `2>nul` on POSIX
+          // CREATED A JUNK FILE named "nul" in the cwd). No shell, no pipes.
+          const pythonPath = locateExecutableOnPath(['py', 'python3', 'python']);
           if (ctx?.signal?.aborted) return abortedEnvelope('Aborted by a host cancel mid-run — the child process was terminated before completion.', { provenance: 'run_python' }); // 04.10 ABORT-CONTRACT
-          result = await safeSpawn(isWindows ? 'cmd.exe' : 'sh', 
-            [isWindows ? '/c' : '-c', `${whichCmd} 2>nul | head -1`], timeoutMs, undefined, false, ctx?.signal); // 04.10 ABORT-CONTRACT
-          
-          if (result.success && result.data?.stdout) {
-            const pythonPath = result.data.stdout.trim().split('\n')[0];
-            if (ctx?.signal?.aborted) return abortedEnvelope('Aborted by a host cancel mid-run — the child process was terminated before completion.', { provenance: 'run_python' }); // 04.10 ABORT-CONTRACT
+          if (pythonPath) {
             result = await safeSpawn(pythonPath, ['-c', python], timeoutMs, undefined, false, ctx?.signal); // 04.10 ABORT-CONTRACT
-          } else {
-            // Try 'py -3' as last resort on Windows
-            if (isWindows) {
-              fallbackUsed = true;
-
-              result = await safeSpawn('cmd.exe', ['/c', `py -3 -c "${python.replace(/"/g, '\\"')}"`], timeoutMs, undefined, false, ctx?.signal); // 04.10 ABORT-CONTRACT;
-            }
           }
+          
+          // 16.12 LOW-FIX (B4): the old last-resort `cmd.exe /c py -3 -c "…"` fallback is REMOVED — same
+          // misquoting defect (`\"` is not a cmd escape; quotes/metacharacters in the script fragmented the
+          // command line) and the same unreachability argument as run_javascript above: cmd resolves `py`
+          // via the same PATH the scan just walked. Failure surfaces the not-found error below.
         }
 
         if (!result || !result.success) {
@@ -559,24 +583,44 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
         const isWindows = process.platform === 'win32';
         
         if (isWindows) {
-          spawn('cmd.exe', ['/c', 'start', 'Command Prompt', '/k', command], { 
+          const winProc = spawn('cmd.exe', ['/c', 'start', 'Command Prompt', '/k', command], { 
             detached: true, 
             stdio: 'ignore' 
           });
+          // 16.12: same unhandled-'error' crash class as the POSIX branch below — cmd.exe is always present, but a
+          // spawn failure must never surface as an uncaught exception from a fire-and-forget launch.
+          winProc.on('error', () => {});
         } else {
           const terminals = ['xterm', 'gnome-terminal', 'konsole', 'xfce4-terminal'];
           let launched = false;
-          
+
+          // 16.12 FIX (POSIX false success + unhandled spawn error): spawn() NEVER throws synchronously for a missing
+          // executable — ENOENT arrives as an ASYNC 'error' event, which the old try/catch could not see (no listener →
+          // uncaught exception → plugin crash on a host without xterm) while `launched = true` was set unconditionally
+          // (tool reported success even when nothing started). Await the child's 'spawn' confirmation with a bounded
+          // wait; an 'error' listener turns a failed launch into "try the next candidate" instead of a crash.
+          const launchTerminal = (term: string): Promise<boolean> => new Promise((resolve) => {
+            let settled = false;
+            let probeTimer: NodeJS.Timeout | undefined;
+            const finish = (ok: boolean): void => {
+              if (settled) return;
+              settled = true;
+              if (probeTimer) clearTimeout(probeTimer);
+              resolve(ok);
+            };
+            const child = spawn(term, ['-e', command], { detached: true, stdio: 'ignore' });
+            child.on('error', () => finish(false)); // ENOENT / launch failure — candidate unusable, keep probing
+            child.on('spawn', () => finish(true));  // confirmed started — the ONLY path to launched = true
+            probeTimer = setTimeout(() => finish(false), 5000); // no confirmation within 5s → treat as not launched
+          });
+
           for (const term of terminals) {
-            try {
-              spawn(term, ['-e', command], { detached: true, stdio: 'ignore' });
+            if (await launchTerminal(term)) {
               launched = true;
               break;
-            } catch {
-              continue;
             }
           }
-          
+
           if (!launched) {
             return { success: false, error: 'No suitable terminal emulator found. Install xterm or gnome-terminal.' };
           }
@@ -612,11 +656,14 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
 
         const workingDir = getWorkingDir();
 
-        // S7 FIX: Validate file_or_dir path for traversal attacks (like other execution tools)
+        // S7 FIX → 16.12 LOW-FIX (B5): the old string-only check rejected ONLY '../' shapes — ABSOLUTE paths
+        // passed and were handed to the runner via resolvePath() (path.resolve ignores basePath for absolute
+        // inputs), so pytest could be pointed at ANY host directory and would pick up conftest.py from there.
+        // Now the project's validatePath convention: resolve against the working dir and require containment
+        // inside the wd (or the plugin root); absolute/outside paths are rejected.
         if (file_or_dir && typeof file_or_dir === 'string') {
-          const normalizedPath = file_or_dir.replace(/\\/g, '/');
-          if (normalizedPath.startsWith('../') || normalizedPath === '..' || normalizedPath.includes('/../')) {
-            return { success: false, error: 'Unsafe path detected: directory traversal not allowed in test paths.' };
+          if (!validatePath(file_or_dir, workingDir)) {
+            return { success: false, error: 'Unsafe path detected: test paths must stay inside the current working directory (absolute or traversing paths are rejected).' };
           }
         }
 
@@ -744,13 +791,38 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
 
         total = passed + failed;
 
-        // Determine overall status
+        // 16.12 FIX (all-passed-on-crash): `failed === 0` counted ONLY regex matches — a pytest collection error,
+        // missing dependencies, or output the patterns never matched left failed = 0, so the tool reported
+        // success + allPassed:true for a suite that NEVER RAN. The child exit code IS available (safeSpawn
+        // surfaces result.data.code on a clean 'close'): a non-zero exit is a failure, and a clean exit with no
+        // recognizable summary is a failure too. exitCode rides in every response shape.
+        const exitCode = typeof result.data?.code === 'number' ? result.data.code : null;
+        const summaryParsed =
+          jestPassedMatch !== null || jestFailedMatch !== null || pytestSummaryMatch !== null ||
+          fullOutput.includes('--- FAIL') || fullOutput.includes('--- PASS') ||
+          /^ok\s/m.test(fullOutput) || /\bPASS\b/.test(fullOutput); // go-test: 'ok pkg' / '--- PASS' / 'PASS' lines
+
+        if ((exitCode !== null && exitCode !== 0) || !summaryParsed) {
+          const why = exitCode !== null && exitCode !== 0
+            ? `the test runner exited with code ${exitCode}`
+            : `no recognizable test summary was found${exitCode !== null ? ` (exit code ${exitCode})` : ''}`;
+          return {
+            success: false,
+            error: `Test suite did not pass — ${why}. Inspect the captured output before retrying.`,
+            ...(exitCode !== null ? { exitCode } : {}),
+            stdout,
+            stderr,
+          };
+        }
+
+        // Determine overall status — clean exit-0 run, parsed summary, zero failures
         const allPassed = failed === 0;
 
         return {
           success: true,
           data: {
             runner,
+            exitCode,
             summary: {
               totalTests: total > 0 ? total : 'unknown',
               passed,
@@ -788,7 +860,7 @@ export function registerExecutionTools(_config: PluginConfig): Tool[] {
   // runtime shell fallback: one tool = one dialect anchor, no AMBIGUOUS semantics, zero regression on the shipped default.
   tools.push(tool({
     name: 'run_powershell',
-    description: 'The PREFERRED shell tool on WINDOWS (owner priority, 16.11): run any CLI/shell task as a PowerShell script via the resolved shell binary — pwsh 7.x preferred when installed, Windows PowerShell 5.1 as fallback (auto-resolved once per process; result data carries the resolved `shell` path). On Windows the invocation runs through cmd /s (measured fix for silent grandchild death under a direct Electron→pwsh spawn); your script travels as ONE double-quoted -Command argument whose inner double quotes are escaped (\" reaches PowerShell byte-exact), since 05.12 (B1c) scripts up to ~28k chars travel via -EncodedCommand base64(UTF-16LE) — multi-line scripts, quotes, cmd metacharacters (& | < > ^) and %VAR% pairs all reach PowerShell byte-exact with NO cmd parsing of the payload; only oversized scripts (>28k base64 chars) fall back to the legacy -Command token path where cmd metacharacters are inert but %VAR% pairs may expand. Always prefer this over wrapping PowerShell in execute_command for .NET APIs (e.g. GDI+/WIC), CIM/WMI queries, PS-semantics file operations and general shell work on Windows. Runs with -NoProfile -NonInteractive -NoLogo; Windows PowerShell 5.1 syntax. Uses your normal ExecutionPolicy — for a policy bypass use execute_command instead.',
+    description: 'The PREFERRED shell tool on WINDOWS (owner priority, 16.11): run any CLI/shell task as a PowerShell script via the resolved shell binary — pwsh 7.x preferred when installed, Windows PowerShell 5.1 as fallback (auto-resolved once per process; result data carries the resolved `shell` path). On Windows the invocation runs through cmd /s (measured fix for silent grandchild death under a direct Electron→pwsh spawn); your script travels as ONE double-quoted -Command argument whose inner double quotes are escaped (\" reaches PowerShell byte-exact), since 05.12 (B1c) scripts up to ~10.5k chars travel via -EncodedCommand base64(UTF-16LE) (cap: 28,000 base64 chars = 21,000 UTF-16LE bytes ÷ 2 — 16.12 LOW-FIX B6: the previously documented ~28k SCRIPT chars overstated the real budget ~2.7×, since base64(UTF-16LE) costs ~2.67 chars per script char) — multi-line scripts, quotes, cmd metacharacters (& | < > ^) and %VAR% pairs all reach PowerShell byte-exact with NO cmd parsing of the payload; only oversized scripts (>28,000 base64 chars ≈ >10.5k script chars) fall back to the legacy -Command token path where cmd metacharacters are inert but %VAR% pairs may expand. Always prefer this over wrapping PowerShell in execute_command for .NET APIs (e.g. GDI+/WIC), CIM/WMI queries, PS-semantics file operations and general shell work on Windows. Runs with -NoProfile -NonInteractive -NoLogo; Windows PowerShell 5.1 syntax. Uses your normal ExecutionPolicy — for a policy bypass use execute_command instead.',
     parameters: {
       script: z.string().describe('PowerShell code to execute (statements / script block)'),
       timeout_seconds: z.number().min(1).max(300).optional().default(60).describe('Timeout in seconds (max 300)'),

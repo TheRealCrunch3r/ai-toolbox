@@ -4,12 +4,36 @@
 
 import type { PluginConfig} from './config';
 import { DEFAULT_CONFIG } from './config';
+import * as path from 'path';
 // ✅ FIX: Use proper ESM imports instead of require() to maintain module boundary
-import { getWorkingDir } from './workingDir';
+import { getWorkingDir, getAllowedBases } from './workingDir';
+
+/** True if `candidate` is `base` itself or strictly inside it. Case-insensitive on Windows. */
+function isWithinBase(candidate: string, base: string): boolean {
+  const norm = (p: string) => (process.platform === 'win32' ? p.toLowerCase() : p);
+  const c = norm(path.resolve(candidate));
+  const b = norm(path.resolve(base));
+  if (c === b) return true;
+  return c.startsWith(b + path.sep) || c.startsWith(b + '/');
+}
 
 /**
  * Validate file path to prevent directory traversal attacks.
- * Checks for: path traversal (../), UNC paths, empty inputs.
+ * Checks for: path traversal (../), UNC paths, empty inputs, and — since the 16.12 review fix —
+ * CONTAINMENT: the candidate is resolved against basePath and must land inside basePath itself
+ * or inside one of getAllowedBases() (plugin root + current working directory).
+ *
+ * DECISION (16.12 review, MEDIUM finding — basePath never read): the old body ignored basePath,
+ * so ANY absolute path passed the gate for the ~20 fs tools calling validatePath(path, basePath).
+ * Containment is evaluated against the CURRENT working directory (getAllowedBases() re-resolves
+ * getWorkingDir() on every call), which keeps the change_directory precedent intact: moving the
+ * working dir moves the boundary with it, so absolute paths inside the current wd (or the plugin
+ * root) stay allowed while absolute paths outside are rejected. basePath is ALSO honored as a
+ * boundary because every production caller passes getWorkingDir() and test fixtures pass explicit
+ * bases — this matches the SECURITY.md layer-2 contract ("resolve against base path and verify
+ * within allowed boundaries"). The string checks below stay as a fast pre-filter and pin the
+ * documented ../ and UNC rejections; the resolve step additionally catches shapes the string
+ * scan misses (e.g. "a/../../b", drive-absolute escapes).
  */
 export function validatePath(userPath: string, basePath: string): boolean {
   // Reject empty inputs
@@ -17,7 +41,7 @@ export function validatePath(userPath: string, basePath: string): boolean {
     return false;
   }
 
-  // Reject path traversal patterns (../ or ..\)
+  // Reject path traversal patterns (../ or ..\) — fast pre-filter (pinned behavior)
   const normalizedPath = userPath.replace(/\\/g, '/');
   if (normalizedPath.startsWith('../') || 
       normalizedPath === '..' ||
@@ -30,8 +54,16 @@ export function validatePath(userPath: string, basePath: string): boolean {
     return false;
   }
 
-  // Path passed basic security checks
-  return true;
+  // CONTAINMENT (16.12 fix): resolve against basePath and require the result to stay inside
+  // basePath or one of the allowed bases (plugin root + current working dir).
+  let resolved: string;
+  try {
+    resolved = path.resolve(basePath, userPath);
+  } catch {
+    return false; // malformed input (e.g. null bytes on some platforms) — reject
+  }
+  const boundaries = [basePath, ...getAllowedBases()];
+  return boundaries.some((base) => isWithinBase(resolved, base));
 }
 
 /**
@@ -68,6 +100,29 @@ export function isBinaryFile(content: string): boolean {
  *      (this is what spun for >5 min in the 28.09 18:22 incident once clause 1 was removed from the equation).
  * Both checks are pure scanning — no regex meta-patterns, so they cannot hang on any input.
  */
+/**
+ * 16.12 LOW fix (brace/star-plus consistency): if pattern[start] begins an UNBOUNDED brace quantifier
+ * ('{n,}' — no upper bound), return the index of its closing '}', else -1. Bounded forms '{n}' and
+ * '{n,m}' return -1: they stay literal-safe per D2 (30.08 — '(a*){50}' must not be flagged), while
+ * '{n,}' is policy-equivalent to '+'/'*' and must be treated as a real quantifier.
+ */
+function unboundedBraceEnd(pattern: string, start: number): number {
+  if (pattern[start] !== '{') return -1;
+  let j = start + 1;
+  let digitCount = 0;
+  while (j < pattern.length && pattern[j] >= '0' && pattern[j] <= '9') { j++; digitCount++; }
+  if (digitCount === 0 || j >= pattern.length) return -1; // '{}' / '{abc}' — literal prose
+  if (pattern[j] === '}') return -1;                       // '{n}' — exact repeat, bounded
+  if (pattern[j] === ',') {
+    const afterComma = j + 1;
+    let k = afterComma;
+    while (k < pattern.length && pattern[k] >= '0' && pattern[k] <= '9') k++;
+    if (k > afterComma) return -1;                         // '{n,m}' — bounded upper
+    return k < pattern.length && pattern[k] === '}' ? k : -1; // '{n,}' — unbounded; malformed → literal
+  }
+  return -1;
+}
+
 function hasAmbiguousRepetition(pattern: string): boolean {
   // Rule 1 — nested repetition, single O(n) pass. groupHasQuant tracks whether the innermost open group's body
   // contains an unescaped quantifier; escaped chars are skipped wholesale so \+ \( etc. never count as structure.
@@ -76,16 +131,32 @@ function hasAmbiguousRepetition(pattern: string): boolean {
   for (let i = 0; i < pattern.length; i++) {
     if (pattern[i] === '\\') { i++; continue; } // escape sequence — literal, never structural
     const c = pattern[i];
-    if (c === '(') { depth++; groupHasQuant.push(false); continue; }
+    if (c === '(') {
+      depth++; groupHasQuant.push(false);
+      // 16.12 MEDIUM fix (group-prefix false positive): the '?' in (?: / (?= / (?! / (?<name> is a group
+      // PREFIX marker, not a quantifier over the group. Counting it made every (?:…)+ pattern look like a
+      // nested quantifier and got silently literal-demoted in pattern_scan. Skip the prefix '?' — the group
+      // still opens/closes normally, so real nested quantifiers like (?:[a-z]+)+ remain flagged.
+      if (pattern[i + 1] === '?') i++;
+      continue;
+    }
     if (depth > 0) {
-      if ('+*?{'.includes(c)) groupHasQuant[groupHasQuant.length - 1] = true; // quantifier inside innermost open group
+      // Quantifier inside innermost open group. Braces count ONLY when unbounded ('{n,}') — bounded '{n}'/'{n,m}'
+      // are literal-safe per D2, and the 16.12 LOW fix aligns this with the star/plus policy (was: any '{').
+      if (c === '{') { if (unboundedBraceEnd(pattern, i) !== -1) groupHasQuant[groupHasQuant.length - 1] = true; }
+      else if ('+*?'.includes(c)) groupHasQuant[groupHasQuant.length - 1] = true;
       else if (c === ')') {
         depth--;
         const hadInnerQuantifier = groupHasQuant.pop() ?? false;
         // Quantified group with a quantified body: (a+)+, ([x]*)*, ((ab)*)+ — exponential backtracking in NFA engines.
         // Bounded repeats ({n[,m]}) deliberately NOT flagged — D2 (30.08) pins '(a*){50}' as SAFE so grep_files can
         // route it to its killable worker instead of silently literal-demoting it (tests/security.test.ts).
-        if (hadInnerQuantifier && i + 1 < pattern.length && '+*?'.includes(pattern[i + 1])) return true;
+        // 16.12 LOW fix: an unbounded '{n,}' after the group is quantifier-equivalent to '+'/'*' → flag too.
+        if (hadInnerQuantifier && i + 1 < pattern.length) {
+          const next = pattern[i + 1];
+          if ('+*?'.includes(next)) return true;
+          if (next === '{' && unboundedBraceEnd(pattern, i + 1) !== -1) return true; // e.g. (a+){1,} ≡ (a+)+
+        }
       }
     }
     // depth === 0: nothing to track here — top-level adjacency is rule-2's job (separate pass below).
@@ -119,14 +190,18 @@ function hasAdjacentQuantifiedTokens(pattern: string): boolean {
     let quantEnd = -1;
     // Only unbounded quantifiers create the ambiguity. Bounded repeats {n[,m]} fix their span count (linear cost) —
     // they deliberately do NOT continue a dangerous adjacency run (and literal prose braces can never flag).
+    // 16.12 LOW fix: an unbounded '{n,}' brace quantifier is policy-equivalent to '+'/'*' and DOES continue the
+    // adjacency run (was: braces always reset — '\d+ \d{1,}' escaped while '\d+\s*\d+' was rejected).
     if (q === '+' || q === '*' || q === '?') quantEnd = i + 1;
+    else if (q === '{') { const end = unboundedBraceEnd(pattern, i + 1); if (end !== -1) quantEnd = end; } // q is AT i+1
     if (quantEnd !== -1) {
       // adjacency: only unescaped whitespace may sit between two quantified top-level tokens
       let gap = prevQuantEnd + 1;
       while (gap <= i && ' \t'.includes(pattern[gap])) gap++;
       if (prevQuantEnd !== -1 && gap <= i) return true; // e.g. \d+\s*\d+, [0-9]*[0-9], a+b+c+ runs
       prevQuantEnd = quantEnd;
-      i++; // the for-increment must not RE-VISIT this token's own terminating quantifier — that char is structural and would reset prevQuantEnd (lost '\d+\s*\d+' in 28.09 verification)
+      i = quantEnd; // advance to the quantifier's last char so the for-increment never RE-VISITS quantifier interior
+      // chars (lost '\d+\s*\d+' in 28.09 verification; brace form '{n,}' would otherwise rescan '1,', '}' as new tokens)
     } else {
       prevQuantEnd = -1; // unquantified token (or false brace) resets the run
     }

@@ -44,6 +44,7 @@ jest.mock('fs', () => {
       rename: jest.fn().mockResolvedValue(undefined),
       copyFile: jest.fn().mockResolvedValue(undefined),
       access: jest.fn(),
+      open: jest.fn(), // 16.12 F7 test: get_file_metadata head-read for >1MB files
     },
   };
 });
@@ -403,6 +404,186 @@ describe('File System Tools', () => {
       expect(result.data.size).toBe(100);
       expect(result.data.eol).toBeUndefined();
       expect(result.data.bom).toBeUndefined();
+    });
+  });
+
+  // ==================== 2026-12-16 REVIEW FIX (FINDING 1) — file_diff OOM guards ====================
+  describe('file_diff — size cap + LCS cell budget (REVIEW FIX FINDING 1)', () => {
+    test('produces a unified diff for normal files (unchanged algorithm/output)', async () => {
+      const tool = tools?.find(t => t.name === 'file_diff');
+      // file_diff reads with 'utf-8' → the mock must resolve STRINGS (the real fs honors the encoding arg)
+      (mockFs.promises.readFile as jest.Mock)
+        .mockResolvedValueOnce('alpha\nbeta\ngamma')
+        .mockResolvedValueOnce('alpha\nBETA\ngamma');
+      const result: any = await tool?.implementation({ file_a: 'a.txt', file_b: 'b.txt' });
+      expect(result.success).toBe(true);
+      expect(typeof result.data.diff).toBe('string');
+      expect(result.data.diff).toContain('-beta');
+      expect(result.data.diff).toContain('+BETA');
+      expect(result.data.files).toEqual(['a.txt', 'b.txt']);
+    });
+
+    test('rejects an oversize file A (>10MB) BEFORE reading it', async () => {
+      const tool = tools?.find(t => t.name === 'file_diff');
+      (mockFs.promises.stat as jest.Mock).mockResolvedValueOnce({ size: 11_000_000 } as fs.Stats);
+      const result: any = await tool?.implementation({ file_a: 'huge.txt', file_b: 'b.txt' });
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/too large/i);
+      expect(result.error).toMatch(/10MB/);
+      // stat gate fires BEFORE the read — the whole file must never be loaded into memory
+      expect(mockFs.promises.readFile).not.toHaveBeenCalled();
+    });
+
+    test('rejects an oversize file B (>10MB)', async () => {
+      const tool = tools?.find(t => t.name === 'file_diff');
+      (mockFs.promises.stat as jest.Mock)
+        .mockResolvedValueOnce({ size: 100 } as fs.Stats)        // file A fine
+        .mockResolvedValueOnce({ size: 12_500_000 } as fs.Stats); // file B oversize
+      const result: any = await tool?.implementation({ file_a: 'a.txt', file_b: 'huge.txt' });
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/too large/i);
+      expect(mockFs.promises.readFile).not.toHaveBeenCalled();
+    });
+
+    test('aborts on the LCS cell budget BEFORE allocating the matrix (many small lines)', async () => {
+      const tool = tools?.find(t => t.name === 'file_diff');
+      // 6001-line files (stat stays small — this pins the LINE-count gate independently of the byte gate):
+      // (6001+1)×(6001+1) ≈ 36M cells > 25M budget → standard error envelope, no matrix allocated.
+      const bigA = 'a\n'.repeat(6000);
+      const bigB = 'b\n'.repeat(6000);
+      (mockFs.promises.readFile as jest.Mock)
+        .mockResolvedValueOnce(bigA)
+        .mockResolvedValueOnce(bigB);
+      const result: any = await tool?.implementation({ file_a: 'biga.txt', file_b: 'bigb.txt' });
+      expect(result.success).toBe(false);
+      expect(result.error).toMatch(/too large/i);
+      expect(result.error).toMatch(/budget/i);
+    });
+
+    test('a diff within the cell budget still succeeds (gate is not over-restrictive)', async () => {
+      const tool = tools?.find(t => t.name === 'file_diff');
+      // 1001×1001 = ~1M cells — far below the 25M budget → full diff runs.
+      const linesA = Array.from({ length: 1000 }, (_, i) => `line ${i}`).join('\n');
+      const linesB = Array.from({ length: 1000 }, (_, i) => `line ${i}`).join('\n') + '\nextra';
+      (mockFs.promises.readFile as jest.Mock)
+        .mockResolvedValueOnce(linesA)
+        .mockResolvedValueOnce(linesB);
+      const result: any = await tool?.implementation({ file_a: 'a.txt', file_b: 'b.txt' });
+      expect(result.success).toBe(true);
+      expect(result.data.diff).toContain('+extra');
+    });
+  });
+
+  // ==================== 16.12 MEDIUM-FIX REGRESSIONS (fileSystemTools findings F1/F2/F3/F5/F7) ====================
+  describe('16.12 review fixes — EOL-accurate inserts, identity splice, overlap, scan bound, metadata cap', () => {
+    /** Content actually handed to atomicWriteFile (the writeFile call for the '.tmp' path). */
+    function writtenContent(): string {
+      const writeSpy = mockFs.promises.writeFile as jest.Mock;
+      const call = writeSpy.mock.calls.find((c) => String(c[0]).endsWith('.tmp'));
+      return call ? String(call[1]) : '<nothing written>';
+    }
+
+    // ---- F1: mixed-EOL insert_at_line — the old boolean split merged "m2\nm3" into one line ----
+    test('insert_at_line on mixed-EOL file addresses the TRUE line (old split mis-placed the insert)', async () => {
+      const tool = tools?.find(t => t.name === 'insert_at_line');
+      // Old model: split('\r\n') → ["m1", "m2\nm3", ""] — insert at line 3 landed AFTER m3 (at the phantom).
+      (mockFs.promises.readFile as jest.Mock)
+        .mockResolvedValueOnce(Buffer.from('m1\r\nm2\nm3\r\n'))
+        .mockResolvedValueOnce(Buffer.from('m1\r\nm2\nNEW\nm3\r\n')); // post-write drift read-back
+      const result: any = await tool?.implementation({ file_name: 'mix.txt', line_number: 3, content_to_insert: 'NEW' });
+      expect(result.success).toBe(true);
+      expect(writtenContent()).toBe('m1\r\nm2\nNEW\nm3\r\n'); // NEW sits before m3; every original terminator untouched
+    });
+
+    test('insert_at_line: mixed-EOL file exposes its TRUE line count (no false out-of-bounds)', async () => {
+      const tool = tools?.find(t => t.name === 'insert_at_line');
+      // 4 real lines (m1, m2, m3 + trailing phantom); old model counted 3 and rejected line 5.
+      (mockFs.promises.readFile as jest.Mock)
+        .mockResolvedValueOnce(Buffer.from('m1\r\nm2\nm3\r\n'))
+        .mockResolvedValueOnce(Buffer.from('m1\r\nm2\nm3\r\n\r\nNEW'));
+      const result: any = await tool?.implementation({ file_name: 'mix2.txt', line_number: 5, content_to_insert: 'NEW' });
+      expect(result.success).toBe(true);
+      expect(writtenContent()).toBe('m1\r\nm2\nm3\r\n\r\nNEW'); // append-at-end quirk preserved byte-exact
+    });
+
+    // ---- F1: mixed-EOL line_operations insert + post-write check with the same model ----
+    test('line_operations insert on mixed-EOL file keeps every line distinct (post-write check agrees)', async () => {
+      const tool = tools?.find(t => t.name === 'line_operations');
+      (mockFs.promises.readFile as jest.Mock)
+        .mockResolvedValueOnce(Buffer.from('m1\r\nm2\nm3\r\n'))
+        .mockResolvedValueOnce(Buffer.from('m1\r\nm2\nNEW\nm3\r\n'));
+      const result: any = await tool?.implementation({ file_name: 'mix3.txt', operation: 'insert', target_line: 3, content: 'NEW' });
+      expect(result.success).toBe(true);
+      expect(writtenContent()).toBe('m1\r\nm2\nNEW\nm3\r\n');
+    });
+
+    // ---- F2: identity splice must re-insert the RAW matched slice, not the parameter ----
+    test('identity splice on LF file: CRLF-carrying old/new strings do NOT inject CRs', async () => {
+      const tool = tools?.find(t => t.name === 'replace_text_in_file');
+      (mockFs.promises.readFile as jest.Mock).mockResolvedValueOnce(Buffer.from('alpha\nbeta'));
+      const result: any = await tool?.implementation({ file_name: 'id1.txt', old_string: 'alpha\r\nbeta', new_string: 'alpha\r\nbeta' });
+      expect(result.success).toBe(true);
+      expect(writtenContent()).toBe('alpha\nbeta'); // raw slice wins over the CRLF-carrying parameter
+    });
+
+    test('identity splice on mixed file: raw slice keeps the LF line LF (no CR injected)', async () => {
+      const tool = tools?.find(t => t.name === 'replace_text_in_file');
+      (mockFs.promises.readFile as jest.Mock).mockResolvedValueOnce(Buffer.from('x\r\ny\nz'));
+      const result: any = await tool?.implementation({ file_name: 'id2.txt', old_string: 'y\r\nz', new_string: 'y\r\nz' });
+      expect(result.success).toBe(true);
+      expect(writtenContent()).toBe('x\r\ny\nz');
+    });
+
+    // ---- F3: global replace must advance PAST the whole match (no overlapping self-matches) ----
+    test('overlapping self-matches replace once, non-overlapping — consistent with CRLF branch + count', async () => {
+      const tool = tools?.find(t => t.name === 'replace_text_in_file');
+      (mockFs.promises.readFile as jest.Mock).mockResolvedValueOnce(Buffer.from('aaa'));
+      const result: any = await tool?.implementation({ file_name: 'ovl.txt', old_string: 'aa', new_string: 'X' });
+      expect(result.success).toBe(true);
+      expect(writtenContent()).toBe('Xa'); // old idx+1 advance yielded "X" (overlap) while count said 1
+      expect(result.data.replacements).toBe(1);
+    });
+
+    // ---- F4: drift end-shift — covered by the updated pins in tests/lineOpsCrlf.test.ts ----
+
+    // ---- F5: max_files must bound the SCAN, not just matching files ----
+    test('find_replace_all max_files bounds the scan: non-matching files consume the budget', async () => {
+      const tool = tools?.find(t => t.name === 'find_replace_all');
+      // 5 files, NONE matching; max_files=2 → at most 2 files may be read (was 5 before the fix).
+      (mockFs.promises.readdir as jest.Mock).mockResolvedValue([
+        { name: 'a.txt', isDirectory: () => false, isFile: () => true } as fs.Dirent,
+        { name: 'b.txt', isDirectory: () => false, isFile: () => true } as fs.Dirent,
+        { name: 'c.txt', isDirectory: () => false, isFile: () => true } as fs.Dirent,
+        { name: 'd.txt', isDirectory: () => false, isFile: () => true } as fs.Dirent,
+        { name: 'e.txt', isDirectory: () => false, isFile: () => true } as fs.Dirent,
+      ]);
+      (mockFs.promises.readFile as jest.Mock).mockResolvedValue(Buffer.from('no match here'));
+      const result: any = await tool?.implementation({ directory: '.', pattern: 'ZZZQ', dry_run: true, max_files: 2 });
+      expect(result.success).toBe(true);
+      expect(result.data.totalMatches).toBe(0);
+      expect((mockFs.promises.readFile as jest.Mock).mock.calls.length).toBeLessThanOrEqual(2);
+    });
+
+    // ---- F7: get_file_metadata must never read an uncapped file ----
+    test('get_file_metadata on >1MB file: stats + BOM-only head read, NO full-content read', async () => {
+      const tool = tools?.find(t => t.name === 'get_file_metadata');
+      (mockFs.promises.stat as jest.Mock).mockResolvedValueOnce({
+        isDirectory: () => false, isFile: () => true, size: 2_000_000,
+        birthtime: new Date(), mtime: new Date(), atime: new Date(),
+      } as fs.Stats);
+      (mockFs.promises.open as jest.Mock).mockResolvedValue({
+        read: jest.fn().mockImplementation(async (buf: Buffer) => {
+          buf[0] = 0xEF; buf[1] = 0xBB; buf[2] = 0xBF;
+          return { bytes: 3, buffer: buf };
+        }),
+        close: jest.fn().mockResolvedValue(undefined),
+      });
+      const result: any = await tool?.implementation({ path: 'big.txt' });
+      expect(result.success).toBe(true);
+      expect(result.data.size).toBe(2_000_000);
+      expect(mockFs.promises.readFile).not.toHaveBeenCalled(); // the uncapped read is gone
+      expect(result.data.bom).toBe(true);                       // BOM still detected from the head read
+      expect(result.data.eol).toBeUndefined();                  // EOL skipped beyond the 1MB budget (not guessed)
     });
   });
 });

@@ -64,8 +64,9 @@ export function fuzzySearchFiles(
   const results: FuzzyMatchResult[] = [];
   
   for (const filePath of fileList) {
-    // Extract filename from path
-    const fileName = filePath.split('/').pop() || filePath;
+    // Extract filename from path — LOW review 16.12 (F5): split on BOTH '/' and '\' so Windows
+    // paths (src\tools\file.ts) yield the last segment instead of being treated as one segment.
+    const fileName = filePath.split(/[/\\]/).pop() || filePath;
     
     const score = calculateMatchScore(query, fileName);
     

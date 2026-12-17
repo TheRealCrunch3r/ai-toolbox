@@ -130,23 +130,28 @@ export class PlanStorageManager {
     return result;
   }
 
-  /** Save all plans to disk with atomic write */
+  /** Save all plans to disk with atomic write.
+   * 🔹 FINDING 2026-12-16 #1 (MEDIUM): write failures are NO LONGER swallowed — the error is
+   * rethrown so each calling tool's existing catch surfaces { success: false, error } (sibling
+   * envelope convention). Previously save() logged and returned normally, so tools returned
+   * success:true while the plan was never persisted — silent data loss. */
   async save(plans: Record<string, ActivePlan>): Promise<void> {
     const data = { version: 1, plans };
 
     // Re-resolve per call — mid-session change_directory() must be honored (FIX: stale construction-time capture)
     const workingDirPlanPath = this.getWorkingDirPlanPath();
+    const tempPath = workingDirPlanPath + '.tmp';
 
-    
     // Single-store write — 🔹 PLAN-SEAM (06.10): the former plugin-root mirror was removed.
     try {
       await this.ensureDirectory(workingDirPlanPath);
-      const tempPath = workingDirPlanPath + '.tmp';
       await fs.writeFile(tempPath, JSON.stringify(data), 'utf-8');
       await fs.rename(tempPath, workingDirPlanPath);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(`[PlanStorage.save] FAILED for ${workingDirPlanPath}: ${message}`);
+      await fs.unlink(tempPath).catch(() => {}); // no orphaned .tmp residue on failure
+      throw new Error(`Failed to persist plans to ${workingDirPlanPath}: ${message}`);
     }
   }
 
@@ -474,7 +479,10 @@ EXAMPLE: get_plan()`,
               inProgressSteps,
               pendingSteps,
               totalSteps: plan.steps.length,
-              completionPercentage: Math.round((completedSteps / plan.steps.length) * 100),
+              // 🔹 LOW fix 16.12 (FINDING 8): guard the division — a zero-step plan yielded NaN (0/0).
+              // Chosen semantics: 0 steps → 0% (no step has been completed; an empty plan has no
+              // progress to report — documented here as the pinned contract for consumers).
+              completionPercentage: plan.steps.length === 0 ? 0 : Math.round((completedSteps / plan.steps.length) * 100),
             },
             staleness: isStale
               ? { stale: true, lastUpdatedAt: new Date(plan.updatedAt).toISOString(), note: 'STALE — not updated in over 7 days; likely an abandoned/superseded arc. Verify it still reflects current work before acting on it; remove_plan if no longer relevant.' }

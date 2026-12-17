@@ -2,20 +2,26 @@
 // Type declarations for external modules without built-in types
 
 declare module 'node:sqlite' {
-  export interface Database {
-    prepare(query: string): Statement;
-    close(): void;
-  }
-  
-  export interface Statement {
+  // FINDING 3 FIX (2026-12-16 review): this shim previously declared a FABRICATED `open()` export
+  // that node:sqlite never had — the code typechecked but crashed at runtime on every call
+  // ("open is not a function"; live exports on Node v26: Database, DatabaseSync, Statement,
+  // StatementSync, Session, constants, backup). @types/node@20 here predates node:sqlite typings,
+  // hence this ambient shim. Mirrors the real API surface the tool uses (verified live):
+  // `new DatabaseSync(path)` → prepare(sql) → all()/run(), plus exec()/close().
+  export interface StatementSync {
     all(...params: any[]): any[];
     get(...params: any[]): any | undefined;
-    run(...params: any[]): { lastInsertRowid: number; changes: number };
+    run(...params: any[]): { lastInsertRowid: number | bigint; changes: number | bigint };
     iterate(...params: any[]): IterableIterator<any>;
     values(...params: any[]): IterableIterator<any>;
   }
-  
-  export function open(path: string): Database;
+
+  export class DatabaseSync {
+    constructor(path: string, options?: { readOnly?: boolean; open?: boolean; [key: string]: unknown });
+    prepare(sql: string): StatementSync;
+    exec(sql: string): void;
+    close(): void;
+  }
 }
 
 declare module 'html-to-text' {
@@ -83,8 +89,13 @@ declare module 'pdf-parse' {
     refId?: any;
     source?: any;
   }
-  
-  function pdfParse(data: Buffer, options?: any): Promise<PDFData>;
+
+  // 🔹 REVIEW FIX (2026-12-16, FINDING 11): the shim typed the first param as Buffer, which forced call
+  // sites holding a Uint8Array (the pooled-Buffer fix in vectorRagTools.ts) to cast through unknown.
+  // The shipped lib/pdf-parse.js passes the argument straight to pdf.js, which accepts any ArrayBufferView
+  // (or a string URL in older versions) — the real contract is Uint8Array|string. Buffer remains assignable
+  // (Buffer extends Uint8Array), so existing Buffer call sites need no change and no cast.
+  function pdfParse(data: Uint8Array | string, options?: any): Promise<PDFData>;
   export default pdfParse;
 }
 

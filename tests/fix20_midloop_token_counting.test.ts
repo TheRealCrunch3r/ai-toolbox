@@ -136,6 +136,33 @@ describe('FIX #20 A1 — per-turn tool payload delta bookkeeping', () => {
     expect(arr).toBe(estimateTokensFromCharsOfClass('line1'.length + 'line2'.length, 'highEntropy')); // CTX-EST A (31.10)
   });
 
+  /**
+   * 🔹 REVIEW FIX (16.12, M-4): measurePayloadChars' array branch used to JSON.stringify each item with NO
+   * try/catch (only the non-array branch had one). A payload containing a circular-reference or BigInt item
+   * threw OUT of the function; because toolsProvider's wrapper runs recordToolResult AND
+   * `void autoTracker.guardMidLoopThreshold(...)` in ONE try block, the throw also SKIPPED the mid-loop guard
+   * evaluation for that tool result and left the payload's delta unrecorded. Both bad shapes must now price
+   * through the same String(value).length fallback the object branch always had — record, never throw.
+   */
+  it('does NOT throw on array payloads containing circular refs or BigInt items (delta still recorded via String fallback)', () => {
+    const circular: Record<string, unknown> = { name: 'cycle' };
+    circular.self = circular; // JSON.stringify(circular) throws TypeError
+
+    TokenStatsManager.resetMidLoopDelta();
+    expect(() => TokenStatsManager.recordToolResult('weird_tool', ['ok', circular, BigInt(42)])).not.toThrow();
+
+    // The serializable item still counts; the bad items fall back to String(item).length (same fallback as the
+    // object branch) — the delta stays recorded so the mid-loop guard still sees the growth.
+    expect(TokenStatsManager.getMidLoopDeltaChars()).toBe(
+      'ok'.length + String(circular).length + String(BigInt(42)).length,
+    );
+
+    // Non-array circular payload keeps its pre-existing fallback behavior (regression guard for the shared helper)
+    TokenStatsManager.resetMidLoopDelta();
+    expect(() => TokenStatsManager.recordToolResult('weird_tool', circular)).not.toThrow();
+    expect(TokenStatsManager.getMidLoopDeltaChars()).toBe(String(circular).length);
+  });
+
   it('resets the per-turn delta so the next turn is not double-counted (A1 invariant)', () => {
     TokenStatsManager.recordToolResult('read_file', 'z'.repeat(4000)); // exact est value intentionally NOT pinned — density-dependent
     expect(TokenStatsManager.getMidLoopDeltaTokens()).toBeGreaterThan(0);

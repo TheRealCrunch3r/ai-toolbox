@@ -40,6 +40,11 @@ export const unusedImportsRule: RecodeRule = async (ctx) => {
         usedIdentifiers.add(p.node.name);
       }
     },
+    JSXIdentifier(p: any) {
+      // 🔹 FINDING 2026-12-16 #4: JSX-tagged identifiers (<Component/>) are usages — without
+      // this, a component referenced ONLY inside JSX would be reported unused and removed.
+      if (p.node.name !== 'default') usedIdentifiers.add(p.node.name);
+    },
   });
 
   const unusedImports = importsToCheck.filter(imp => !usedIdentifiers.has(imp.name));
@@ -54,6 +59,11 @@ export const unusedImportsRule: RecodeRule = async (ctx) => {
 
   traverse(ast as any, { ImportDeclaration(path) {
     const decl = path.node as any;
+    // Side-effect imports (e.g. `import './styles.css'`) have zero specifiers.
+    // `every()` is vacuously true for empty arrays, so without this guard they
+    // would be deleted whenever the rule fires — silently changing runtime
+    // behavior. Never remove zero-specifier declarations.
+    if (!Array.isArray(decl.specifiers) || decl.specifiers.length === 0) return;
     const allUnused = decl.specifiers.every((spec: any) => {
       const localName = spec.local?.name || spec.imported?.name || 'default';
       return unusedImportNames.has(localName);
@@ -61,9 +71,12 @@ export const unusedImportsRule: RecodeRule = async (ctx) => {
     
     if (allUnused) { removedCount++; path.remove(); } 
     else {
-      decl.specifiers.forEach((spec: any) => {
+      // 🔹 FINDING 2026-12-16 (low-priority): splicing inside forEach SKIPPED consecutive unused
+      // specifiers (splice shifts indices mid-iteration, forEach advances past the shifted slot —
+      // `import { used, dead1, dead2 }` previously kept dead2). Filter into a fresh array instead.
+      decl.specifiers = decl.specifiers.filter((spec: any) => {
         const localName = spec.local?.name || spec.imported?.name || 'default';
-        if (!usedIdentifiers.has(localName)) { const idx = decl.specifiers.indexOf(spec); if (idx !== -1) decl.specifiers.splice(idx, 1); }
+        return usedIdentifiers.has(localName);
       });
       if (decl.specifiers.length === 0) { removedCount++; path.remove(); }
     }

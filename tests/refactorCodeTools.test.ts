@@ -63,6 +63,100 @@ describe('refactor_code Tool — rename_identifier', () => {
     // Use word boundary \b to ensure we aren't just checking for the substring "count" inside "counter"
     expect(updated).not.toMatch(/\bcount\b/); 
   });
+
+  test('should NOT rename property keys or object-literal keys (scope-aware rename)', async () => {
+    const filePath = path.join(tempDir, 'propkeys.ts');
+    fs.writeFileSync(filePath, `const obj = { oldName: 1 };\nconst other = { oldName: 2 };\nfunction oldName() { return 3; }\nconsole.log(obj.oldName, other.oldName, oldName());`);
+
+    const tools = registerRefactorCodeTools(config);
+    await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'rename_identifier',
+      old_name: 'oldName',
+      new_name: 'renamedFn'
+    });
+
+    const updated = fs.readFileSync(filePath, 'utf-8');
+    expect(updated).toContain('function renamedFn()');
+    expect(updated).toContain('renamedFn()'); // call reference renamed
+    expect(updated).toContain('obj.oldName');   // member-expression property key preserved
+    expect(updated).toContain('other.oldName'); // member-expression property key preserved
+    expect(updated).toContain('oldName: 1');    // object-literal key preserved
+    expect(updated).toContain('oldName: 2');
+  });
+
+  test('should NOT rename shadowed bindings with the same name in nested scopes', async () => {
+    const filePath = path.join(tempDir, 'shadow.ts');
+    fs.writeFileSync(filePath, `const shared = 'outer';\nfunction inner() { const shared = 'inner-shadow'; return shared; }\nconsole.log(shared);`);
+
+    const tools = registerRefactorCodeTools(config);
+    await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'rename_identifier',
+      old_name: 'shared',
+      new_name: 'unique'
+    });
+
+    const updated = fs.readFileSync(filePath, 'utf-8');
+    expect(updated).toContain(`const unique = 'outer'`);
+    expect(updated).toContain(`console.log(unique)`);
+    // The inner shadowed binding and its reference must be untouched
+    expect(updated).toContain(`const shared = 'inner-shadow'`);
+    expect(updated).toContain(`return shared`);
+  });
+
+  test('should rename JSX component usages of the binding', async () => {
+    const filePath = path.join(tempDir, 'jsx.tsx');
+    fs.writeFileSync(filePath, `function OldName() { return <span />; }\nexport default function App() { return <OldName />; }`);
+
+    const tools = registerRefactorCodeTools(config);
+    const result = await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'rename_identifier',
+      old_name: 'OldName',
+      new_name: 'NewName'
+    });
+
+    expect(result.success).toBe(true);
+    const updated = fs.readFileSync(filePath, 'utf-8');
+    expect(updated).toContain('function NewName()');
+    expect(updated).toContain('<NewName');  // JSX usage renamed
+    expect(updated).not.toMatch(/\bOldName\b/);
+  });
+
+  test('should reject rename when new_name collides with an existing binding', async () => {
+    const filePath = path.join(tempDir, 'collision.ts');
+    fs.writeFileSync(filePath, `function oldName() { return 1; }\nconst newName = 2;\nconsole.log(oldName(), newName);`);
+    const original = fs.readFileSync(filePath, 'utf-8');
+
+    const tools = registerRefactorCodeTools(config);
+    const result = await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'rename_identifier',
+      old_name: 'oldName',
+      new_name: 'newName'
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/already exists as a binding/i);
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(original); // file untouched on rejection
+  });
+
+  test('should fail when old_name is not a binding (e.g. only a property key)', async () => {
+    const filePath = path.join(tempDir, 'nobinding.ts');
+    fs.writeFileSync(filePath, `const obj = { someProp: 1 };\nconsole.log(obj.someProp);`);
+
+    const tools = registerRefactorCodeTools(config);
+    const result = await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'rename_identifier',
+      old_name: 'someProp',
+      new_name: 'otherProp'
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/No binding named/);
+  });
 });
 
 describe('refactor_code Tool — move_function', () => {
@@ -163,12 +257,98 @@ describe('refactor_code Tool — extract_function', () => {
       file_path: filePath,
       operation: 'extract_function',
       old_name: codeBlock, // extracted code block passed here now
-      new_name: 'processValue'
+      new_name: 'processValue',
+      start_line: 2, // 1-based, inclusive: lines 2-3 hold the two statements
+      end_line: 3
     });
 
     const updated = fs.readFileSync(filePath, 'utf-8');
     expect(updated).toContain('function processValue()');
     expect(updated).not.toContain(codeBlock); // original lines removed
+  });
+
+  test('should preserve trailing code outside the extracted range', async () => {
+    const filePath = path.join(tempDir, 'extract-trailing.ts');
+    // Lines: 1 export default {}; 2-3 extraction target; 4-5 trailing code that MUST survive
+    const codeBlock = `const result = value * 2;\nconsole.log(result);`;
+    fs.writeFileSync(filePath, `export default {};\n${codeBlock}\nregisterThing();\nexport const trailing = 1;\n`);
+
+    const tools = registerRefactorCodeTools(config);
+    const result = await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'extract_function',
+      old_name: codeBlock,
+      new_name: 'processValue',
+      start_line: 2,
+      end_line: 3
+    });
+
+    expect(result.success).toBe(true);
+    const updated = fs.readFileSync(filePath, 'utf-8');
+    expect(updated).toContain('function processValue()');
+    expect(updated).toContain('registerThing();');            // trailing code preserved
+    expect(updated).toContain('export const trailing = 1;');  // trailing export preserved
+    expect(updated).toContain('const result = value * 2');    // moved into the new function body
+    expect(updated.indexOf('const result = value * 2')).toBeGreaterThan(updated.indexOf('function processValue()'));
+  });
+
+  test('should reject extraction when provided code does not match the line range', async () => {
+    const filePath = path.join(tempDir, 'extract-mismatch.ts');
+    fs.writeFileSync(filePath, `export default {};\nconst result = value * 2;\nconsole.log(result);\n`);
+    const original = fs.readFileSync(filePath, 'utf-8');
+
+    const tools = registerRefactorCodeTools(config);
+    const result = await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'extract_function',
+      old_name: `const wrong = 99;`, // does NOT match lines 2-3
+      new_name: 'processValue',
+      start_line: 2,
+      end_line: 3
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/does not match/i);
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(original); // file untouched on rejection
+  });
+
+  test('should reject extraction when start_line/end_line are missing', async () => {
+    const filePath = path.join(tempDir, 'extract-nolocation.ts');
+    const codeBlock = `const result = value * 2;\nconsole.log(result);`;
+    fs.writeFileSync(filePath, `export default {};\n${codeBlock}\n`);
+    const original = fs.readFileSync(filePath, 'utf-8');
+
+    const tools = registerRefactorCodeTools(config);
+    const result = await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'extract_function',
+      old_name: codeBlock,
+      new_name: 'processValue'
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/start_line and end_line/);
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(original); // destructive fallback removed
+  });
+
+  test('should reject extraction when the range cuts through a statement', async () => {
+    const filePath = path.join(tempDir, 'extract-cut.ts');
+    fs.writeFileSync(filePath, `const multi = {\n  a: 1,\n  b: 2\n};\nconsole.log(multi);\n`);
+    const original = fs.readFileSync(filePath, 'utf-8');
+
+    const tools = registerRefactorCodeTools(config);
+    const result = await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'extract_function',
+      old_name: `console.log(multi);`,
+      new_name: 'logMulti',
+      start_line: 3, // cuts through the multi-line statement spanning lines 1-4
+      end_line: 3
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/cuts through/i);
+    expect(fs.readFileSync(filePath, 'utf-8')).toBe(original);
   });
 });
 
@@ -229,6 +409,25 @@ describe('refactor_code Tool — unused_import_cleanup', () => {
     expect(updated).toContain("import type { TypeA } from 'types';");
     expect(updated).not.toContain('UnusedType');
   });
+
+  test('should preserve side-effect imports (zero specifiers) even when the rule fires', async () => {
+    const filePath = path.join(tempDir, 'sideeffect.ts');
+    // 'unused1' forces the removal branch to run; the zero-specifier imports
+    // must still survive (Finding 2026-12-16 #1).
+    fs.writeFileSync(filePath, `import './styles.css';\nimport './polyfill';\nimport { used } from 'lib';\nimport { unused1 } from 'other';\nconsole.log(used);`);
+
+    const tools = registerRefactorCodeTools(config);
+    await (tools.find((t: any) => t.name === 'refactor_code') as any).implementation({
+      file_path: filePath,
+      operation: 'unused_import_cleanup'
+    });
+
+    const updated = fs.readFileSync(filePath, 'utf-8');
+    expect(updated).toContain("import './styles.css';");
+    expect(updated).toContain("import './polyfill';");
+    expect(updated).toContain("import { used } from 'lib';");
+    expect(updated).not.toContain('unused1');
+  });
 });
 
 describe('refactor_code Tool — dry_run mode', () => {
@@ -282,6 +481,8 @@ describe('refactor_code Tool — dry_run mode', () => {
       operation: 'extract_function',
       old_name: codeBlock,
       new_name: 'processValue',
+      start_line: 2,
+      end_line: 3,
       dry_run: true
     });
 

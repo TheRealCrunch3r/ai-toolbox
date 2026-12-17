@@ -305,18 +305,22 @@ const words = text.toLowerCase().split(/\s+/).filter(w => w.length >= 2 && !stop
   return null;
 }
 
-function detectDirectoryPath(text: string): string | null {
+// 16.12: exported as a test seam for the path-regex fixes (findings 1–2) — hermetic unit tests, no SDK mocks.
+export function detectDirectoryPath(text: string): string | null {
   // Remove URLs first to avoid false positives like /medium.com from https://medium.com/...
   const withoutUrls = text.replace(/https?:\/\/[^\s]+|www\.[^\s]+|file:\/\/[^\s]+/g, '');
 
   // Windows paths: C:\path or D:\folder (must start with drive letter)
-   const winMatch = withoutUrls.match(/[A-Za-z]:\\[\w\-_. \\]+/);
-//                                    ^^^^^^^^^^
-//                                    Backslash added ✓
+  // 16.12 MEDIUM fix (finding 1): the class contained a space, so trailing prose was swallowed —
+  // "work in C:\projects\app now" detected "C:\projects\app now" (polluted path reached the confirm
+  // banner / change_directory). Space removed so the match stops at whitespace, like the Unix branch.
+  const winMatch = withoutUrls.match(/[A-Za-z]:\\[\w\-_.\\/]+/);
   if (winMatch) return winMatch[0].trim();
 
   // Unix absolute paths: /home/user/dir, /var/log, etc.
-  const unixMatch = withoutUrls.match(/(?:^|\s)(\/[\w\-_. ]{2,})/);
+  // 16.12 MEDIUM fix (finding 2): the class lacked "/" so multi-segment paths truncated at the first
+  // segment ("check /var/log" detected "/var"). Added "/" and dropped the space; (^|\s) anchor kept.
+  const unixMatch = withoutUrls.match(/(?:^|\s)(\/[\w\-_.\/]{2,})/);
   if (unixMatch) {
     const path = unixMatch[1].trim();
     // Reject paths that look like URLs or fragments (e.g., / Chat files s)
@@ -325,9 +329,15 @@ function detectDirectoryPath(text: string): string | null {
     }
   }
 
-  // Relative paths: ./folder, ../parent/dir
-  // Relative paths: ./folder, ../parent/dir
-  const relMatch = withoutUrls.match(/(?:^|\s)(?:\.\/|\.\\.\/)[\w\-_. ]+/);
+  // Relative paths: ./folder, ../parent/dir (Unix) and .\folder, ..\parent\dir (Windows)
+  // 16.12 LOW fix (finding 6): the character class contained a SPACE (same defect class as findings 1–2 above), so
+  // trailing prose was swallowed — "work in ./app now" detected "./app now" (polluted candidate reached the confirm
+  // banner / change_directory). Space removed so the match stops at whitespace, mirroring the absolute branches.
+  // 16.12 LOW fix (finding 7 — dead alternative): the old second option `\.\\.\/` tokenized as "." + an escaped
+  // BACKSLASH (`\\`) + any-char + "/", so it never matched any real relative form — neither Unix "../parent/dir" nor
+  // Windows "..\dir" ever matched (verified at 16.12: both returned null; only a nonsensical ".<char>/" could hit).
+  // Replaced with the explicit prefix `\.\.?[\\/]` covering ./ ../ .\ ..\ and the separator-aware class below.
+  const relMatch = withoutUrls.match(/(?:^|\s)(?:\.\.?[\\/])[\w\-_.\/\\]+/);
   if (relMatch) return relMatch[0].trim();
   return null;
 }
@@ -806,9 +816,19 @@ export async function preprocess(
   userMessage: ChatMessage
 ): Promise<string | ChatMessage> {
   let userPrompt = '';
+  // 🔹 REVIEW FIX (2026-12-16, FINDING 4): keep the RAW message text in its OWN variable. Everything appended to
+  // userPrompt further down (unrecoverable/checkpoint/mid-loop notices, the per-turn answer-language line, the
+  // update announcement) must reach the MODEL via userPrompt — but every PARSING consumer (Step 0.6's
+  // normalizeConfirmationReply, Step 0.7's decideProjectSwitch / detectProjectKeyword / detectDirectoryPath,
+  // autoTracker.analyzeMessage) must see the user's UNTOUCHED reply. Pre-fix the language line landed on
+  // userPrompt BEFORE those parsers ran: a production "yes" became "yes\n\nRespond to the user in English."
+  // → strict single-word confirmation matching never fired (checkpoint warnings re-served every turn, confirmed
+  // project switches silently expired) and injected text could phantom-match project keywords / directory paths.
+  let rawUserText = '';
   try {
     const rawText = await Promise.resolve(userMessage.getText());
-    userPrompt = typeof rawText === 'string' ? rawText : String(rawText ?? '');
+    rawUserText = typeof rawText === 'string' ? rawText : String(rawText ?? '');
+    userPrompt = rawUserText;
   } catch {}
 
   // UNIFIED LANGUAGE v2 (step 4, 27.10): resolve THIS turn's injected-text language ONCE at the top of the message layer —
@@ -1421,9 +1441,12 @@ export async function preprocess(
 
       // 🔹 CHECK FOR YES/NO (or German JA/NEIN) REPLY TO PENDING CHECKPOINT PROMPT — Fix B
       if (autoTracker.hasPendingWarning()) {
-        const replyRaw = userPrompt.trim().toUpperCase();
+        // 🔹 REVIEW FIX (FINDING 4): parse the RAW reply — the notices/language line appended onto userPrompt in
+        // Step 0.5 above must NOT break strict single-word confirmation matching (production: contextGuard is
+        // always wired and the answer-language line is non-empty in every shipped locale).
+        const replyRaw = rawUserText.trim().toUpperCase();
         // Normalize JA/NEIN onto the canonical 'YES' | 'NO' FSM inputs; null = not a confirmation reply.
-        const replyMatch = normalizeConfirmationReply(userPrompt);
+        const replyMatch = normalizeConfirmationReply(rawUserText);
         if (replyMatch === 'YES' || replyMatch === 'NO') {
           checkpointConsumedThisTurn = true; // One reply serves one prompt — Step 0.7 must not reuse it as a switch confirmation.
           console.log(`[AutoTracker] ✅ User replied '${replyRaw}' to checkpoint prompt — processing...`);
@@ -1450,7 +1473,14 @@ export async function preprocess(
             let yesLiveMessages: { role?: string; content?: unknown; [key: string]: unknown }[] = [];
             try {
                 const yesHistory = await ctl.pullHistory();
-                yesLiveMessages = ((yesHistory?.getMessagesArray() as unknown) ?? []) as { role?: string; content?: unknown; [key: string]: unknown }[];
+                // 16.12 MEDIUM fix (finding 3): same SDK-shape normalization choke point as the boundary path
+                // (~:892). Raw ChatMessage instances keep role/content behind `.data` — passed through raw,
+                // downstream sees role=undefined → hasMeaningfulUserContent false → ARC-C full-model summary
+                // silently degraded to telemetry-only on the YES-reply path.
+                const yesRawMessages = (yesHistory?.getMessagesArray() as unknown) ?? [];
+                yesLiveMessages = Array.isArray(yesRawMessages)
+                  ? yesRawMessages.map(normalizeSdkHistoryMessage)
+                  : [];
             } catch {
                 /* non-fatal — empty span degrades to telemetry-only checkpoint */
             }
@@ -1478,7 +1508,9 @@ export async function preprocess(
       }
 
       // Analyze user message for tracking triggers (silent background)
-      const actions = autoTracker.analyzeMessage?.(userPrompt) ?? [];
+      // 🔹 REVIEW FIX (FINDING 4): pattern analysis parses the user's ACTUAL message — injected notice/language
+      // text must not phantom-trigger decision/completion/error detections (same raw-text class as the parsers below).
+      const actions = autoTracker.analyzeMessage?.(rawUserText) ?? [];
       
       if (actions.length > 0) {
         console.log(`[Auto-Track] Detected ${actions.length} event(s):`, actions.map(a => `${a.type} (${a.confidence.toFixed(2)})`).join(', '));
@@ -1510,7 +1542,10 @@ export async function preprocess(
   }
   
   // Step 0.7: Project keyword detection — check registered projects before path detection
-  const projectMatch = detectProjectKeyword(userPrompt);
+  // 🔹 REVIEW FIX (FINDING 4): detection parsers see the RAW message — injected notice/language text appended to
+  // userPrompt above must not phantom-match registered project names (e.g. a project called "English" matching
+  // the answer-language line's "Respond to the user in English.").
+  const projectMatch = detectProjectKeyword(rawUserText);
   if (projectMatch) {
     console.log(`[ProjectAutoDetect] Found registered project "${projectMatch.name}" at ${projectMatch.path}`);
 
@@ -1518,7 +1553,9 @@ export async function preprocess(
     // confirm-first banner; the CWD changes only after an explicit confirmation reply in a later message.
     // i18n-CONFIRM arc (06.10): options DISPLAYED in the user's configured language; parsing accepts all shipped words.
     const confWords = getConfirmationWords(ctl.getGlobalPluginConfig(configSchematics).get('language'));
-    const decision = decideProjectSwitch(projectMatch, userPrompt, getWorkingDir(), pendingProjectSwitch);
+    // 🔹 REVIEW FIX (FINDING 4): the confirmation decision parses the RAW reply — a polluted "yes\n\nRespond to
+    // the user in English." never matched and silently expired confirmed switch offers.
+    const decision = decideProjectSwitch(projectMatch, rawUserText, getWorkingDir(), pendingProjectSwitch);
 
     if (decision.kind === 'skip') {
       // Already in the detected project's directory — switching would be a no-op.
@@ -1557,7 +1594,8 @@ export async function preprocess(
     }
   } else if (pendingProjectSwitch) {
     // No fresh keyword match this turn — a pending offer can only be answered by an explicit reply.
-    const normalized = normalizeConfirmationReply(userPrompt);
+    // 🔹 REVIEW FIX (FINDING 4): RAW reply parsing (FINDING 4 class — see Step 0.6 note above).
+    const normalized = normalizeConfirmationReply(rawUserText);
 
     if (checkpointConsumedThisTurn && (normalized === 'YES' || normalized === 'NO')) {
       console.log(`[ProjectAutoDetect] Reply already consumed as checkpoint confirmation — keeping pending offer for "${pendingProjectSwitch.name}"`);
@@ -1581,7 +1619,9 @@ export async function preprocess(
 
 
   // Step 1: Directory detection (highest priority)
-  const detectedPath = detectDirectoryPath(userPrompt);
+  // 🔹 REVIEW FIX (FINDING 4): path detection parses the RAW message — injected notice text must not produce
+  // phantom directory matches.
+  const detectedPath = detectDirectoryPath(rawUserText);
   if (detectedPath) {
     // i18n-CONFIRM arc (06.10): the directory banner's reply options also follow the configured language.
     const dirWords = getConfirmationWords(ctl.getGlobalPluginConfig(configSchematics).get('language'));

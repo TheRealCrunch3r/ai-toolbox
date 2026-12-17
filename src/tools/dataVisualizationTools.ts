@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as fsp from 'fs/promises';  // ← Async operations for crash-resilient writes
 import * as path from 'path';
 import * as os from 'os';
+import { pathToFileURL } from 'url';
 
 import type { PluginConfig } from '../config';
 import { getWorkingDir, resolvePath } from '../workingDir';
@@ -59,18 +60,42 @@ const DEFAULT_COLORS = [
   '#8BC34A', // Light Green
 ];
 
-/** Build Chart.js HTML page */
-function buildChartHtml(params: GenerateChartParams): string {
+/**
+ * Security review 16.12 (FINDING 3): JSON.stringify escapes quotes, backslashes and control chars but
+ * NOT `<`, `>` or `/` — a title/label/color containing `</script><script>…` would close the inline
+ * script element and inject live script into the rendered page. Every string that travels inside a
+ * <script> block goes through this post-process: `<` → `\u003c`, a valid JS/JSON string escape that
+ * HTML parsers never see as markup — the embedded value still round-trips to the exact original
+ * string at render time. (Also fixes the old single-quote `'…'` embedding whose only escape was
+ * `'` → `\'`: a trailing backslash in a title escaped the closing quote.)
+ */
+function safeScriptString(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c');
+}
+
+/** HTML-escape text destined for an HTML element context (the <title> element). Exported for reuse by
+ *  uiGenerationTools' component templates (MEDIUM review 16.12, FINDING 1 — same escaping pattern). */
+export function escapeHtmlText(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Build Chart.js HTML page. Exported for unit-test pins (FINDING 3, 16.12 review). */
+export function buildChartHtml(params: GenerateChartParams): string {
   const chartType = params.type;
   const title = params.title || CHART_TYPE_LABELS[chartType] || 'Chart';
   const labels = params.data.map(d => d.label);
   const values = params.data.map(d => d.value);
   const colors = (params.colors && params.colors.length > 0) ? params.colors : DEFAULT_COLORS;
 
-  // Generate color arrays (border and background with opacity for bar/line)
-  const borderColors = JSON.stringify(colors.slice(0, labels.length));
+  // Generate color arrays (border and background with opacity for bar/line) — FINDING 3: script-safe JSON
+  const borderColors = safeScriptString(colors.slice(0, labels.length));
   const bgColors = chartType === 'bar' || chartType === 'radar' || chartType === 'polarArea'
-    ? JSON.stringify(colors.slice(0, labels.length).map(c => c + '80')) // 50% opacity
+    ? safeScriptString(colors.slice(0, labels.length).map(c => c + '80')) // 50% opacity
     : borderColors;
 
   let chartConfig: string;
@@ -80,10 +105,10 @@ function buildChartHtml(params: GenerateChartParams): string {
       chartConfig = `
         type: 'bar',
         data: {
-          labels: ${JSON.stringify(labels)},
+          labels: ${safeScriptString(labels)},
           datasets: [{
-            label: '${title.replace(/'/g, "\\'")}',
-            data: ${JSON.stringify(values)},
+            label: ${safeScriptString(title)},
+            data: ${safeScriptString(values)},
             backgroundColor: ${bgColors},
             borderColor: ${borderColors},
             borderWidth: 1,
@@ -91,7 +116,7 @@ function buildChartHtml(params: GenerateChartParams): string {
         },
         options: {
           responsive: true,
-          plugins: { title: { display: true, text: '${title.replace(/'/g, "\\'")}', font: { size: 20 } } },
+          plugins: { title: { display: true, text: ${safeScriptString(title)}, font: { size: 20 } } },
           scales: { y: { beginAtZero: true } },
         },`;
       break;
@@ -100,10 +125,10 @@ function buildChartHtml(params: GenerateChartParams): string {
       chartConfig = `
         type: 'line',
         data: {
-          labels: ${JSON.stringify(labels)},
+          labels: ${safeScriptString(labels)},
           datasets: [{
-            label: '${title.replace(/'/g, "\\'")}',
-            data: ${JSON.stringify(values)},
+            label: ${safeScriptString(title)},
+            data: ${safeScriptString(values)},
             borderColor: ${borderColors},
             backgroundColor: ${bgColors},
             borderWidth: 2,
@@ -113,7 +138,7 @@ function buildChartHtml(params: GenerateChartParams): string {
         },
         options: {
           responsive: true,
-          plugins: { title: { display: true, text: '${title.replace(/'/g, "\\'")}', font: { size: 20 } } },
+          plugins: { title: { display: true, text: ${safeScriptString(title)}, font: { size: 20 } } },
           scales: { y: { beginAtZero: true } },
         },`;
       break;
@@ -122,9 +147,9 @@ function buildChartHtml(params: GenerateChartParams): string {
       chartConfig = `
         type: 'pie',
         data: {
-          labels: ${JSON.stringify(labels)},
+          labels: ${safeScriptString(labels)},
           datasets: [{
-            data: ${JSON.stringify(values)},
+            data: ${safeScriptString(values)},
             backgroundColor: ${borderColors},
             borderWidth: 2,
             borderColor: '#fff',
@@ -132,7 +157,7 @@ function buildChartHtml(params: GenerateChartParams): string {
         },
         options: {
           responsive: true,
-          plugins: { title: { display: true, text: '${title.replace(/'/g, "\\'")}', font: { size: 20 } } },
+          plugins: { title: { display: true, text: ${safeScriptString(title)}, font: { size: 20 } } },
         },`;
       break;
 
@@ -140,9 +165,9 @@ function buildChartHtml(params: GenerateChartParams): string {
       chartConfig = `
         type: 'doughnut',
         data: {
-          labels: ${JSON.stringify(labels)},
+          labels: ${safeScriptString(labels)},
           datasets: [{
-            data: ${JSON.stringify(values)},
+            data: ${safeScriptString(values)},
             backgroundColor: ${borderColors},
             borderWidth: 2,
             borderColor: '#fff',
@@ -150,17 +175,21 @@ function buildChartHtml(params: GenerateChartParams): string {
         },
         options: {
           responsive: true,
-          plugins: { title: { display: true, text: '${title.replace(/'/g, "\\'")}', font: { size: 20 } } },
+          plugins: { title: { display: true, text: ${safeScriptString(title)}, font: { size: 20 } } },
         },`;
       break;
 
     case 'scatter':
+      // MEDIUM review 16.12 (FINDING 3): NO fabricated data — the old code invented y via
+      // Math.random(), rendering meaningless scatter geometry on every call. Each supplied
+      // {label, value} point is plotted deterministically: x = the point's index position,
+      // y = its supplied value. Same input → same chart, every time.
       chartConfig = `
         type: 'scatter',
         data: {
           datasets: [{
-            label: '${title.replace(/'/g, "\\'")}',
-            data: ${JSON.stringify(params.data.map(d => ({ x: d.value, y: Math.random() * 100 })))},
+            label: ${safeScriptString(title)},
+            data: ${safeScriptString(params.data.map((d, i) => ({ x: i, y: d.value })))},
             backgroundColor: ${borderColors},
             borderColor: ${borderColors},
             borderWidth: 1,
@@ -168,7 +197,7 @@ function buildChartHtml(params: GenerateChartParams): string {
         },
         options: {
           responsive: true,
-          plugins: { title: { display: true, text: '${title.replace(/'/g, "\\'")}', font: { size: 20 } } },
+          plugins: { title: { display: true, text: ${safeScriptString(title)}, font: { size: 20 } } },
           scales: { x: { type: 'linear', position: 'bottom' }, y: { beginAtZero: true } },
         },`;
       break;
@@ -177,10 +206,10 @@ function buildChartHtml(params: GenerateChartParams): string {
       chartConfig = `
         type: 'radar',
         data: {
-          labels: ${JSON.stringify(labels)},
+          labels: ${safeScriptString(labels)},
           datasets: [{
-            label: '${title.replace(/'/g, "\\'")}',
-            data: ${JSON.stringify(values)},
+            label: ${safeScriptString(title)},
+            data: ${safeScriptString(values)},
             backgroundColor: ${bgColors},
             borderColor: ${borderColors},
             borderWidth: 2,
@@ -188,7 +217,7 @@ function buildChartHtml(params: GenerateChartParams): string {
         },
         options: {
           responsive: true,
-          plugins: { title: { display: true, text: '${title.replace(/'/g, "\\'")}', font: { size: 20 } } },
+          plugins: { title: { display: true, text: ${safeScriptString(title)}, font: { size: 20 } } },
         },`;
       break;
 
@@ -196,9 +225,9 @@ function buildChartHtml(params: GenerateChartParams): string {
       chartConfig = `
         type: 'polarArea',
         data: {
-          labels: ${JSON.stringify(labels)},
+          labels: ${safeScriptString(labels)},
           datasets: [{
-            data: ${JSON.stringify(values)},
+            data: ${safeScriptString(values)},
             backgroundColor: ${bgColors},
             borderColor: '#fff',
             borderWidth: 2,
@@ -206,7 +235,7 @@ function buildChartHtml(params: GenerateChartParams): string {
         },
         options: {
           responsive: true,
-          plugins: { title: { display: true, text: '${title.replace(/'/g, "\\'")}', font: { size: 20 } } },
+          plugins: { title: { display: true, text: ${safeScriptString(title)}, font: { size: 20 } } },
         },`;
       break;
 
@@ -221,7 +250,7 @@ function buildChartHtml(params: GenerateChartParams): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${title.replace(/'/g, "\\'")}</title>
+  <title>${escapeHtmlText(title)}</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
   <style>
     body {
@@ -258,6 +287,7 @@ interface PuppeteerPage {
   goto(url: string, options?: { waitUntil?: string; timeout?: number }): Promise<unknown>;
   evaluateHandle<T = unknown>(pageFunction: string | ((...args: unknown[]) => T | Promise<T>)): Promise<unknown>;
   screenshot(options: { path: string; type?: 'png' | 'jpeg' }): Promise<Buffer>;
+  close(): Promise<void>;
 }
 
 /** Utility to delay execution for a given number of milliseconds */
@@ -267,20 +297,29 @@ async function delay(ms: number): Promise<void> {
 
 /** Render chart using Puppeteer and save screenshot */
 async function renderChart(htmlContent: string, outputPath: string): Promise<boolean> {
+  // MEDIUM review 16.12 (FINDING 4): page.close + temp cleanup move into a finally block — the old
+  // code only unlinked the temp HTML on the SUCCESS path, leaking both the page and the temp file on
+  // every error path. The browser comes from browserAutomationTools' SHARED singleton (browserManager)
+  // and is deliberately NOT closed here — only the page WE created is.
+  let page: PuppeteerPage | null = null;
+  let tmpHtmlPath: string | null = null;
   try {
     // Reuse shared browser instance from browserAutomationTools (avoids launching Chromium twice)
     const { browserManager } = await import('./browserAutomationTools.js');
     const browser = await browserManager.getBrowser();
 
-    const page = await browser.newPage() as unknown as PuppeteerPage;
+    page = await browser.newPage() as unknown as PuppeteerPage;
  
     await page.setViewport({ width: 1050, height: 800 });
 
     // Write HTML to temp file and serve it via file:// URL for Chart.js CDN compatibility
-    const tmpHtmlPath = path.join(os.tmpdir(), `chart_${Date.now()}.html`);
+    tmpHtmlPath = path.join(os.tmpdir(), `chart_${Date.now()}.html`);
     await fsp.writeFile(tmpHtmlPath, htmlContent, 'utf-8'); // ASYNC atomic write — crash-resilient
 
-    const fileUrl = new URL(`file://${tmpHtmlPath}`).href;
+    // MEDIUM review 16.12 (FINDING 4, adjacent correctness): pathToFileURL instead of hand-built
+    // `file://${path}` — on Windows the old form produced a malformed URL (backslashes/host segment),
+    // so goto() failed and every Windows render silently fell back to the HTML path.
+    const fileUrl = pathToFileURL(tmpHtmlPath).href;
    
     await page.goto(fileUrl, { waitUntil: 'networkidle0', timeout: 15000 });
 
@@ -299,13 +338,18 @@ async function renderChart(htmlContent: string, outputPath: string): Promise<boo
     const screenshotOptions = { type: 'png' as const };
   
     await page.screenshot({ path: outputPath, ...screenshotOptions });
-    // Clean up temp file — async to prevent event loop blocking
-    try { await fsp.unlink(tmpHtmlPath); } catch { /* ignore */ }
-
     return true;
   } catch (error) {
     console.error('[generate_chart] Puppeteer render failed:', error);
     return false;
+  } finally {
+    if (page) {
+      try { await page.close(); } catch { /* ignore */ }
+    }
+    if (tmpHtmlPath) {
+      // Clean up temp file — async to prevent event loop blocking
+      try { await fsp.unlink(tmpHtmlPath); } catch { /* ignore */ }
+    }
   }
 }
 
@@ -361,12 +405,21 @@ export function registerDataVisualizationTools(_config: PluginConfig): Tool[] {
       const minValue = Math.min(...data.map(d => d.value));
 
       // Determine output path
+      // MEDIUM review 16.12 (FINDING 4): validatePath alone does NOT catch absolute inputs —
+      // path.resolve(wd, 'C:\\evil.png') returns the absolute input UNCHANGED, so the old
+      // validatePath+resolvePath pair happily wrote outside the working dir. House shape (mirrors
+      // browserAutomationTools' resolveSafeWritePath, M2/M3 fix): reject absolute explicitly, then
+      // require the resolved path to stay INSIDE the working directory.
       let outputPath: string;
       if (output_path) {
-        if (!validatePath(output_path, workingDir)) {
+        if (!validatePath(output_path, workingDir) || path.isAbsolute(output_path)) {
           return { success: false, error: 'Invalid path: directory traversal detected' };
         }
         outputPath = resolvePath(output_path);
+        const rel = path.relative(workingDir, outputPath);
+        if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) {
+          return { success: false, error: 'Invalid path: directory traversal detected' };
+        }
       } else {
         const timestamp = Date.now();
         const safeTitle = (title || type).replace(/[^a-zA-Z0-9]/g, '_').toLowerCase();

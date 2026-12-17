@@ -35,7 +35,7 @@ import { getWorkingDir } from '../workingDir.js';
  *  context entries ({id,type,title,content,...}) AND StateManager records ({key,value,timestamp}). Inlined here so this
  *  tool needs no manager instance at all — pure raw decode = read-only by construction and fully hermetic-testable via
  *  __setMemoryRecallTestOverrides (the G3 seam). Semantics stay byte-identical to ContextStorageManager.load(). */
-function isContextEntryShape(e: unknown): e is { id: string; timestamp: number; date?: string; type: string; title?: string; content?: string; tags?: string[]; scope?: 'global' | 'project' | 'session'; project_path?: string } {
+function isContextEntryShape(e: unknown): e is { id: string; timestamp: number; date?: string; type: string; title?: string; content?: string; tags?: string[]; scope?: 'global' | 'project' | 'session'; project_path?: string; ttl_ms?: number } {
   if (!e || typeof e !== 'object' || Array.isArray(e)) return false;
   const o = e as Record<string, unknown>;
   return (
@@ -48,7 +48,7 @@ function isContextEntryShape(e: unknown): e is { id: string; timestamp: number; 
 
 /** Context entries from the FIRST readable store, with EXACTLY load()'s filter predicate: stamp-equal to the primary
  *  (working-dir) location OR legacy-unstamped. Foreign-stamped records are never returned (project isolation). */
-function loadContextEntriesRaw(records: unknown[], primaryPath: string | undefined): Array<{ id: string; timestamp: number; date?: string; type: string; title?: string; content?: string; tags?: string[]; scope?: 'global' | 'project' | 'session'; project_path?: string }> {
+function loadContextEntriesRaw(records: unknown[], primaryPath: string | undefined): Array<{ id: string; timestamp: number; date?: string; type: string; title?: string; content?: string; tags?: string[]; scope?: 'global' | 'project' | 'session'; project_path?: string; ttl_ms?: number }> {
   return records
     .filter(isContextEntryShape)
     .filter(e => e.project_path === primaryPath || !e.project_path);
@@ -103,6 +103,15 @@ const TITLE_MAX = 80;
 function cutTitle(title: string): { title: string; truncated_title?: boolean } {
   if (title.length <= TITLE_MAX) return { title };
   return { title: title.slice(0, TITLE_MAX), truncated_title: true };
+}
+
+/** 🔹 LOW fix 16.12 (FINDING 6): session expiry follows each entry's OWN ttl_ms when present (fallback:
+ *  the 24h default — parity with SESSION_TTL_MS in contextManagementTools). Pre-fix both the index and
+ *  fetch paths hardcoded 24h, mis-flagging entries carrying a custom TTL (short TTLs looked fresh,
+ *  long TTLs looked expired). Callers still gate on scope==='session' before consulting this. */
+const DEFAULT_SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+function sessionTtlMs(e: { scope?: string; ttl_ms?: unknown }): number {
+  return typeof e.ttl_ms === 'number' && Number.isFinite(e.ttl_ms) ? e.ttl_ms : DEFAULT_SESSION_TTL_MS;
 }
 
 // ── Raw store access (DIRECT decode — read-only by construction) ────────────────────────────────────────
@@ -232,7 +241,8 @@ async function buildIndex(params: { kind?: RecalledKind; nowMs: number }): Promi
   const contextRows: ContextIndexRow[] = [];
   if (wantKind('context')) {
     for (const e of contextEntries) {
-      const expired = e.scope === 'session' && nowMs - e.timestamp > 24 * 60 * 60 * 1000; // SESSION_TTL_MS parity (L81 in cm)
+      // 🔹 LOW fix 16.12 (FINDING 6): entry's own ttl_ms wins (24h default fallback) — was hardcoded 24h.
+      const expired = e.scope === 'session' && nowMs - e.timestamp > sessionTtlMs(e);
       const t = cutTitle(e.title || '(untitled)');
       contextRows.push({
         id: e.id,
@@ -317,18 +327,19 @@ async function buildFetch(ids: string[], perItemChars?: number): Promise<{ found
 
   const applyPerItemCut = (id: string, kind: RecalledKind, record: unknown): FetchHit => {
     if (!perItemChars) return { id, kind, record };
-    let payload: unknown = record;
-    let chars = detailCharsOf(record);
+    const chars = detailCharsOf(record);
     if (chars <= perItemChars) return { id, kind, record };
     // Cut the DOMINANT string field(s) so the shape stays usable (content for context, value for facts/summaries).
     const obj = (record ?? {}) as Record<string, unknown>;
     for (const key of ['content', 'value']) {
       if (typeof obj[key] === 'string' && obj[key].length > perItemChars) {
-        payload = { ...obj, [key]: obj[key].slice(0, perItemChars), _truncated_field: key };
-        break;
+        return { id, kind, record: { ...obj, [key]: obj[key].slice(0, perItemChars), _truncated_field: key }, truncated_by_per_item_chars: true, original_chars: chars };
       }
     }
-    return { id, kind, record: payload, truncated_by_per_item_chars: true, original_chars: chars };
+    // 🔹 LOW fix 16.12 (FINDING 7): the flag is DERIVED from an actual cut. Pre-fix this path reported
+    // truncated_by_per_item_chars:true (and original_chars) even when no dominant string field existed
+    // to cut — the record went out UNCHANGED while flagged as truncated. No cut → no flag.
+    return { id, kind, record };
   };
 
   const found: FetchHit[] = [];
@@ -379,9 +390,10 @@ async function buildFetch(ids: string[], perItemChars?: number): Promise<{ found
     // ctx_* ids (or any other id → resolved against context entries by exact id match only — no fuzzy prefix guessing)
     const entry = contextEntries.find(e => e.id === id);
     if (!entry) { not_found.push({ id, reason: 'no_such_entry', note: `No in-scope context entry with this id (project filter applies — foreign-stamped entries are invisible by design).` }); continue; }
-    const expired = entry.scope === 'session' && nowMs - entry.timestamp > 24 * 60 * 60 * 1000;
+    // 🔹 LOW fix 16.12 (FINDING 6): entry's own ttl_ms wins (24h default fallback) — was hardcoded 24h.
+    const expired = entry.scope === 'session' && nowMs - entry.timestamp > sessionTtlMs(entry);
     if (expired) {
-      found.push(applyPerItemCut(id, 'context', { ...entry, _status: 'expired_session_ttl', note: 'Session-scoped entry past its 24h TTL — served on explicit request only; other read paths prune it.' }));
+      found.push(applyPerItemCut(id, 'context', { ...entry, _status: 'expired_session_ttl', note: 'Session-scoped entry past its TTL (the entry\'s own ttl_ms; 24h default fallback) — served on explicit request only; other read paths prune it.' }));
       // ALSO report the reason so self-description stays machine-readable even though we served the record.
       not_found.push({ id, reason: 'expired_session_ttl', note: `Served despite expiry (explicit fetch): ${(entry.title ?? '(untitled)').slice(0, 80)}` });
       continue;

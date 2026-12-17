@@ -170,7 +170,12 @@ function resolveJestStateFile(): string {
   if (jestStateFile !== null) return jestStateFile; // one location per process — reads & writes must agree
   let loc = '';
   try {
-    const tmpBase = typeof os.tmpdir === 'function' ? os.tmpdir() : fs.mkdtempSync(''); // '' → OS default temp dir, no 'os' needed
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 8): the old comment claimed `fs.mkdtempSync('')` resolves against the
+    // "OS default temp dir" — FALSE: an empty prefix resolves against process.cwd(), producing a unique dir
+    // THERE. It is only ever reached when the 'os' module is a mock WITHOUT tmpdir (FIX #31b hazard class);
+    // on every real Node runtime os.tmpdir is available and takes the preferred branch above. The no-'os'-needed
+    // property is preserved (the fallback uses only fs), and the outer catch still lands in cwd as last resort.
+    const tmpBase = typeof os.tmpdir === 'function' ? os.tmpdir() : fs.mkdtempSync(''); // '' → unique dir under process.cwd() (mock-os fallback only)
     loc = path.join(fs.mkdtempSync(path.join(tmpBase, 'ai-toolbox-state-test-')), '.ai_toolbox_state.json');
   } catch {
     loc = path.join(process.cwd(), `.ai_toolbox_state.jest-${process.pid}.json`); // last resort: distinct name, never the production file
@@ -252,7 +257,15 @@ let cachedWorkingDir: string | null = null;
 
 function resolveWorkingDir(): string {
   // Check cache first (avoids repeated disk reads)
-  if (cachedWorkingDir !== null) return cachedWorkingDir;
+  // 🔹 REVIEW FIX (2026-12-16, FINDING 7): revalidate the cached dir's EXISTENCE before serving it — the
+  // directory can be deleted externally between calls, and a stale cache then served a path that no longer
+  // exists on every read path (getWorkingDir only rechecked the persisted STATE file, never the dir itself).
+  if (cachedWorkingDir !== null) {
+    try {
+      if (fs.statSync(cachedWorkingDir).isDirectory()) return cachedWorkingDir;
+    } catch { /* gone (or replaced by a non-dir) — fall through to re-resolution below */ }
+    cachedWorkingDir = null;
+  }
   
   // Priority 1: Persisted state file — BUT only if it still exists
   try {
@@ -290,9 +303,15 @@ export function getWorkingDir(): string {
     const expected = cachedWorkingDir === BASE_DIR || !cachedWorkingDir ? null : cachedWorkingDir;
     if (persistedState.workingDir && path.resolve(persistedState.workingDir) !== expected) {
       cachedWorkingDir = null; // Force re-resolution
+    } else if (!persistedState.workingDir && cachedWorkingDir && cachedWorkingDir !== BASE_DIR) {
+      // 🔹 REVIEW FIX (2026-12-16, FINDING 7): persisted state REMOVED externally (state file deleted or
+      // cleared) — the cache must not keep serving a dir the persisted state no longer backs; re-resolve
+      // (falls through to process.cwd()/BASE_DIR). BASE_DIR is exempt: that is what resetWorkingDir()
+      // itself leaves behind ({workingDir: undefined} + cache = BASE_DIR).
+      cachedWorkingDir = null; // Force re-resolution
     }
   } catch {}
-  
+
   return resolveWorkingDir();
 }
 

@@ -5,40 +5,66 @@ import * as fsp from 'fs/promises';  // ← Async operations for crash-resilient
 import * as path from 'path';
 import { pathToFileURL } from 'url';
 import type { PluginConfig } from '../config.js';
-import { getWorkingDir } from '../workingDir.js';
+import { validatePath } from '../security.js';
+import { getWorkingDir, resolvePath } from '../workingDir.js';
+// MEDIUM review 16.12 (FINDING 1): reuse the project's HTML-escaping helper (dataVisualizationTools,
+// High-round FINDING 3 pattern) instead of interpolating model-supplied strings raw into templates.
+// Extensionless specifier: resolves via ts-jest moduleFileExtensions under jest (no mapper entry needed)
+// and via the CJS build (package type: commonjs) in production.
+import { escapeHtmlText } from './dataVisualizationTools';
+
+// ==================== Write-path validation ====================
+
+/** MEDIUM review 16.12 (FINDING 2): house write-path validation — mirrors browserAutomationTools'
+ *  resolveSafeWritePath (M2/M3 fix, 16.12). validatePath() rejects ..-escapes and UNC paths; absolute
+ *  inputs are rejected EXPLICITLY because path.resolve(base, absolute) returns the input UNCHANGED
+ *  (validatePath alone cannot catch them); the resolved path must stay INSIDE getWorkingDir().
+ *  Returns null on any rejection — the caller reports the house error string. */
+function resolveSafeWritePath(userPath: string): string | null {
+  if (!userPath || !validatePath(userPath, getWorkingDir())) return null;
+  if (path.isAbsolute(userPath)) return null;
+  const resolved = resolvePath(userPath);
+  const rel = path.relative(getWorkingDir(), resolved);
+  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  return resolved;
+}
 
 // ==================== UI Component Templates ====================
 
 /** Generate HTML for a button component */
+// MEDIUM review 16.12 (FINDING 1): every model-supplied value (id/color/label) is HTML-escaped —
+// escapeHtmlText covers &, <, >, " and ', so attribute contexts (id="…", style="…") cannot be broken
+// out of and text contexts cannot inject markup.
 function generateButtonHtml(label: string, color: string = '#007bff', id: string = 'ui-btn'): string {
   return `
-    <button id="${id}" style="
+    <button id="${escapeHtmlText(id)}" style="
       padding: 12px 24px;
-      background-color: ${color};
+      background-color: ${escapeHtmlText(color)};
       color: white;
       border: none;
       border-radius: 6px;
       cursor: pointer;
       font-size: 16px;
       transition: opacity 0.2s;
-    ">${label}</button>
+    ">${escapeHtmlText(label)}</button>
   `;
 }
 
 /** Generate HTML for a form component */
 function generateFormHtml(fields: Array<{ name: string; type: string; label: string; options?: string[] }>, submitLabel: string = 'Submit'): string {
+  // FINDING 1 (16.12 MEDIUM): field name/type/label and every select option are escaped before interpolation.
   const fieldsHtml = fields.map(field => `
     <div style="margin-bottom: 15px;">
-      <label for="${field.name}" style="display: block; margin-bottom: 5px; font-weight: bold;">${field.label}</label>
+      <label for="${escapeHtmlText(field.name)}" style="display: block; margin-bottom: 5px; font-weight: bold;">${escapeHtmlText(field.label)}</label>
       ${field.type === 'textarea' 
-        ? `<textarea id="${field.name}" name="${field.name}" rows="4" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;"></textarea>`
+        ? `<textarea id="${escapeHtmlText(field.name)}" name="${escapeHtmlText(field.name)}" rows="4" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;"></textarea>`
         : field.type === 'select'
           ? (() => {
               const opts = (Array.isArray(field.options) && field.options.length > 0) ? field.options : ['Option 1', 'Option 2']; // legacy fallback preserves original behavior
-              const optionItems = opts.map((opt) => '<option value="' + opt + '">' + opt + '</option>').join('');
-              return '<select id="' + field.name + '" name="' + field.name + '" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;"><option value="">Select...</option>' + optionItems + '</select>';
+              const optionItems = opts.map((opt) => '<option value="' + escapeHtmlText(opt) + '">' + escapeHtmlText(opt) + '</option>').join('');
+              return '<select id="' + escapeHtmlText(field.name) + '" name="' + escapeHtmlText(field.name) + '" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;"><option value="">Select...</option>' + optionItems + '</select>';
             })()
-          : `<input type="${field.type}" id="${field.name}" name="${field.name}" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;" />`
+          : `<input type="${escapeHtmlText(field.type)}" id="${escapeHtmlText(field.name)}" name="${escapeHtmlText(field.name)}" style="width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 4px;" />`
       }
     </div>
   `).join('');
@@ -46,7 +72,7 @@ function generateFormHtml(fields: Array<{ name: string; type: string; label: str
   return `
     <form id="ui-form" onsubmit="event.preventDefault(); document.getElementById('form-result').innerHTML = 'Form submitted!';">
       ${fieldsHtml}
-      <button type="submit" style="padding: 12px 24px; background-color: #007bff; color: white; border: none; border-radius: 6px; cursor: pointer;">${submitLabel}</button>
+      <button type="submit" style="padding: 12px 24px; background-color: #007bff; color: white; border: none; border-radius: 6px; cursor: pointer;">${escapeHtmlText(submitLabel)}</button>
     </form>
     <div id="form-result" style="margin-top: 15px; padding: 10px; background-color: #f8f9fa; border-radius: 4px;"></div>
   `;
@@ -55,8 +81,12 @@ function generateFormHtml(fields: Array<{ name: string; type: string; label: str
 /** Generate HTML for a chart component (simple bar chart) */
 function generateChartHtml(data: Array<{ label: string; value: number }>, title: string = 'Bar Chart'): string {
   const maxValue = Math.max(...data.map(d => d.value));
+  // FINDING 1 (16.12 MEDIUM): bar heights are computed numbers (never interpolated strings); the
+  // model-supplied label/title go through escapeHtmlText.
+  // 🔹 LOW fix 16.12 (FINDING 4): guard the division — all-zero data made maxValue 0 and every bar
+  // height NaNpx. A zero max renders every bar at 0px (honest: no scale reference exists).
   const barsHtml = data.map(d => {
-    const height = (d.value / maxValue) * 200;
+    const height = maxValue === 0 ? 0 : (d.value / maxValue) * 200;
     return `
       <div style="display: flex; align-items: flex-end; justify-content: center; margin-right: 10px;">
         <div style="width: 40px; height: ${height}px; background-color: #007bff; border-radius: 4px 4px 0 0;"></div>
@@ -65,12 +95,12 @@ function generateChartHtml(data: Array<{ label: string; value: number }>, title:
   }).join('');
 
   const labelsHtml = data.map(d => `
-    <div style="width: 40px; text-align: center; font-size: 12px;">${d.label}</div>
+    <div style="width: 40px; text-align: center; font-size: 12px;">${escapeHtmlText(d.label)}</div>
   `).join('');
 
   return `
     <div style="padding: 20px; background-color: #f8f9fa; border-radius: 8px;">
-      <h3>${title}</h3>
+      <h3>${escapeHtmlText(title)}</h3>
       <div style="display: flex; align-items: flex-end; height: 220px; margin-bottom: 10px;">${barsHtml}</div>
       <div style="display: flex; justify-content: space-around;">${labelsHtml}</div>
     </div>
@@ -78,6 +108,7 @@ function generateChartHtml(data: Array<{ label: string; value: number }>, title:
 }
 
 /** Generate HTML for a dashboard component */
+// FINDING 1 (16.12 MEDIUM): every title / card text / data payload is HTML-escaped before interpolation.
 function generateDashboardHtml(titles: string[], content: Array<{ type: 'text' | 'chart'; data?: unknown; text?: string }>): string {
   const cardsHtml = titles.map((title, index) => {
     const cardContent = content[index]?.type === 'chart' 
@@ -86,20 +117,20 @@ function generateDashboardHtml(titles: string[], content: Array<{ type: 'text' |
           const cardData = content[index].data as Array<{ label: string; value: number }> | undefined;
           return cardData && cardData.length > 0
             ? generateChartHtml(cardData, title)
-            : `<p style="padding: 20px; text-align: center; color: #6b7280;">${title} — chart card (no data provided)</p>`;
+            : `<p style="padding: 20px; text-align: center; color: #6b7280;">${escapeHtmlText(title)} — chart card (no data provided)</p>`;
         })()
       : (() => {
           if (typeof content[index]?.text === 'string' && content[index].text.length > 0) {
-            return `<p style="padding: 20px;">${content[index].text}</p>`;
+            return `<p style="padding: 20px;">${escapeHtmlText(content[index].text)}</p>`;
           }
           const data = content[index]?.data;
-          if (data == null) return `<p style="padding: 20px;">Content for ${title}</p>`;
+          if (data == null) return `<p style="padding: 20px;">Content for ${escapeHtmlText(title)}</p>`;
           const textData: string = typeof data === 'string' 
             ? data 
             : typeof data !== 'string'
               ? JSON.stringify(data)
               : '';
-          return `<p style="padding: 20px;">${textData}</p>`;
+          return `<p style="padding: 20px;">${escapeHtmlText(textData)}</p>`;
         })();
     
     return `
@@ -217,8 +248,23 @@ export function registerUiGenerationTools(_config: PluginConfig): Tool[] {
       screenshot_path?: string; 
     }) => {
       try {
+        // MEDIUM review 16.12 (FINDING 2): model-supplied write paths are validated BEFORE any side
+        // effect — resolveSafeWritePath rejects ..-escapes, UNC and absolute inputs and requires the
+        // resolved path to stay inside the working directory (house shape: browserAutomationTools M2/M3).
         const fileName = filename || 'ui_preview.html';
-        const filePath = path.join(getWorkingDir(), fileName);
+        const filePath = resolveSafeWritePath(fileName);
+        if (!filePath) {
+          return { success: false, error: 'Invalid path: directory traversal detected' };
+        }
+
+        let screenshotFullPath: string | null = null;
+        if (screenshot_path) {
+          const shot = resolveSafeWritePath(screenshot_path);
+          if (!shot) {
+            return { success: false, error: 'Invalid path: directory traversal detected' };
+          }
+          screenshotFullPath = shot;
+        }
 
         // ASYNC atomic write — crash-resilient
         await fsp.writeFile(filePath, html_content);
@@ -234,25 +280,35 @@ export function registerUiGenerationTools(_config: PluginConfig): Tool[] {
         };
 
         // Take screenshot if requested (using Puppeteer)
-        if (screenshot_path) {
+        if (screenshotFullPath) {
+          // MEDIUM review 16.12 (FINDING 2): the Chromium page AND browser are closed in try/finally —
+          // the old code closed the browser only on the SUCCESS path, leaking a headless Chromium
+          // process on every screenshot error. This browser is launched per-call (not the shared
+          // browserManager singleton), so it MUST be closed here.
           try {
             const puppeteerModule = await import('puppeteer');
             const browser = await puppeteerModule.default.launch({ headless: true });
-            const page = await browser.newPage();
-            
-            // Load the HTML file — use pathToFileURL for cross-platform compatibility (handles Windows backslashes)
-            const fileUrl = pathToFileURL(filePath).href;
-            await page.goto(fileUrl);
-            
-            // Wait for content to render
-            await page.waitForSelector('body', { timeout: 5000 }).catch(() => {});
-            
-            // Take screenshot
-            await page.screenshot({ path: screenshot_path, fullPage: true });
-            resultData.screenshotSaved = true;
-            
-            // eslint-disable-next-line @typescript-eslint/await-thenable
-            await browser.close();
+            try {
+              const page = await browser.newPage();
+              
+              // Load the HTML file — use pathToFileURL for cross-platform compatibility (handles Windows backslashes)
+              const fileUrl = pathToFileURL(filePath).href;
+              await page.goto(fileUrl);
+              
+              // Wait for content to render
+              await page.waitForSelector('body', { timeout: 5000 }).catch(() => {});
+              
+              // Take screenshot
+              await page.screenshot({ path: screenshotFullPath, fullPage: true });
+              resultData.screenshotSaved = true;
+            } finally {
+              // MEDIUM review 16.12 (FINDING 2): close even when the screenshot body threw — the old
+              // code only closed on success, leaking a headless Chromium process on every error.
+              // try/catch (not .catch): close() types as void under this puppeteer version — no await (lint: await-thenable).
+              try {
+                browser.close();
+              } catch { /* browser already gone — nothing left to close */ }
+            }
           } catch (screenshotError) {
             const message = screenshotError instanceof Error ? screenshotError.message : String(screenshotError);
             resultData.screenshotWarning = `Screenshot failed: ${message}`;
@@ -289,6 +345,10 @@ export function registerUiGenerationTools(_config: PluginConfig): Tool[] {
           const tableRegex = /<table[^>]*>([\s\S]*?)<\/table>/gi;
           const rowsRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
 
+          // 🔹 LOW fix 16.12 (FINDING 5): EVERY matched table contributes — the pre-fix loop
+          // OVERWROTE extractedData.tables on each iteration, so only the LAST match survived.
+          // Tables are collected as an array of tables (each table an array of rows).
+          const tables: string[][][] = [];
           let tableMatch;
           while ((tableMatch = tableRegex.exec(html_content)) !== null) {
             const tableContent = tableMatch[1];
@@ -309,16 +369,19 @@ export function registerUiGenerationTools(_config: PluginConfig): Tool[] {
               parsedRows.push(cells);
             }
 
-            extractedData.tables = parsedRows;
+            tables.push(parsedRows);
           }
+          if (tables.length > 0) extractedData.tables = tables;
         } else if (extraction_type === 'form') {
           const formRegex = /<form[^>]*>([\s\S]*?)<\/form>/gi;
           const inputRegex = /<(input|select|textarea)[^>]*\/?>/gi;
 
+          // 🔹 LOW fix 16.12 (FINDING 5): fields from EVERY matched form are collected (pre-fix each
+          // iteration overwrote extractedData.formFields — only the last form's fields survived).
+          const fields: Array<{ name: string; type: string; value?: string }> = [];
           let formMatch;
           while ((formMatch = formRegex.exec(html_content)) !== null) {
             const formContent = formMatch[1];
-            const fields: Array<{ name: string; type: string; value?: string }> = [];
             let inputMatch;
             while ((inputMatch = inputRegex.exec(formContent)) !== null) {
               const tag = inputMatch[0];
@@ -333,24 +396,24 @@ export function registerUiGenerationTools(_config: PluginConfig): Tool[] {
                 });
               }
             }
-
-            extractedData.formFields = fields;
           }
+          if (fields.length > 0) extractedData.formFields = fields;
         } else if (extraction_type === 'list') {
           const listRegex = /<(ul|ol)[^>]*>([\s\S]*?)<\/(ul|ol)>/gi;
           const itemRegex = /<li[^>]*>([\s\S]*?)<\/li>/gi;
 
+          // 🔹 LOW fix 16.12 (FINDING 5): items from EVERY matched list are collected (pre-fix each
+          // iteration overwrote extractedData.items — only the last list's items survived).
+          const items: string[] = [];
           let listMatch;
           while ((listMatch = listRegex.exec(html_content)) !== null) {
             const listContent = listMatch[2];
-            const items: string[] = [];
             let itemMatch;
             while ((itemMatch = itemRegex.exec(listContent)) !== null) {
               items.push(itemMatch[1].replace(/<[^>]+>/g, '').trim());
             }
-
-            extractedData.items = items;
           }
+          if (items.length > 0) extractedData.items = items;
         }
 
         return { success: true, data: extractedData };

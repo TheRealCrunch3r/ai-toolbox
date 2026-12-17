@@ -8,6 +8,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { atomicWriteBinaryFile } from '../utils/atomicWrite.js';  // ← Shared atomic write utility for binary files
+// 🔹 LOW fix 16.12 (FINDING 2): house relative-path resolution — resolvePath() anchors relative inputs at
+// getWorkingDir() (NOT process.cwd(), which diverges after a mid-session change_directory()/project switch).
+import { resolvePath } from '../workingDir.js';
 // Perceptual image diff (09.12 image-arc #1): pure helpers + async sharp boundary live in ../utils/perceptualDiff
 import { computeDHashForFile, dhashAgreement, verdictForSimilarity, isPlausibleDimensions } from '../utils/perceptualDiff.js';
 import type { PluginConfig } from '../config.js';
@@ -65,9 +68,11 @@ function resolveImagePath(inputPath: string): string | null {
   let resolvedPath: string;
   
   if (path.isAbsolute(inputPath)) {
-    resolvedPath = inputPath;
+    resolvedPath = inputPath; // absolute inputs keep existing behavior — used as-is, same existence/constraint checks
   } else {
-    resolvedPath = path.resolve(process.cwd(), inputPath);
+    // 🔹 LOW fix 16.12 (FINDING 2): relative inputs resolve against getWorkingDir() (house resolvePath
+    // convention), NOT process.cwd() — the two diverge after a mid-session change_directory()/project switch.
+    resolvedPath = resolvePath(inputPath);
   }
   
   if (fs.existsSync(resolvedPath)) {
@@ -145,9 +150,23 @@ async function resolveAttachmentFile(inputPath: string): Promise<string | null> 
       // Primary method: .readFile() → Promise<Buffer>
       buffer = await handle.readFile();
     } else if (handle.read) {
-      // Fallback: .read() → Promise<string | unknown>, convert to Buffer
+      // Fallback: .read() → Promise<string | unknown> — convert to Buffer.
+      // 🔹 LOW fix 16.12 (FINDING 3, same pattern as utils/attachmentResolution.ts): buffer-AWARE decode.
+      // The old `Buffer.from(String(readResult))` utf-8-decoded BINARY reads into U+FFFD garbage. Buffers
+      // (and other binary views) now pass through byte-for-byte; strings keep the identical utf-8 behavior
+      // as before, so text attachments are unaffected.
       const readResult = await handle.read();
-      buffer = Buffer.from(String(readResult));
+      if (typeof readResult === 'string') {
+        buffer = Buffer.from(readResult, 'utf-8');
+      } else if (Buffer.isBuffer(readResult)) {
+        buffer = readResult;
+      } else if (readResult instanceof ArrayBuffer) {
+        buffer = Buffer.from(readResult);
+      } else if (ArrayBuffer.isView(readResult)) {
+        buffer = Buffer.from(readResult.buffer, readResult.byteOffset, readResult.byteLength);
+      } else {
+        buffer = Buffer.from(String(readResult)); // last-resort shape fallback (pre-fix behavior)
+      }
     } else {
       console.warn(`[AI Toolbox] Attachment "${fileName}" has no readFile or read method`);
       return null;
@@ -249,8 +268,9 @@ async function validateImageFile(imagePath: string, maxSizeBytes: number = 50 * 
   }
 
   // Strategy 3: Not found — provide helpful error context listing every probed location (08.12 enrichment)
+  // 🔹 LOW fix 16.12 (FINDING 2): the relative probe uses the SAME working-dir anchor as resolution.
   const probed = [
-    path.isAbsolute(imagePath) ? imagePath : path.resolve(process.cwd(), imagePath),
+    path.isAbsolute(imagePath) ? imagePath : resolvePath(imagePath),
     ...[os.tmpdir(), path.join(os.tmpdir(), 'lmstudio'), path.join(os.tmpdir(), 'ai-toolbox')].map((d) => path.join(d, fileName)),
   ];
   return {
@@ -259,8 +279,8 @@ async function validateImageFile(imagePath: string, maxSizeBytes: number = 50 * 
   };
 }
 
-/** Get image dimensions using simple header parsing */
-function getImageDimensions(imagePath: string): { width: number; height: number } | null {
+/** Get image dimensions using simple header parsing. Exported for unit-test pins (FINDING 2, 16.12 review). */
+export function getImageDimensions(imagePath: string): { width: number; height: number } | null {
   try {
     const buffer = fs.readFileSync(imagePath);
     
@@ -274,15 +294,22 @@ function getImageDimensions(imagePath: string): { width: number; height: number 
     // JPEG: Need to find SOF marker and parse dimensions
     if (buffer[0] === 0xFF && buffer[1] === 0xD8) {
       let offset = 2;
-      while (offset < buffer.length) {
-        if (buffer[offset] === 0xFF && (buffer[offset + 1] & 0xF8) === 0xC0) {
-          // Found SOF marker
-          offset += 4; // Skip marker and length
-          const height = buffer.readUInt16BE(offset);
-          const width = buffer.readUInt16BE(offset + 2);
+      while (offset + 1 < buffer.length) {
+        const markerByte = buffer[offset + 1];
+        // SOF markers occupy 0xC0–0xCF EXCEPT 0xC4 (DHT), 0xC8 (DAC), 0xCC (DQT). The old mask
+        // `(marker & 0xF8) === 0xC0` also matched 0xC4, latching onto Huffman-table segments.
+        if (buffer[offset] === 0xFF && markerByte >= 0xC0 && markerByte <= 0xCF &&
+            markerByte !== 0xC4 && markerByte !== 0xC8 && markerByte !== 0xCC) {
+          // Found SOF marker. SOFn layout (ITU-T T.81 B.2.2): [FF xx marker][Lf length:2][P precision:1][Y height:2 BE][X width:2 BE]…
+          // The old `offset += 4` landed ON the precision byte, shifting both reads by one — a real
+          // 1920x1080 JPEG parsed as 14343x2052. Correct: skip marker(2) + length(2) + precision(1) = 5.
+          if (offset + 9 > buffer.length) break; // truncated segment — refuse to guess dimensions
+          const height = buffer.readUInt16BE(offset + 5);
+          const width = buffer.readUInt16BE(offset + 7);
           return { width, height };
         }
         if (buffer[offset] === 0xFF) {
+          if (offset + 4 > buffer.length) break; // truncated segment-length field
           offset += 2 + (buffer[offset + 2] << 8) + buffer[offset + 3];
         } else {
           offset++;
@@ -430,6 +457,76 @@ async function describeImage({ imagePath }: DescribeImageParams): Promise<unknow
 }
 
 /**
+ * POSIX single-quote wrap for shell arguments (security review 16.12, FINDING 1): inside '…' every byte
+ * is literal to bash; the only character needing handling is the single quote itself, emitted as the
+ * 4-char sequence '\'' (close quote, backslash-escaped quote, reopen quote). After wrapping, no $(…),
+ * backtick, ${…} or double-quote expansion surface remains inside the argument.
+ */
+export function bashSingleQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Executable + argv for spawn() (never routed through a shell). */
+export interface ScreenshotCommand { cmd: string; args: string[]; }
+
+/**
+ * Build the platform-specific screenshot command (security review 16.12, FINDING 1 — shell injection).
+ *
+ * The model-controlled outputPath is NEVER interpolated into a shell-interpretable surface:
+ *  - win32: the path is embedded in a single-quoted PowerShell literal with ' → '' doubling (PowerShell's
+ *    ONLY escape inside single-quoted strings) and the whole script travels as -EncodedCommand base64
+ *    (UTF-16LE) — neither the command line nor the PowerShell parser can reinterpret path bytes.
+ *    (Old code interpolated the raw path into '…' — an apostrophe broke out of the literal and executed
+ *    arbitrary PowerShell; its `.replace(/\\/g, '\\')` was a no-op.)
+ *  - darwin: the path is a plain argv element of screencapture — no shell parses it.
+ *  - linux/bash: the path is bashSingleQuote()-wrapped — everything between the quotes is literal.
+ *
+ * Exported for unit tests (tests/injectionHardeningFixes.test.ts); screenshotDesktop() is the sole
+ * production caller. Formats and return shape are otherwise unchanged.
+ */
+export function buildScreenshotCommand(platform: string, finalOutputPath: string, format: 'png' | 'jpeg', quality: number): ScreenshotCommand {
+  switch (platform) {
+    case 'win32': {
+      // PowerShell single-quoted strings escape by doubling the quote — nothing else is interpreted.
+      const psPathLiteral = finalOutputPath.replace(/'/g, "''");
+      // quality arrives zod-validated (1–100); clamp defensively so no non-finite value can reach the script text.
+      const q = Number.isFinite(quality) ? Math.min(100, Math.max(1, Math.round(quality))) : 90;
+      const psScript = `
+        Add-Type -AssemblyName System.Windows.Forms;
+        Add-Type -AssemblyName System.Drawing;
+        $screen = [System.Windows.Forms.Screen]::PrimaryScreen;
+        $bitmap = New-Object System.Drawing.Bitmap($screen.Bounds.Width, $screen.Bounds.Height);
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap);
+        $graphics.CopyFromScreen(0, 0, 0, 0, $bitmap.Size);
+        ${format === 'jpeg' ? `
+        # MEDIUM review 16.12 (FINDING 8): real System.Drawing API. The old code referenced two .NET
+        # imaging types that do not exist (verified dead code path), so format='jpeg' screenshots
+        # ALWAYS failed on Windows. This form was verified live on Windows PowerShell 5.1 through the
+        # same -EncodedCommand transport: noisy 320x240 bitmap, quality 10 -> 7.7KB vs quality 95 ->
+        # 64KB (the EncoderQuality parameter demonstrably applies) and a valid JPEG (FFD8 magic).
+        $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' };
+        $encoderParams = New-Object System.Drawing.Imaging.EncoderParameters(1);
+        $encoderParams.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter([System.Drawing.Imaging.Encoder]::Quality, [long]${q});
+        $bitmap.Save('${psPathLiteral}', $codec, $encoderParams);` : `
+        $bitmap.Save('${psPathLiteral}', [System.Drawing.Imaging.ImageFormat]::Png);`}
+        $graphics.Dispose();
+        $bitmap.Dispose();
+      `;
+      return { cmd: 'powershell.exe', args: ['-NoProfile', '-EncodedCommand', Buffer.from(psScript, 'utf16le').toString('base64')] };
+    }
+
+    case 'darwin':
+      // macOS: screencapture receives the path as a direct argv element — no shell involved.
+      return { cmd: 'screencapture', args: ['-m', '-x', finalOutputPath] };
+
+    default:
+      // Linux: gnome-screenshot or ImageMagick import; the path is single-quote wrapped for bash.
+      const bashPath = bashSingleQuote(finalOutputPath);
+      return { cmd: '/bin/bash', args: ['-c', `(gnome-screenshot -f ${bashPath} 2>/dev/null || import -window root ${bashPath} 2>/dev/null) || echo "Failed"`] };
+  }
+}
+
+/**
  * Capture desktop screenshot and save to file.
  * Uses platform-specific commands for cross-platform support.
  */
@@ -454,47 +551,9 @@ async function screenshotDesktop({
     }
 
     const platform = os.platform();
-    let cmd: string;
-    let args: string[];
-
-    // Platform-specific screenshot commands
-    switch (platform) {
-      case 'win32':
-        // Windows: Use PowerShell with WIC API
-        cmd = 'powershell.exe';
-        args = ['-NoProfile', '-Command', `
-          Add-Type -AssemblyName System.Windows.Forms;
-          Add-Type -AssemblyName System.Drawing;
-          $screen = [System.Windows.Forms.Screen]::PrimaryScreen;
-          $bitmap = New-Object System.Drawing.Bitmap($screen.Bounds.Width, $screen.Bounds.Height);
-          $graphics = [System.Drawing.Graphics]::FromImage($bitmap);
-          $graphics.CopyFromScreen(0, 0, 0, 0, $bitmap.Size);
-          ${format === 'jpeg' ? `
-          $encoder = [System.Drawing.Imaging.ImageEncodingFormat]::Jpeg;
-          $qualityEncoderClsID = New-Object Guid("1D5BE4B5-FA4A-452D-9CDD-5DB35105E7EB");
-          $qualityEncoder = [System.Drawing.Imaging.EncodedParameter]::new($qualityEncoderClsID, ${quality});
-          $params = New-Object System.Drawing.Imaging.EncoderParameters(1);
-          $params.Param[0] = $qualityEncoder;
-          $encoderParams = [System.Drawing.Imaging.ImageCodecInfo]::GetCodecInfos() | Where-Object {$_.FormatID -eq $encoder.Guid};
-          $bitmap.Save('${finalOutputPath.replace(/\\/g, '\\')}', $encoderParams, $params);` : `
-          $bitmap.Save('${finalOutputPath.replace(/\\/g, '\\')}', [System.Drawing.Imaging.ImageFormat]::Png);`}
-          $graphics.Dispose();
-          $bitmap.Dispose();
-        `];
-        break;
-
-      case 'darwin':
-        // macOS: Use screencapture
-        cmd = 'screencapture';
-        args = ['-m', '-x', finalOutputPath];
-        break;
-
-      default:
-        // Linux: Use gnome-screenshot or import (ImageMagick)
-        cmd = '/bin/bash';
-        args = ['-c', `(gnome-screenshot -f "${finalOutputPath}" 2>/dev/null || import -window root "${finalOutputPath}" 2>/dev/null) || echo "Failed"`];
-        break;
-    }
+    // Command construction lives in buildScreenshotCommand() (exported for tests): the model-controlled
+    // outputPath never reaches a shell-interpretable surface — see the FINDING 1 notes there.
+    const { cmd, args } = buildScreenshotCommand(platform, finalOutputPath, format, quality);
 
     // Execute screenshot command
     return new Promise((resolve, reject) => {
@@ -505,7 +564,17 @@ async function screenshotDesktop({
         stderr += data.toString();
       });
 
+      // Timeout after 10 seconds — 🔹 LOW fix 16.12 (FINDING 1): the timer handle is captured and
+      // cleared on every completion path (close/error) in a finally-style settlement, so it can
+      // neither leak nor fire late after the operation completed (pre-fix: a late kill()/reject()
+      // ran against an already-settled operation and the timer survived the whole process).
+      const timeoutHandle = setTimeout(() => {
+        proc.kill();
+        reject(new Error('Screenshot timed out'));
+      }, 10000);
+
       proc.on('close', (code) => {
+        clearTimeout(timeoutHandle);
         if (code === 0 && fs.existsSync(finalOutputPath)) {
           const stat = fs.statSync(finalOutputPath);
           resolve({
@@ -522,13 +591,10 @@ async function screenshotDesktop({
         }
       });
 
-      proc.on('error', reject);
-
-      // Timeout after 10 seconds
-      setTimeout(() => {
-        proc.kill();
-        reject(new Error('Screenshot timed out'));
-      }, 10000);
+      proc.on('error', (err) => {
+        clearTimeout(timeoutHandle);
+        reject(err);
+      });
     });
   } catch (error) {
     return handleError(error);

@@ -187,6 +187,13 @@ export class ContextGuard {
   private cachedModelRef: any = null;
   private cachedModelId: string | null = null;
 
+  // 🔹 REVIEW FIX (2026-12-16, FINDING 3): overflow marker for generateSessionContinuity(). That method's
+  // contract is ALWAYS RESOLVES / never throws (compressHistory + promptPreprocessor rely on the null
+  // fallback), but AutoTracker's mid-loop overflow backoff must be able to tell whether a null came from the
+  // engine's context-overflow rejection. The catch below records the marker; wasLastContinuityOverflow()
+  // exposes it read-and-clear. Reset at the start of every attempt → it always reflects the LAST call.
+  private _lastContinuityOverflow = false;
+
   // 🔹 Optional callback invoked when compression occurs (for coordinating with AutoTracker)
   onCompression?: () => void;
 
@@ -536,7 +543,8 @@ export class ContextGuard {
 
     const originalTokenCount = currentTokens;
 
-    // Reset token counter and notify user as requested when context limit is exceeded
+    // Notify user when the context limit is exceeded (FIX-1B: NO token-counter reset happens — the warning text
+    // states the real limitation; the pre-FIX-1B "reset the counter" comment was false and is corrected here).
     debugLog('[COMPRESS]', `Compressing history: ${messages.length} messages, ${currentTokens} tokens (threshold: ${threshold})`);
     
     // Notify user in chat via system prompt instead of stderr logging
@@ -564,7 +572,7 @@ export class ContextGuard {
                `${thresholdWarning}\n\n` +
                `### ACTION TAKEN:\n` +
                `- Oldest ${toCompress.length} message(s) have been compressed into a summary below.\n` +
-               `- Token counter has been reset to zero.\n` +
+               `- The token counter has NOT been reset — the history LM Studio sends still includes these messages (plugin-API limitation).\n` +
                `- Please start a completely new session for optimal performance.\n` +
                `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n\n` +
                `### CONTEXT SUMMARY (compressed from ${toCompress.length} messages)\n`
@@ -735,6 +743,9 @@ SUMMARY:`;
     messagesToSummarize: ContextMessage[],
     opts?: { fallbackModelId?: string; abortSignal?: AbortSignal },
   ): Promise<SessionSummaryData | null> {
+    // 🔹 REVIEW FIX (FINDING 3): fresh attempt → the overflow marker always reflects THIS call, so a stale
+    // marker from an earlier overflow can never arm a later unrelated null return's backoff.
+    this._lastContinuityOverflow = false;
     const modelId = (this.config.summaryModel || '').trim() !== ''
       ? this.config.summaryModel.trim()
       : ((opts?.fallbackModelId ?? '').trim());
@@ -833,9 +844,30 @@ ${historyText}`;
         disposePredictionGuard();
       }
     } catch (error) {
-      console.error(`[ContextGuard] Arc C continuity generation failed: ${error instanceof Error ? error.message : String(error)}`);
+      const errMsg = error instanceof Error ? error.message : String(error);
+      // 🔹 REVIEW FIX (2026-12-16, FINDING 3): record engine context overflow BEFORE collapsing to null. The
+      // resolve-never-throws contract is UNCHANGED for every caller (nothing is thrown, nothing else behaves
+      // differently) — the marker only lets AutoTracker's mid-loop backoff detect the overflow via
+      // wasLastContinuityOverflow(). Same regex the autoTracker catch-path pins.
+      if (/context size has been exceeded/i.test(errMsg)) {
+        this._lastContinuityOverflow = true;
+      }
+      console.error(`[ContextGuard] Arc C continuity generation failed: ${errMsg}`);
       return null; // non-fatal by contract — telemetry fallback is owned by the caller
     }
+  }
+
+  /**
+   * 🔹 REVIEW FIX (2026-12-16, FINDING 3): READ-AND-CLEAR probe for the marker set by the most recent
+   * generateSessionContinuity() attempt when the engine rejected the predict with "Context size has been
+   * exceeded". The generator keeps its resolve-never-throws contract for all other callers; this exposes the
+   * overflow outcome so AutoTracker can arm its mid-loop backoff on a null return. Consuming on read keeps a
+   * stale marker from arming a later unrelated null.
+   */
+  wasLastContinuityOverflow(): boolean {
+    const hit = this._lastContinuityOverflow;
+    this._lastContinuityOverflow = false;
+    return hit;
   }
 
   /**
@@ -1229,10 +1261,16 @@ ${historyText}`;
     if (output.length <= threshold) return output;
 
     const lines = output.split('\n');
+    // 🔹 REVIEW FIX (16.12, LOW — latent negative hidden-count): `lines.length - 10` went NEGATIVE for outputs
+    // with fewer than 10 lines that exceed the char threshold (e.g. one very long line → "-9 lines hidden"), and
+    // slice(0,5)/slice(-5) OVERLAPPED for ≤10 lines (duplicating content). With ≤10 lines there is no middle to
+    // hide — return the output unchanged (LATENT: no caller today; arithmetic fixed for when one appears).
+    const hiddenCount = lines.length - 10;
+    if (hiddenCount <= 0) return output;
     const head = lines.slice(0, 5).join('\n');
     const tail = lines.slice(-5).join('\n');
 
-    return `${head}\n... [Output truncated: ${lines.length - 10} lines hidden] ...\n${tail}`;
+    return `${head}\n... [Output truncated: ${hiddenCount} lines hidden] ...\n${tail}`;
   }
 
   /**

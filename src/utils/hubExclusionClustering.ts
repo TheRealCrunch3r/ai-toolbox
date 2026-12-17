@@ -59,13 +59,15 @@ export type HubExclusionResult = {
 
 /**
  * Build an adjacency graph from source file imports.
- * 
- * Analyzes TypeScript/JavaScript files in the given directory and extracts
- * import relationships to build a directed graph, then converts it to
- * undirected for community detection.
- * 
- * @param sourceDirs - Array of source directories to analyze (relative to project root)
- * @returns Adjacency list representation of the dependency graph
+ *
+ * ⚠️ STUB / PLACEHOLDER (LOW review 16.12, F9): despite the docstring's earlier promise, this function does
+ * NOT parse source files — it performs NO AST parsing or import extraction and always returns an EMPTY graph.
+ * The `sourceDirs` argument is ignored. Callers that need a real graph must populate one via addEdge()
+ * (see analyzeAiToolboxDependencies(), which builds its graph from a documented edge list instead of calling
+ * this function). Kept as an extension point for a future real implementation.
+ *
+ * @param sourceDirs - Array of source directories (accepted for signature compatibility; currently ignored)
+ * @returns Empty adjacency list — callers populate it via addEdge() if they have pre-computed dependency data
  */
 export function buildDependencyGraph(sourceDirs: string[]): Map<string, Set<string>> {
   const adjacency = new Map<string, Set<string>>();
@@ -290,6 +292,31 @@ export function reattachHubsByMajorityVote(
 }
 
 /**
+ * Remap hub assignments from original community IDs to sequential cluster IDs in a
+ * SINGLE pass using a pre-built communityId→clusterId map.
+ *
+ * FIX (review 16.12.2026, finding 3): the previous implementation mutated
+ * hubAssignments in place while later loop iterations still compared against ORIGINAL
+ * community IDs. Because the new sequential IDs (0..m-1) collide with original IDs, a
+ * hub remapped at iteration i got re-matched when community ID i was processed later and
+ * was dragged along the chain (e.g. communities [2,0,1] with hubs on comm 2 and 0 ended
+ * up BOTH in cluster 2). Building the map FIRST makes the remap order-independent.
+ *
+ * Hubs whose community has no cluster map to -1 (unassigned).
+ */
+export function remapHubAssignments(
+  hubAssignments: Record<string, number>,
+  communityToClusterId: Map<number, number>
+): Record<string, number> {
+  const remapped: Record<string, number> = {};
+  for (const [hubId, assignedCommunity] of Object.entries(hubAssignments)) {
+    const clusterId = communityToClusterId.get(assignedCommunity);
+    remapped[hubId] = clusterId !== undefined ? clusterId : -1;
+  }
+  return remapped;
+}
+
+/**
  * Calculate cluster density (internal edge ratio).
  * 
  * Density = actual internal edges / maximum possible internal edges.
@@ -397,43 +424,31 @@ export function performHubExclusionClustering(
     if (members) members.push(nodeId);
   }
 
-  // Calculate cluster densities
+  // Calculate cluster densities. Build a communityId→clusterId map FIRST (single source
+  // of truth), then remap hub assignments in one order-independent pass — never mutate
+  // hubAssignments while comparing against original community IDs (finding 3 double-remap).
   const clusters: ClusterInfo[] = [];
+  const communityToClusterId = new Map<number, number>();
   let nextClusterId = 0;
-  
+
   for (const [originalCommunityId, members] of clusterMap.entries()) {
     if (members.length === 0) continue;
 
     const density = calculateClusterDensity(members, adjacency);
-    
-    // Map original community ID to sequential cluster ID
+
     clusters.push({
       clusterId: nextClusterId,
       members,
       size: members.length,
       density
     });
-
-    // Update hub assignments to use new cluster IDs
-    for (const [hubId, assignedCommunity] of Object.entries(hubAssignments)) {
-      if (assignedCommunity === originalCommunityId) {
-        hubAssignments[hubId] = nextClusterId;
-      } else if (assignedCommunity > originalCommunityId && clusters.length >= nextClusterId + 1) {
-        // Shift up IDs that are higher than current cluster ID
-        const currentClusterId = clusters.find(c => c.clusterId === assignedCommunity);
-        if (!currentClusterId) continue;
-      }
-    }
-
+    communityToClusterId.set(originalCommunityId, nextClusterId);
     nextClusterId++;
   }
 
-  // Rebuild hub assignments with corrected cluster IDs
-  for (const [hubId, originalCluster] of Object.entries(hubAssignments)) {
-    const matchingCluster = clusters.find(c => c.clusterId === originalCluster);
-    if (!matchingCluster) {
-      hubAssignments[hubId] = -1; // Unassigned
-    }
+  // Single-pass remap: hubs whose community has no cluster → -1
+  for (const [hubId, clusterId] of Object.entries(remapHubAssignments(hubAssignments, communityToClusterId))) {
+    hubAssignments[hubId] = clusterId;
   }
 
   // Build edges list from adjacency
@@ -457,15 +472,12 @@ export function performHubExclusionClustering(
     label: id.split('/').pop() || id
   })).sort((a, b) => b.degree - a.degree); // Sort by degree descending
 
-  // Calculate modularity
+  // Calculate modularity — use the communityToClusterId map, NOT a search that compares
+  // sequential cluster IDs against original community IDs (same collision class as finding 3)
   const clusterAssignments = new Map<string, number>();
   for (const [nodeId, communityId] of nonHubCommunities.entries()) {
-    const matchingCluster = clusters.find(c => c.clusterId === communityId);
-    if (matchingCluster) {
-      clusterAssignments.set(nodeId, matchingCluster.clusterId);
-    } else {
-      clusterAssignments.set(nodeId, -1); // Unassigned hub
-    }
+    const mappedClusterId = communityToClusterId.get(communityId);
+    clusterAssignments.set(nodeId, mappedClusterId !== undefined ? mappedClusterId : -1);
   }
 
   const modularity = calculateModularity(edges, degrees, clusterAssignments);

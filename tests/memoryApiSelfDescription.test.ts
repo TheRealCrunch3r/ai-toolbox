@@ -282,8 +282,33 @@ describe('FIX #18 — self-describing memory API tools', () => {
     }, 20000);
   });
 
-  describe('get_memory — self-describing empty result (defect C)', () => {
-    test('file holds only session_summary_latest → success:true with memories:[] + diagnostics naming present key', async () => {
+  describe('get_memory — per-project resolution + fallback (REVIEW FIX 2026-12-16 Finding 1; supersedes the FIX #18 envelope pin)', () => {
+    test('PER-PROJECT file .<projectName>_memory.msgpack holding memory_* records → returned (old code read the wrong CSM file)', async () => {
+      // StateManager persists memory_* records to .<projectName>_memory.msgpack (same sanitization as
+      // resolveProjectName()); the old get_memory only looked at the hardcoded .ai_toolbox_memory.msgpack,
+      // which is the context-store file and holds no memory_* records.
+      const projectName = path.basename(tmpDir).toLowerCase().replace(/[^a-z0-9]/g, '_');
+      const dir = path.join(tmpDir, '.session_context');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, `.${projectName}_memory.msgpack`),
+        encode([stateRecord(`memory_${Date.now()}`, { fact: 'persisted to the per-project store', timestamp: Date.now(), date: '' })])
+      );
+
+      const tools = registerContextManagementTools({} as never);
+      const toolDef = findToolByName(tools, 'get_memory');
+
+      const result = (await toolDef!.implementation!({})) as { success: boolean; data?: Array<{ key: string }> };
+      expect(result.success).toBe(true);
+      const arr = result.data as Array<{ key: string }>;
+      expect(Array.isArray(arr)).toBe(true);
+      expect(arr.some(m => m.key.startsWith('memory_'))).toBe(true);
+    });
+
+    test('local file holds ONLY session_summary_latest → NO early-return envelope; falls through to plugin-root/RAM', async () => {
+      // Superseded pin (old FIX #18 test): the legacy local file existed with no memory_* records and
+      // get_memory returned success:true with data:{memories:[], store_diagnostics} — short-circuiting the
+      // plugin-root/RAM fallbacks where facts actually live. Finding 1: zero local matches must fall through.
       writeFixture(tmpDir, [stateRecord('session_summary_latest', { task_description: 'yesterday work' })]);
 
       const tools = registerContextManagementTools({} as never);
@@ -291,13 +316,21 @@ describe('FIX #18 — self-describing memory API tools', () => {
 
       const result = (await toolDef!.implementation!({})) as {
         success: boolean;
-        data?: Array<{ key: string; value: unknown }> | { memories?: Array<unknown>; store_diagnostics?: Record<string, unknown> };
+        error?: string;
+        data?: Array<{ key: string }> | { memories?: Array<unknown>; store_diagnostics?: Record<string, unknown> };
       };
 
-      expect(result.success).toBe(true); // pre-fix this was success:false "No memory entries found." (ambiguous)
-      const dataObj = result.data as { memories?: Array<unknown>; store_diagnostics?: Record<string, unknown> };
-      expect(Array.isArray(dataObj.memories)).toBe(true);
-      expect((dataObj.store_diagnostics?.other_record_keys as string[]) ?? []).toContain('session_summary_latest');
+      if (result.success) {
+        // A plugin-root store (.session_context at the repo root, resolved from __dirname) may hold memory_*
+        // records on this machine — then the plain array shape is returned (success-envelope unchanged).
+        expect(Array.isArray(result.data)).toBe(true);
+      } else {
+        // Clean environment: nothing anywhere → the pre-existing "no entries" failure (unchanged path).
+        expect(result.success).toBe(false);
+        expect(result.error).toMatch(/No memory entries found/);
+      }
+      // The OLD empty-envelope shape (data:{memories:[], store_diagnostics}) must no longer appear:
+      expect(Array.isArray(result.data) || result.success === false).toBe(true);
     });
 
     test('real memory_* record → returned via data array (backward-compatible shape preserved)', async () => {

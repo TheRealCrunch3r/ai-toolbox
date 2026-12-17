@@ -262,7 +262,9 @@ PARAMS: include_sessions_index (default true), max_chars (hard dossier budget, d
             const lines = [
               `## Persisted Plan${entries.length > 1 ? ` (${bestId}; ${entries.length - 1} older plan(s) also on disk)` : ''} — updated ${fmtDate(bestPlan.updatedAt)} (stale: ${planStale})`,
               `- **Goal:** ${bestPlan.goal}`,
-              `- **Progress:** ${done}/${bestPlan.steps.length} done, ${inProgress} in progress, ${blocked} blocked (${Math.round((done / bestPlan.steps.length) * 100)}%)`,
+              // 🔹 LOW fix 16.12 (same class as FINDING 8, taskPlanningTools): guard 0/0 — a zero-step
+              // plan rendered NaN% here too. 0 steps → 0% (documented choice, mirrored there).
+              `- **Progress:** ${done}/${bestPlan.steps.length} done, ${inProgress} in progress, ${blocked} blocked (${bestPlan.steps.length === 0 ? 0 : Math.round((done / bestPlan.steps.length) * 100)}%)`,
             ];
             for (const s of bestPlan.steps) {
               lines.push(`  [${s.status}] ${s.index + 1}. ${s.description}${s.note ? ` — note: ${s.note}` : ''}`);
@@ -440,6 +442,16 @@ PARAMS: include_sessions_index (default true), max_chars (hard dossier budget, d
       }
       const headerText = headerLines.join('\n');
 
+      // 🔹 LOW fix 16.12 (FINDING 9): max_chars is now a HARD budget on the emitted dossier_text.
+      // Pre-fix the section loop reserved nothing for the truncation marker and the family notes
+      // were appended unconditionally — the dossier could exceed the declared budget by marker +
+      // notes (the old suite even documented "budget covers sections, not the marker itself").
+      // New flow keeps the pass-1 selection IDENTICAL to pre-fix (same sections included, priority
+      // order untouched), then enforces the cap: (1) the marker is appended only while it fits —
+      // otherwise the body is trimmed to make room, so the marker is never lost AND the cap holds;
+      // (2) notes ride only while they fit; (3) a backstop slice guarantees the cap even when the
+      // header alone exceeds it (schema floor 1000 + a very long project path).
+
       let dossierText = headerText;
       const omitted: string[] = [];
       for (let i = 0; i < sections.length; i++) {
@@ -457,12 +469,33 @@ PARAMS: include_sessions_index (default true), max_chars (hard dossier budget, d
       if (omitted.length > 0) {
         truncated = true;
         const shownNames = sections.filter(s => !omitted.includes(s.name)).map(s => s.name);
-        dossierText += `\n\n… [TRUNCATED at max_chars=${max_chars}: ${shownNames.length} section(s) included, ${omitted.length} omitted — ${omitted.join(', ')}]`;
+        const marker = `… [TRUNCATED at max_chars=${max_chars}: ${shownNames.length} section(s) included, ${omitted.length} omitted — ${omitted.join(', ')}]`;
+        if (dossierText.length + 2 + marker.length <= max_chars) {
+          dossierText += `\n\n${marker}`;
+        } else {
+          // Hard budget: trim the body to make room for the marker instead of letting the dossier
+          // exceed the declared budget. (The trimmed tail is the lowest-priority included section;
+          // the marker below still names everything that was omitted.)
+          const keep = Math.max(0, max_chars - marker.length - 2);
+          dossierText = dossierText.slice(0, keep) + `\n\n${marker}`;
+        }
       }
 
-      // Self-describing family-level notes (missing families are EXPECTED on fresh projects — surfaced, not errored).
+      // Self-describing family-level notes (missing families are EXPECTED on fresh projects — surfaced, not errored)
+      // — appended only while they fit inside the hard budget (FINDING 9; pre-fix unconditional).
       if (sectionNotes.length > 0) {
-        dossierText += `\n\n## Notes\n${sectionNotes.map(n => `- ${n.name}: ${n.note}`).join('\n')}`;
+        const notesBlock = `## Notes\n${sectionNotes.map(n => `- ${n.name}: ${n.note}`).join('\n')}`;
+        if (dossierText.length + 2 + notesBlock.length <= max_chars) {
+          dossierText += `\n\n${notesBlock}`;
+        }
+      }
+
+      // Backstop: guarantee the hard cap even when the body itself exceeds the budget (header alone
+      // at the schema floor). Slice to the cap and carry an explicit note inside it.
+      if (dossierText.length > max_chars) {
+        const capNote = `… [HARD-CAPPED at max_chars=${max_chars}]`;
+        dossierText = dossierText.slice(0, Math.max(0, max_chars - capNote.length - 2)) + `\n\n${capNote}`;
+        truncated = true;
       }
 
       return {

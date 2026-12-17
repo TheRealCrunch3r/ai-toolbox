@@ -75,7 +75,9 @@ export interface PatternScanOptions {
 }
 
 export interface ScanMatch { file: string; line: number; content: string; }
-export interface SkippedEntry { file: string; reason: 'size' | 'line-cap' | 'binary' | 'long-line'; } // DE-STRAngle (16.09): 'regex-timeout' retired with the worker watchdog (no producer remains); 'long-line' = over-long line excluded from eval
+// REVIEW FIX (2026-12-16 M7): 'time-cap' = the wall-clock deadline fired INSIDE the eval loop (mid-file
+// abort) — see scanFileWithLimits. DE-STRAngle (16.09): 'regex-timeout' retired with the worker watchdog.
+export interface SkippedEntry { file: string; reason: 'size' | 'line-cap' | 'binary' | 'long-line' | 'time-cap'; } // 'long-line' = over-long line excluded from eval
 
 export interface PatternScanResult {
   ok: boolean;
@@ -85,8 +87,18 @@ export interface PatternScanResult {
   stats: { filesScanned: number; totalMatches: number; durationMs: number; truncated: boolean };
   aborted?: boolean; // RE-ARM 24.09: true when the PATTERN_SCAN_MAX_RUN_MS deadline OR a HOST signal (user cancel / host timeout) fired mid-scan — matches/skipped are then PARTIAL
   demotedToLiteral?: 'unsafe-regex' | 'invalid-regex';
+  // REVIEW FIX (2026-12-16 M5): effective limits that were CLAMPED to a hard ceiling this call (e.g. a
+  // caller-supplied maxFileSizeBytes above MAX_SCAN_FILE_SIZE_BYTES) — reported, never silently applied.
+  clampedParams?: string[];
   error?: string; // only when ok === false
 }
+
+// REVIEW FIX (2026-12-16 M5): caller-defeatable size ceilings. maxFileSizeBytes previously had NO upper
+// clamp — a caller could pass an arbitrarily huge value (the tool schema only bounded it from BELOW at
+// 1024) and make pattern_scan read unbounded files fully into RAM. Requests above this hard ceiling are
+// clamped down and the clamping is reported via result.clampedParams. (The review also named a
+// 'minFileSize' param — no such parameter exists in this module; maxFileSizeBytes is the only size knob.)
+export const MAX_SCAN_FILE_SIZE_BYTES = 16 * 1024 * 1024; // 16 MB hard ceiling on maxFileSizeBytes
 
 /** Directory names never scanned (build/dep/runtime artifacts). Applied to every call. */
 export const DEFAULT_EXCLUDE_DIRS: readonly string[] = [
@@ -145,12 +157,14 @@ function looksBinary(buf: Buffer, sampleBytes: number): boolean {
   return suspicious / n > 0.05;
 }
 
-interface ScanLimits { maxLines: number; perFileCap: number; lineLenCap: number; sizeLimit: number; totalCap: number; evalLineLen: number; } // DE-STRAngle (16.09): +evalLineLen — deterministic long-line bound replacing time-based watchdogs
+// REVIEW FIX (2026-12-16 M7): exported so the mid-file deadline can be unit-tested directly.
+export interface ScanLimits { maxLines: number; perFileCap: number; lineLenCap: number; sizeLimit: number; totalCap: number; evalLineLen: number; } // DE-STRAngle (16.09): +evalLineLen — deterministic long-line bound replacing time-based watchdogs
 
 export interface FileScanOutcome {
   matches: ScanMatch[];
   skipReason?: 'line-cap' | 'binary'; // 'size' is decided by caller from stat, before read
   longLines?: number; // DE-STRAngle (16.09): over-long lines excluded from eval — caller records ONE skipped('long-line') per affected file
+  timeCap?: boolean; // REVIEW FIX (2026-12-16 M7): the wall-clock deadline fired INSIDE the eval loop — the file was aborted mid-eval with whatever matches it had collected
 }
 
 /**
@@ -164,7 +178,8 @@ export interface FileScanOutcome {
  * cap semantics are unchanged from the worker era (the authoritative global cap is enforced post-scan by patternScan's
  * sort+slice, as before).
  */
-async function scanFileWithLimits(absolutePath: string, relPath: string, rx: RegExp, lim: ScanLimits): Promise<FileScanOutcome> {
+// REVIEW FIX (2026-12-16 M7): exported for tests (mid-file deadline regression suite).
+export async function scanFileWithLimits(absolutePath: string, relPath: string, rx: RegExp, lim: ScanLimits, deadlineAt: number): Promise<FileScanOutcome> {
   const buf = await fs.readFile(absolutePath);
   if (looksBinary(buf, Math.min(8192, buf.length))) return { matches: [], skipReason: 'binary' };
 
@@ -177,6 +192,15 @@ async function scanFileWithLimits(absolutePath: string, relPath: string, rx: Reg
     // Stateless eval copy without the 'g' flag — a global .test() would carry lastIndex across lines and drop matches.
     const evalRx = new RegExp(rx.source, rx.flags.replace(/g/g, ''));
     for (let i = 0; i < scanned && out.length < lim.perFileCap; i++) {
+      // REVIEW FIX (2026-12-16 M7): COOPERATIVE wall-clock gate INSIDE the eval loop. The
+      // PATTERN_SCAN_MAX_RUN_MS timer can only fire between event-loop turns, and this loop is
+      // synchronous — before this fix a single pathological file/regex blocked the worker
+      // INDEFINITELY regardless of the 3 s cap (the timeout bounded the spawn, not the in-eval work).
+      // A Date.now() check per line bounds the in-eval work itself: the file aborts early with the
+      // matches it has, reported as timeCap → skipped('time-cap') + call-level aborted:true.
+      if (Date.now() >= deadlineAt) {
+        return { matches: out, timeCap: true };
+      }
       const line = lines[i];
       if (line.length > lim.evalLineLen) { longLines++; continue; } // deterministic size bound — no timer (DE-STRAngle 16.09)
       if (evalRx.test(line)) {
@@ -205,6 +229,11 @@ async function walkDirectory(rootAbs: string, maxDepth: number, excludeGlobs: re
   interface QEntry { dirAbs: string; rel: string; depth: number; } // depth of THIS directory below root (root = 0)
   const queue: QEntry[] = [{ dirAbs: rootAbs, rel: '', depth: 0 }];
 
+  // REVIEW FIX (2026-12-16 M6): resolve the root ONCE so directory descent can be containment-checked
+  // against the REAL root path (junctions/reparse points resolve through realpath on Windows).
+  let realRootAbs: string | null = null;
+  try { realRootAbs = await fs.realpath(rootAbs); } catch { /* root unresolvable — containment check skipped; the symlink skip below still applies */ }
+
   for (;;) {
     // WALK-ABORT (28.09): the walk phase previously ran to completion with NO deadline check — in directory mode
     // no file boundary exists until the BFS finishes, so a slow-FS/deep-tree walk sailed past PATTERN_SCAN_MAX_RUN_MS
@@ -222,15 +251,23 @@ async function walkDirectory(rootAbs: string, maxDepth: number, excludeGlobs: re
       // A directory matching an exclude glob is pruned whole.
       if (matchesAnyGlobs(excludeGlobs, rel, e.name)) { excluded.add(e.name); continue; }
 
-      let isDir = e.isDirectory();
-      let isFile = e.isFile();
-      if (!isDir && !isFile) {
-        if (e.isSymbolicLink()) {
-          try { const st = await fs.stat(path.join(cur.dirAbs, e.name)); isDir = st.isDirectory(); isFile = st.isFile(); } catch { continue; // broken link — skip
-          }
-        } else { continue; } // sockets/fifos/etc.
-      }
+      // REVIEW FIX (2026-12-16 M6): symlink/junction traversal escaped the scan root — the old code
+      // stat()'d a symlink entry and followed it OUT of the root (reading files / descending dirs the
+      // caller never scoped). readdir(withFileTypes) does NOT follow links, so isSymbolicLink() is the
+      // lstat view: symbolic-link entries are now skipped outright, files and dirs alike.
+      if (e.isSymbolicLink()) continue;
+      const isDir = e.isDirectory();
+      const isFile = e.isFile();
+      if (!isDir && !isFile) continue; // sockets/fifos/etc.
       if (isDir) {
+        // Junction belt-and-braces (Windows): junctions are NOT reported as symbolic links, so also
+        // require the child's realpath to stay inside the root's realpath before descending.
+        if (realRootAbs !== null) {
+          try {
+            const realChild = await fs.realpath(path.join(cur.dirAbs, e.name));
+            if (!(realChild === realRootAbs || realChild.startsWith(realRootAbs + path.sep))) continue; // escapes root — skip
+          } catch { continue; } // unresolvable child — skip
+        }
         // Descend into a child at depth d only while d <= maxDepth → files up to file-depth maxDepth are scanned.
         const child = { dirAbs: path.join(cur.dirAbs, e.name), rel, depth: cur.depth + 1 };
         if (child.depth <= maxDepth) queue.push(child);
@@ -290,6 +327,10 @@ export async function patternScan(options: PatternScanOptions): Promise<PatternS
   // `aborted: true`. disarm() in the finally block releases the timer AND any host-signal listener on EVERY completion path
   // (healthy or aborted) so no stray cap-warn can fire after settle.
   const guard = createGrepGuard(options.abortSignal, PATTERN_SCAN_MAX_RUN_MS, 'pattern_scan');
+  // REVIEW FIX (2026-12-16 M7): absolute deadline for the cooperative IN-EVAL check. The guard's timer
+  // callback cannot run while a synchronous eval loop blocks the event loop, so the loop compares
+  // Date.now() against this same instant itself (see scanFileWithLimits).
+  const deadlineAt = started + PATTERN_SCAN_MAX_RUN_MS;
 
   let rootAbs: string;
   try { rootAbs = path.resolve(process.cwd(), rootRaw); } catch { return { ok: false, matches: [], skipped: [], excludedDirs: [], ...base(), error: `invalid root path: ${rootRaw}` }; }
@@ -325,11 +366,17 @@ export async function patternScan(options: PatternScanOptions): Promise<PatternS
   }
 
   // --- Effective limits ---------------------------------------------------------
+  // REVIEW FIX (2026-12-16 M5): clamp the caller-supplied size ceiling and REPORT the clamping.
+  const clampedParams: string[] = [];
+  const requestedSizeLimit = Math.max(1024, Math.floor(options.maxFileSizeBytes ?? SCAN_DEFAULTS.maxFileSizeBytes));
+  const effectiveSizeLimit = Math.min(requestedSizeLimit, MAX_SCAN_FILE_SIZE_BYTES);
+  if (effectiveSizeLimit < requestedSizeLimit) clampedParams.push('maxFileSizeBytes');
+
   const lim: ScanLimits = {
     maxLines: Math.max(1, Math.floor(options.maxFileLines ?? SCAN_DEFAULTS.maxFileLines)),
     perFileCap: Math.max(1, Math.floor(options.maxMatchesPerFile ?? SCAN_DEFAULTS.maxMatchesPerFile)),
     lineLenCap: Math.max(8, Math.floor(options.matchLineLength ?? SCAN_DEFAULTS.matchLineLength)),
-    sizeLimit: Math.max(1024, Math.floor(options.maxFileSizeBytes ?? SCAN_DEFAULTS.maxFileSizeBytes)),
+    sizeLimit: effectiveSizeLimit,
     totalCap: Math.max(1, Math.floor(options.maxTotalMatches ?? SCAN_DEFAULTS.maxTotalMatches)),
     evalLineLen: Math.max(8, Math.floor(options.maxEvalLineLength ?? SCAN_DEFAULTS.maxEvalLineLength)), // DE-STRAngle (16.09): deterministic long-line bound
   };
@@ -358,10 +405,17 @@ export async function patternScan(options: PatternScanOptions): Promise<PatternS
         if (fst.size > lim.sizeLimit) { skipped.push({ file: t.rel, reason: 'size' }); continue; }
         // DE-STRAngle (16.09): inline host-thread eval inside scanFileWithLimits — no worker dispatch round-trip; the
         // AUTHORITATIVE global cap stays post-scan sort+slice below (unchanged semantics).
-        const outcome = await scanFileWithLimits(t.abs, t.rel, built.rx, lim);
+        // REVIEW FIX (M7): deadlineAt bounds the eval loop ITSELF, not just the file boundaries.
+        const outcome = await scanFileWithLimits(t.abs, t.rel, built.rx, lim, deadlineAt);
         for (const m of outcome.matches) {
           matches.push(m);
           if (matches.length >= lim.totalCap) { truncated = true; break; }
+        }
+        // REVIEW FIX (M7): mid-file wall-cap abort — record the file and stop the whole call (sibling
+        // workers see guard.signal.aborted at their next file boundary; result.aborted is then true).
+        if (outcome.timeCap && !truncated) {
+          skipped.push({ file: t.rel, reason: 'time-cap' });
+          guard.abort();
         }
         // Over-long lines were excluded from eval deterministically — one explicit record per affected file.
         if (!truncated && outcome.longLines) skipped.push({ file: t.rel, reason: 'long-line' });
@@ -394,6 +448,8 @@ export async function patternScan(options: PatternScanOptions): Promise<PatternS
   // HANG-GUARD (05.09): surface a cap/host abort that fired during the scan — partial-results contract, mirrors grep_files' `aborted` field.
   if (guard.signal.aborted) result.aborted = true;
   if (built.demotedToLiteral) result.demotedToLiteral = built.demotedToLiteral;
+  // REVIEW FIX (2026-12-16 M5): report clamped ceilings in the envelope — never apply them silently.
+  if (clampedParams.length > 0) result.clampedParams = clampedParams;
   return result;
 }
 

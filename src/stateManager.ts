@@ -150,10 +150,19 @@ async function updateSessionIndex(projectName: string): Promise<void> {
 // ? CONTAMINATION-FIX Part B export (01.10): readers must resolve the SAME name StateManager uses for its
 // store filename, so they can detect identity drift (frozen construction-time name vs. live CWD) and/or read
 // the correct per-project file instead of a hardcoded one. RESEARCH_session-memory-contamination_2026-10-01 §4.
+/** 🔹 REVIEW FIX (2026-12-16, FINDING 3): the single sanitization rule for project names. The name is consumed
+ * UNSANITIZED as a FILENAME component (getProjectMemoryFilePath → `.${projectName}_memory.msgpack`), so a config
+ * `projectName` containing path separators / `..` / control characters could escape the .session_context dir or
+ * produce a malformed store path. Every consumption point (constructor override + CWD basename fallback) runs
+ * through this rule: lowercase, everything outside [a-z0-9] collapses to '_'. */
+export function sanitizeProjectName(raw: string): string {
+  return raw.toLowerCase().replace(/[^a-z0-9]/g, '_');
+}
+
 export function resolveProjectName(): string {
   const cwd = getWorkingDir();
-  // Extract last directory component as fallback project name
-  return path.basename(cwd).toLowerCase().replace(/[^a-z0-9]/g, '_');
+  // Extract last directory component as fallback project name (sanitized — see sanitizeProjectName above)
+  return sanitizeProjectName(path.basename(cwd));
 }
 
 // 🔹 SPEC-C follow-up (20.09 PM): getPluginMemoryFilePath() REMOVED — its only consumer was the
@@ -487,6 +496,19 @@ export class StateManager {
   // 🔹 P2 #5: Cache for getSizeOfValue() to avoid repeated JSON.stringify on complex objects
   private sizeValueCache = new Map<string, number>();
 
+  // 🔹 REVIEW FIX (2026-12-16, FINDING 2): the size cache is keyed by the FULL JSON string of every measured
+  // object value — pre-fix it grew unboundedly (never pruned on clear()/eviction/import). Capped FIFO: at the
+  // cap the oldest entry is evicted on insert, so memory stays bounded; the cache is also cleared wholesale
+  // on clear()/forceLoad()/importState() where the value set is replaced anyway.
+  private static readonly SIZE_VALUE_CACHE_MAX_ENTRIES = 500;
+
+  // 🔹 REVIEW FIX (2026-12-16, FINDING 1): TOMBSTONES for recently-deleted keys. delete()/clear() remove a key
+  // from RAM while the 500ms debounced flush is still pending — the old key remains ON DISK. If
+  // _rebuildKeysCache() runs inside that window (getAllKeys() → merge), the disk key gets re-added (missing from
+  // RAM) and the pending flush resurrects it. The merge skips tombstoned keys; tombstones are cleared once a
+  // flush completes (disk reflects RAM again) and on forceLoad() (RAM reloaded from disk = disk truth).
+  private deletedKeyTombstones = new Set<string>();
+
   constructor(config?: PluginConfig) {
     this.state = new Map();
     this.runningSize = 0;
@@ -507,7 +529,13 @@ export class StateManager {
     }
     
     const typedConfig = (config ?? {}) as unknown as PluginConfigWithProject;
-    this.currentProjectName = typedConfig.projectName || resolveProjectName();
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 3): sanitize the config override — it flows unsanitized into the
+    // store FILENAME (getProjectMemoryFilePath). Same rule as the CWD-basename fallback; an empty/invalid
+    // override falls back to the live resolution exactly like a missing one.
+    const configuredProjectName = typeof typedConfig.projectName === 'string'
+      ? sanitizeProjectName(typedConfig.projectName)
+      : '';
+    this.currentProjectName = configuredProjectName || resolveProjectName();
 
     const persistenceEnabled = this.persistenceEnabled;
     const stateMap = this.state;
@@ -579,6 +607,9 @@ export class StateManager {
       try {
         await this.ensureReady(); // 🔹 FIX B1: Wait for initial load to settle before serializing (prevents flush-with-incomplete-state)
         await this.saveToFile(); // Single save call — no queuing of multiple saves
+        // 🔹 REVIEW FIX (2026-12-16, FINDING 1): flush COMPLETE — disk now reflects RAM, so the tombstones
+        // guarding against disk resurrection are no longer needed and must not block later legitimate merges.
+        this.deletedKeyTombstones.clear();
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         logger.warn(`Failed to persist state via debounced save: ${message}`);
@@ -650,6 +681,9 @@ export class StateManager {
     this._keysCacheInvalidated = true; // 🔹 P0 #2: Invalidate cache on mutation
     
     const deleted = this.state.delete(key);
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 1): tombstone the key so _rebuildKeysCache()'s disk merge cannot
+    // re-insert it while the debounced flush (which removes it from disk) is still pending.
+    if (deleted) this.deletedKeyTombstones.add(key);
 
     if (deleted && this.persistenceEnabled) {
       void this._queueSave(); // 🔹 P0 #1: Debounced save
@@ -668,16 +702,23 @@ export class StateManager {
       return Array.from(this.state.keys());
     }
 
-    // 🔹 P0 #2: Return cached keys if valid and not expired
-    if (this._keysCacheInvalidated || !this._keysCache) {
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 2): SINGLE-PASS expiry handling. Pre-fix the TTL branch rebuilt the
+    // cache but left `_keysCacheInvalidated` true (the rebuild itself set it), so EVERY following getAllKeys()
+    // took the first branch and reloaded from disk again — entries were reloaded twice per cycle and the TTL
+    // never actually suppressed a disk read. One combined staleness check, one rebuild, one invalidation flip;
+    // mutations (set/delete/clear/importState/forceLoad/evictions) still invalidate explicitly.
+    const cacheStale = this._keysCacheInvalidated
+      || !this._keysCache
+      || Date.now() - (this._lastKeysCacheTime ?? 0) > this.KEYS_CACHE_TTL_MS;
+    if (cacheStale) {
       this._keysCache = await this._rebuildKeysCache();
       this._keysCacheInvalidated = false;
-    } else if (Date.now() - (this._lastKeysCacheTime ?? 0) > this.KEYS_CACHE_TTL_MS) {
-      // Expired — rebuild
-      this._keysCache = await this._rebuildKeysCache();
     }
 
-    return [...this._keysCache]; // Return copy to prevent mutation
+    // 🔹 TS FIX: local reference — TS cannot narrow the `this._keysCache` property through the boolean
+    // gate above (the `?? []` is unreachable by construction: cacheStale covers the null case).
+    const keys = this._keysCache ?? [];
+    return [...keys]; // Return copy to prevent mutation
   }
 
   /** Rebuild the keys cache by reloading from disk and syncing with active state */
@@ -695,6 +736,9 @@ export class StateManager {
     await loadMemoryFile(projectMemoryFile, tempState, 0);
 
     for (const [key, diskEntry] of tempState.entries()) {
+      // 🔹 REVIEW FIX (2026-12-16, FINDING 1): never re-add a key RAM intentionally dropped (delete()/clear()
+      // within the pending-flush window) — otherwise the deleted key resurrects and the flush writes it back.
+      if (this.deletedKeyTombstones.has(key)) continue;
       const ramEntry = this.state.get(key);
       // Keep RAM entry if it's newer (unflushed write), otherwise use disk version
       if (!ramEntry || diskEntry.timestamp > ramEntry.timestamp) {
@@ -704,7 +748,9 @@ export class StateManager {
 
     // Recalculate running size after merge to keep memory tracking accurate
     this.recalculateSize();
-    this._keysCacheInvalidated = true;
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 2): do NOT set `_keysCacheInvalidated = true` here — the caller
+    // (getAllKeys) flips it false right after assigning the fresh cache; setting it here re-armed the
+    // rebuild-on-EVERY-call behavior the single-pass fix removes (double reload per cycle).
     this._lastKeysCacheTime = Date.now();
 
     return Array.from(this.state.keys()); 
@@ -715,6 +761,10 @@ export class StateManager {
    */
   clear(): void {
     this.runningSize = 0;
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 1): tombstone every dropped key — same resurrection hazard as delete()
+    // while the debounced flush is pending. 🔹 FINDING 2: the size cache is worthless after a wholesale clear.
+    for (const key of this.state.keys()) this.deletedKeyTombstones.add(key);
+    this.sizeValueCache.clear();
     this.state.clear();
     this._keysCacheInvalidated = true; // 🔹 P0 #2: Invalidate cache on mutation
 
@@ -900,7 +950,7 @@ export class StateManager {
     } else if (isObject && !(value instanceof Date)) {
       const objKey = JSON.stringify(value);
       size = objKey.length;
-      this.sizeValueCache.set(objKey, size);
+      this._cacheSizeValue(objKey, size);
       return size;
     } else {
       size = 0;
@@ -909,10 +959,20 @@ export class StateManager {
     if (isObject) {
       // Only cache objects that went through the fallback path
       const fallbackKey = JSON.stringify(value);
-      this.sizeValueCache.set(fallbackKey, size);
+      this._cacheSizeValue(fallbackKey, size);
     }
 
     return size;
+  }
+
+  /** 🔹 REVIEW FIX (2026-12-16, FINDING 2): bounded cache insert — FIFO-evict the oldest entry at the cap so
+   * sizeValueCache can never grow unboundedly (Map preserves insertion order). */
+  private _cacheSizeValue(cacheKey: string, size: number): void {
+    if (this.sizeValueCache.size >= StateManager.SIZE_VALUE_CACHE_MAX_ENTRIES) {
+      const oldest = this.sizeValueCache.keys().next().value;
+      if (oldest !== undefined) this.sizeValueCache.delete(oldest);
+    }
+    this.sizeValueCache.set(cacheKey, size);
   }
 
   /**
@@ -975,26 +1035,97 @@ export class StateManager {
 
   /**
    * Import state from JSON string.
+   *
+   * 🔹 REVIEW FIX (2026-12-16, FINDING 1): hardened against the three gaps the regular save path never has —
+   * 1) SHAPE VALIDATION: every record must be a plain object with a string `key` and numeric `timestamp`
+   *    (malformed imports throw with state untouched — same honest-failure contract as set()'s last resort);
+   * 2) SIZE CAP: the same memory_*-only oldest-first eviction contract as set()/setWithTier() is applied to
+   *    the INCOMING set BEFORE commit; an import that cannot fit even after evicting everything evictable
+   *    throws (state byte-for-byte untouched — no partial write);
+   * 3) CACHE INVALIDATION: RAM is replaced wholesale, so the keys cache is dropped/rebuilt and the deletion
+   *    tombstones cleared (the imported set IS the new truth; the queued flush rewrites disk from it).
    */
   importState(jsonString: string): void {
+    let data: StateEntry[];
     try {
-      const data = JSON.parse(jsonString) as StateEntry[];
-      this.state.clear();
-      this.runningSize = 0;
-      for (const entry of data) {
-        this.state.set(entry.key, entry);
-        this.runningSize += this.getSizeOfValue(entry.value);
+      const parsed: unknown = JSON.parse(jsonString);
+      if (!Array.isArray(parsed)) {
+        throw new Error('imported payload is not an array of state entries');
       }
-
-      if (this.persistenceEnabled) {
-        void this._queueSave().catch((err: unknown) => { // 🔹 P0 #1: Debounced save
-          const msg = err instanceof Error ? err.message : String(err);
-          logger.warn(`Failed to persist state import: ${msg}`);
-        });
-      }
+      data = parsed as StateEntry[];
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(`Failed to import state: ${message}`);
+    }
+
+    // 🔹 FINDING 1 (shape): validate BEFORE any mutation — malformed entries reject the whole import.
+    const incoming = new Map<string, StateEntry>();
+    for (const entry of data) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)
+        || typeof entry.key !== 'string'
+        || typeof entry.timestamp !== 'number' || !Number.isFinite(entry.timestamp)) {
+        throw new Error('Failed to import state: malformed entry (requires string key + numeric timestamp)');
+      }
+      incoming.set(entry.key, {
+        key: entry.key,
+        value: entry.value,
+        timestamp: entry.timestamp,
+        ...(entry._origin !== undefined ? { _origin: entry._origin } : {}),
+      });
+    }
+
+    // Size cache first (it is a cache, not state — dropping it pre-throw is harmless), then measure + plan.
+    this.sizeValueCache.clear();
+    const sizes = new Map<string, number>();
+    let projected = 0;
+    for (const [key, entry] of incoming) {
+      const s = this.getSizeOfValue(entry.value);
+      sizes.set(key, s);
+      projected += s;
+    }
+
+    // 🔹 FINDING 1 (size cap): identical eviction predicate to _planOldestEvictable — memory_* only,
+    // oldest-first, ties broken by key — applied to the incoming set. Plan-then-commit: nothing is mutated
+    // until the projected size provably fits.
+    const evictKeys = new Set<string>();
+    if (projected > this.maxSize) {
+      const victims = Array.from(incoming.values())
+        .filter(e => e.key.startsWith('memory_'))
+        .sort((a, b) => a.timestamp - b.timestamp || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      for (const victim of victims) {
+        if (projected <= this.maxSize) break;
+        projected -= sizes.get(victim.key) ?? 0;
+        evictKeys.add(victim.key);
+      }
+    }
+    if (projected > this.maxSize) {
+      throw new Error(`Failed to import state: size exceeds maximum (${this.maxSize} bytes) even after evicting evictable records.`);
+    }
+
+    // Commit — state untouched above this point on every failure path.
+    this.state.clear();
+    this.runningSize = 0;
+    // 🔹 FINDING 1: RAM replaced wholesale — stale tombstones would block legitimate later merges of the
+    // imported keys, and the queued flush makes disk reflect the import.
+    this.deletedKeyTombstones.clear();
+    for (const [key, entry] of incoming) {
+      if (evictKeys.has(key)) continue;
+      this.state.set(key, entry);
+      this.runningSize += sizes.get(key) ?? 0;
+    }
+    if (evictKeys.size > 0) {
+      logger.warn(`[StateManager.importState] Import near cap (${this.maxSize} bytes): dropped ${evictKeys.size} evictable incoming record(s).`);
+    }
+
+    // 🔹 FINDING 1 (cache): the key cache describes the OLD RAM set — force a rebuild on next read.
+    this._keysCache = null;
+    this._keysCacheInvalidated = true;
+
+    if (this.persistenceEnabled) {
+      void this._queueSave().catch((err: unknown) => { // 🔹 P0 #1: Debounced save
+        const msg = err instanceof Error ? err.message : String(err);
+        logger.warn(`Failed to persist state import: ${msg}`);
+      });
     }
   }
 
@@ -1020,6 +1151,8 @@ export class StateManager {
    */
   async forceSave(): Promise<void> {
     await this.saveToFile();
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 1): a forced save is a completed flush — disk reflects RAM now.
+    this.deletedKeyTombstones.clear();
   }
 
   /**
@@ -1034,7 +1167,15 @@ export class StateManager {
     
     this.state.clear();
     this.runningSize = 0;
-    
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 1+2): forceLoad makes RAM == disk (no pending flush) — stale tombstones
+    // would block legitimate re-loads of disk keys, and the size cache refers to the dropped value set.
+    this.deletedKeyTombstones.clear();
+    this.sizeValueCache.clear();
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 1): RAM replaced wholesale — the keys cache describes the OLD set;
+    // force a rebuild on the next getAllKeys() instead of serving pre-reload keys.
+    this._keysCache = null;
+    this._keysCacheInvalidated = true;
+
     if (projectMemoryFile && await fs.access(projectMemoryFile).then(() => true).catch(() => false)) {
       await loadMemoryFile(projectMemoryFile, this.state, 0);
     } else {
@@ -1042,6 +1183,30 @@ export class StateManager {
     }
 
     this.recalculateSize();
+
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 1): enforce the same size cap as the save path AFTER the reload —
+    // a store persisted under a LARGER earlier cap (or a cap lowered via config) must not sit over budget.
+    // Same memory_*-only oldest-first eviction contract; best-effort (a load must never throw — disk is the
+    // truth being served), so an unfixable overflow is logged loudly instead of failing the reload.
+    if (this.runningSize > this.maxSize) {
+      const victims = Array.from(this.state.values())
+        .filter(e => e.key.startsWith('memory_'))
+        .sort((a, b) => a.timestamp - b.timestamp || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+      let evicted = 0;
+      for (const victim of victims) {
+        if (this.runningSize <= this.maxSize) break;
+        const current = this.state.get(victim.key);
+        if (!current || current !== victim) continue;
+        this.state.delete(victim.key);
+        this.runningSize -= this.getSizeOfValue(victim.value);
+        evicted++;
+      }
+      if (this.runningSize > this.maxSize) {
+        logger.warn(`[StateManager.forceLoad] Loaded store (${this.runningSize} bytes) exceeds cap (${this.maxSize}) and evictable records cannot fix it — serving as-is; next save will enforce the cap.`);
+      } else if (evicted > 0) {
+        logger.warn(`[StateManager.forceLoad] Loaded store exceeded cap (${this.maxSize} bytes): evicted ${evicted} oldest evictable record(s).`);
+      }
+    }
   }
 
   /**

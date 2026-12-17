@@ -91,6 +91,10 @@ export interface ContinuityGuardView {
     messagesToSummarize: ReadonlyArray<Record<string, unknown>>,
     opts?: { fallbackModelId?: string },
   ): Promise<SessionSummaryData | null>;
+  /** 🔹 REVIEW FIX (2026-12-16, FINDING 3): read-and-clear overflow probe — the real ContextGuard exposes this so
+   *  the resolve-never-throws generator can still signal engine context-overflow. Optional in the structural view:
+   *  hermetic mocks without it simply skip the null+marker backoff arm (thrown-error path stays independent). */
+  wasLastContinuityOverflow?(): boolean;
 }
 
 /** Caller-side wiring for auto-checkpoint triggers: the live turn's messages + model id exist ONLY at trigger sites. */
@@ -100,7 +104,11 @@ export interface AutoCheckpointFullSummaryOpts {
 }
 
 export const AutoTrackConfigSchema = z.object({
-  autoTrackingEnabled: z.boolean().default(false),
+  // 🔹 REVIEW FIX (16.12, LOW — default contradiction): this default was `false` while the constructor default AND
+  // config.ts DEFAULT_CONFIG were `true` — a config parsed through THIS schema silently disabled auto-tracking.
+  // Aligned to the constructor value (source of truth; pinned by tests/autoTracker.test.ts "undefined/null config
+  // values with defaults" → autoTrackingEnabled === true).
+  autoTrackingEnabled: z.boolean().default(true),
   autoTrackTokenThreshold: z.number().min(10).max(100).default(75),
   autoTrackDecisions: z.boolean().default(true),
   autoTrackCompletions: z.boolean().default(true),
@@ -191,6 +199,11 @@ export class AutoTracker {
   // predict can overlap a later evaluation — two full-transcript predicts from THIS plugin, racing any concurrent
   // ctx-zipper reply predict on the engine's KV cache. While in flight, overlapping evaluations skip (the hysteresis
   // floor + next tool result re-evaluate naturally); nothing is lost because the telemetry checkpoint already wrote.
+  // 🔹 REVIEW FIX (16.12, M-3 — TOCTOU): the flag is now CLAIMED SYNCHRONOUSLY at the top of guardMidLoopThreshold()'s
+  // firing path (after the last early-return check, before the first await) and released in its try/finally — pre-fix
+  // it was set only inside autoSaveSessionMemory()'s predict branch, so a second evaluation starting during the
+  // earlier flush/save awaits saw it false and ran anyway. autoSaveSessionMemory() keeps its own inner set/release
+  // for the checkAndSaveTokenThreshold() caller (both are idempotent; see guardMidLoopThreshold() at the claim site).
   private _continuityInFlight = false;
 
   // 🔹 FIX-A-RACE backoff (13.12): epoch-ms until which guardMidLoopThreshold() must not fire again after a
@@ -364,6 +377,9 @@ export class AutoTracker {
 
   // UNIFIED LANGUAGE v2 (step 4): language of the LAST rendered warning — a locale SET drift while that warning is
   // still pending gets one console.warn per cycle (flag cleared in onContextCompressed() / resetCounter()).
+  // 🔹 REVIEW FIX (16.12, LOW — dead field): this was declared but NEVER assigned, so the drift check below always
+  // compared against '' (the warn could fire for a same-language re-render and never for a real drift). It is now
+  // assigned at the warning-issue site: rtLang in the runtimeTexts branch, 'en' for the legacy English literal.
   private lastWarningLanguage = '';
   private _localeDriftWarned = false;
 
@@ -427,8 +443,10 @@ export class AutoTracker {
         console.warn(`[AutoTracker] [UL-v2] Locale drift while a checkpoint warning is still pending (${this.lastWarningLanguage} → ${rtLang}) — the pending text keeps its original language until consumed`);
         this._localeDriftWarned = true; // one warn per cycle (cleared in onContextCompressed() / resetCounter())
       }
+      this.lastWarningLanguage = rtLang; // 🔹 REVIEW FIX (16.12, LOW — dead field): record THIS warning's language for the next drift check
     } else {
       warning = `⚠️ SESSION WARNING: You have reached ${usagePercentage.toFixed(0)}% of your token limit. It is highly recommended to save session memory before continuing.\n\nAuto-tracked events in buffer (will be saved with checkpoint): ${bufferedCount}\n\nDo you want to proceed with a context save? Reply '${this.confirmationWords.yes}' to trigger the session memory save, or '${this.confirmationWords.no}' to continue.`;
+      this.lastWarningLanguage = 'en'; // legacy literal below is English (runtimeTexts absent → English bundle by contract)
     }
 
     this.pendingCheckpointWarning = warning;
@@ -553,30 +571,46 @@ export class AutoTracker {
       return { fired: false };
     }
 
-    console.log(`[AutoTracker] [CHECKPOINT] ${threshold}% token threshold reached mid-loop (~${usagePercentage.toFixed(1)}% usage, ${baselineTokens} + ${deltaEstTokens} delta / ${maxTokens}) — notifying user on next message`);
-    this._midLoopGuardedAt = cumulative;
+    // 🔹 REVIEW FIX (16.12, M-3 — TOCTOU in _continuityInFlight): claim the serialization flag SYNCHRONOUSLY
+    // here — after the LAST early-return check and BEFORE the first await below. Pre-fix the flag was only set
+    // inside autoSaveSessionMemory()'s full-summary branch, i.e. AFTER the flush and the telemetry-addEntry
+    // awaits; a second fire-and-forget guardMidLoopThreshold() (toolsProvider fires one after EVERY tool result)
+    // starting during those awaits saw the flag still false and issued a second full-transcript predict — the
+    // exact overlap the FIX-A-RACE docblock promises to prevent. The try/finally releases it on EVERY exit path,
+    // including the telemetry-only save where the inner set/release never runs (without the finally the flag
+    // would stick and every later evaluation would defer forever). The inner set/release inside
+    // autoSaveSessionMemory() stays for the checkAndSaveTokenThreshold() caller; both releases are idempotent,
+    // and no await remains between the inner release and this finally, so no window reopens. Backoff/hysteresis
+    // defers above return BEFORE the claim — nothing to release on those paths.
+    this._continuityInFlight = true;
+    try {
+      console.log(`[AutoTracker] [CHECKPOINT] ${threshold}% token threshold reached mid-loop (~${usagePercentage.toFixed(1)}% usage, ${baselineTokens} + ${deltaEstTokens} delta / ${maxTokens}) — notifying user on next message`);
+      this._midLoopGuardedAt = cumulative;
 
-    // Flush buffered tracked actions together with the snapshot (same pairing as checkAndSaveTokenThreshold).
-    const flushedCount = await this.flushActionsToMemory();
-    if (flushedCount > 0) {
-      debugLog('[MIDLOOP]', `Flushed ${flushedCount} buffered action(s)`);
+      // Flush buffered tracked actions together with the snapshot (same pairing as checkAndSaveTokenThreshold).
+      const flushedCount = await this.flushActionsToMemory();
+      if (flushedCount > 0) {
+        debugLog('[MIDLOOP]', `Flushed ${flushedCount} buffered action(s)`);
+      }
+
+      const saveResult = await this.autoSaveSessionMemory(cumulative, maxTokens, this.messageCount, opts);
+      if (saveResult.saved) {
+        // 🔹 FIX-A (09.10, owner GO): arm the one-shot user-visible notice HERE — previously only the console.log below
+        // promised "notified on next message" while no state carried that across turns, so a crossing followed by usage
+        // dropping below threshold (compression / context-window increase) was never mentioned to the owner. Rendered +
+        // consumed once via takePendingMidLoopNotice() in preprocess(); see its docblock for the one-shot contract.
+        this._pendingMidLoopNotice = { usagePercent: usagePercentage, sessionId: saveResult.sessionId }; // raw number — toFixed(1) applied at render time in takePendingMidLoopNotice()
+        console.log(`[AutoTracker] [CHECKPOINT] threshold marker saved (${saveResult.sessionId}) — user will be notified on next message (FIX-A notice armed)`);
+        return { fired: true, saved: true, sessionId: saveResult.sessionId };
+      }
+
+      // Save failed — roll the guard back to "not yet guarded" (0): an immediate retry must behave like the FIRST crossing. F2 note: rolling back only to baselineTokens−1 would leave _midLoopGuardedAt > 0 and let the hysteresis floor swallow the retry until further +4k-tok growth — defeating the rollback's purpose.
+      console.error('[AutoTracker] [CHECKPOINT] Mid-loop snapshot FAILED — will retry on next evaluation (guard reset to first-crossing)');
+      this._midLoopGuardedAt = 0;
+      return { fired: true, saved: false };
+    } finally {
+      this._continuityInFlight = false; // always release — saved / failed / thrown, no path may leave the flag stuck
     }
-
-    const saveResult = await this.autoSaveSessionMemory(cumulative, maxTokens, this.messageCount, opts);
-    if (saveResult.saved) {
-      // 🔹 FIX-A (09.10, owner GO): arm the one-shot user-visible notice HERE — previously only the console.log below
-      // promised "notified on next message" while no state carried that across turns, so a crossing followed by usage
-      // dropping below threshold (compression / context-window increase) was never mentioned to the owner. Rendered +
-      // consumed once via takePendingMidLoopNotice() in preprocess(); see its docblock for the one-shot contract.
-      this._pendingMidLoopNotice = { usagePercent: usagePercentage, sessionId: saveResult.sessionId }; // raw number — toFixed(1) applied at render time in takePendingMidLoopNotice()
-      console.log(`[AutoTracker] [CHECKPOINT] threshold marker saved (${saveResult.sessionId}) — user will be notified on next message (FIX-A notice armed)`);
-      return { fired: true, saved: true, sessionId: saveResult.sessionId };
-    }
-
-    // Save failed — roll the guard back to "not yet guarded" (0): an immediate retry must behave like the FIRST crossing. F2 note: rolling back only to baselineTokens−1 would leave _midLoopGuardedAt > 0 and let the hysteresis floor swallow the retry until further +4k-tok growth — defeating the rollback's purpose.
-    console.error('[AutoTracker] [CHECKPOINT] Mid-loop snapshot FAILED — will retry on next evaluation (guard reset to first-crossing)');
-    this._midLoopGuardedAt = 0;
-    return { fired: true, saved: false };
   }
 
   /**
@@ -624,6 +658,11 @@ export class AutoTracker {
     debugLog('[FLUSH]', `Starting flush of ${preFlushCount} action(s)`);
 
     let savedCount = 0;
+    // 🔹 REVIEW FIX (16.12, M-2 — FLUSH DATA LOSS): the splice above removes the WHOLE buffer before any
+    // I/O. Pre-fix, if addEntry threw mid-loop the catch only logged — every remaining flushed action was
+    // silently and permanently discarded. `loopStarted` distinguishes a mid-loop entry failure from a
+    // storage-CONSTRUCTION failure (nothing attempted yet → the entire batch must be re-queued).
+    let loopStarted = false;
 
     try {
       // Use injected storage manager for testing, otherwise pre-resolved module
@@ -640,6 +679,7 @@ export class AutoTracker {
         storage = new ContextStorageManager();
       }
 
+      loopStarted = true;
       for (const action of flushed) {
         await storage.addEntry({
           id: `ctx_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
@@ -650,13 +690,24 @@ export class AutoTracker {
           content: `Auto-detected ${action.type}: "${action.content}"\nConfidence: ${(action.confidence * 100).toFixed(0)}%\nOriginal context: "${action.originalMessage.slice(0, 200)}"`,
           tags: ['auto_track', action.type],
         });
-        savedCount++;
+        savedCount++; // 🔹 savedCount === index of the NEXT unsaved entry on failure (entries are saved in order)
       }
 
       debugLog('[FLUSH]', `Completed: ${savedCount}/${preFlushCount} actions flushed to persistent memory`);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      console.error(`[AutoTracker] [FLUSH] Failed: ${message}`);
+      // 🔹 REVIEW FIX (16.12, M-2): re-queue the unsaved tail so the NEXT flush retries it — no silent loss.
+      // Mid-loop failure: entries [0, savedCount) are persisted; the entry at index savedCount THREW → drop
+      // that one (a persistently failing entry must not retry-loop forever) and keep everything after it.
+      // Pre-loop failure (storage construction / module not loaded): nothing was attempted → re-queue all.
+      const requeue = loopStarted ? flushed.slice(savedCount + 1) : flushed;
+      if (requeue.length > 0) {
+        // Re-queued (older) actions go back IN FRONT of anything detected during the failed flush — chronological order preserved.
+        this.actionBuffer.unshift(...requeue);
+        console.error(`[AutoTracker] [FLUSH] Failed: ${message} — ${savedCount}/${preFlushCount} saved, ${requeue.length} unsaved action(s) re-queued for retry`);
+      } else {
+        console.error(`[AutoTracker] [FLUSH] Failed: ${message}`);
+      }
     } finally {
       // 🔹 Always reset guard, even on failure
       this.isFlushing = false;
@@ -677,6 +728,15 @@ export class AutoTracker {
   ): Promise<{ saved: boolean; sessionId?: string }> {
     if (!this.config.autoTrackingEnabled) {
       debugLog('[CHECKPOINT]', 'Skipped: autoTracking disabled');
+      return { saved: false };
+    }
+
+    // 🔹 REVIEW FIX (16.12, LOW — missing maxTokens guard): zero/negative maxTokens produced a meaningless usage
+    // percentage (Infinity/NaN) and STILL persisted a garbage checkpoint titled "(Infinity% tokens used)" when a
+    // caller reached this method directly. Same guard shape as checkTokenThreshold()/checkAndGeneratePrompt()/
+    // guardMidLoopThreshold(); all three guarded entry points already filter, so existing flows are unchanged.
+    if (!maxTokens || maxTokens <= 0) {
+      debugLog('[CHECKPOINT]', `Skipped: invalid maxTokens (${maxTokens}) — usage percentage would be meaningless`);
       return { saved: false };
     }
 
@@ -748,6 +808,15 @@ export class AutoTracker {
               } else {
                 // Generator returned null → SKIP persistence entirely; boilerplate must never overwrite a real session summary.
                 debugLog('[CHECKPOINT]', `generateSessionContinuity() returned null — canonical summary slot left untouched (telemetry ${entryId} only)`);
+                // 🔹 REVIEW FIX (2026-12-16, FINDING 3): the PRODUCTION ContextGuard NEVER throws — its catch-all
+                // converts engine context-overflow into `return null`, so the thrown-error backoff in the catch below
+                // is dead in production (tests reached it only via injected rejecting generators). Arm the SAME
+                // backoff when the generator returned null AND the guard recorded an overflow for this attempt —
+                // wasLastContinuityOverflow() is read-and-clear; guards without the method (hermetic mocks) skip.
+                if (typeof guard.wasLastContinuityOverflow === 'function' && guard.wasLastContinuityOverflow()) {
+                  this._midLoopOverflowBackoffUntil = Date.now() + MID_LOOP_OVERFLOW_BACKOFF_MS;
+                  console.warn(`[AutoTracker] [CHECKPOINT] Continuity generation hit engine context overflow (guard recorded null) — backing off ${MID_LOOP_OVERFLOW_BACKOFF_MS / 1000}s before the next mid-loop evaluation (checkpoint entry still saved)`);
+                }
               }
             } catch (summaryError) {
               // Non-fatal: a summary failure must never fail the checkpoint itself.
@@ -784,34 +853,53 @@ export class AutoTracker {
     messageCount?: number,
     opts?: AutoCheckpointFullSummaryOpts, // ARC-C full-summary wiring (owner request 05.12) — forwarded to autoSaveSessionMemory() below
   ): Promise<{ triggered: boolean; saved: boolean; sessionId?: string }> {
+    // 🔹 REVIEW FIX (16.12, LOW — checkpoint/mid-loop overlap): this path never consulted _continuityInFlight, so a
+    // user-message checkpoint could issue a full-transcript predict WHILE an in-flight mid-loop predict was running
+    // (and symmetrically: its own predict only claimed the flag inside autoSaveSessionMemory()'s summary branch —
+    // AFTER the flush awaits — leaving the early window unserialized against a fire-and-forget mid-loop guard).
+    // DEFER before the FSM transition, mirroring guardMidLoopThreshold()'s defer semantics: nothing is consumed,
+    // the crossing is re-evaluated on the next call, and nothing is lost because the in-flight mid-loop checkpoint
+    // already wrote its own telemetry entry. The claim/release around the body mirrors the M-3 synchronous-claim
+    // discipline (inner set/release in autoSaveSessionMemory() stays — both releases are idempotent, and no await
+    // remains between the inner release and this finally, so no window reopens).
+    if (this._continuityInFlight) {
+      debugLog('[CHECKANDSAVE]', 'Continuity predict in flight — deferring checkpoint evaluation (mirrors guardMidLoopThreshold defer)');
+      return { triggered: false, saved: false };
+    }
+
     const thresholdTriggered = this.checkTokenThreshold(currentTokens, maxTokens);
 
     if (!thresholdTriggered) {
       return { triggered: false, saved: false };
     }
 
-    // Threshold triggered — flush buffered actions and save session memory
-    debugLog('[CHECKANDSAVE]', 'Threshold triggered — proceeding to checkpoint');
-    
-    // Flush any buffered actions as part of the checkpoint save
-    const flushedCount = await this.flushActionsToMemory();
-    if (flushedCount > 0) {
-      debugLog('[CHECKANDSAVE]', `Flushed ${flushedCount} buffered action(s)`);
-    }
+    this._continuityInFlight = true; // claim synchronously before the first await (M-3 discipline)
+    try {
+      // Threshold triggered — flush buffered actions and save session memory
+      debugLog('[CHECKANDSAVE]', 'Threshold triggered — proceeding to checkpoint');
+      
+      // Flush any buffered actions as part of the checkpoint save
+      const flushedCount = await this.flushActionsToMemory();
+      if (flushedCount > 0) {
+        debugLog('[CHECKANDSAVE]', `Flushed ${flushedCount} buffered action(s)`);
+      }
 
-    const msgCount = messageCount ?? 0;
-    const saveResult = await this.autoSaveSessionMemory(currentTokens, maxTokens, msgCount, opts);
+      const msgCount = messageCount ?? 0;
+      const saveResult = await this.autoSaveSessionMemory(currentTokens, maxTokens, msgCount, opts);
 
-    if (saveResult.saved) {
-      debugLog('[CHECKANDSAVE]', 'Checkpoint saved successfully — transitioning to CONFIRMED');
-      // FSM: THRESHOLD_REACHED → CONFIRMED (checkpoint completed)
-      this.transitionTo(AutoTrackState.CONFIRMED, 'auto_checkpoint_saved');
-      return { triggered: true, saved: true, sessionId: saveResult.sessionId };
-    } else {
-      console.error(`[AutoTracker] [CHECKANDSAVE] Checkpoint failed — transitioning to DECLINED`);
-      // FSM: THRESHOLD_REACHED → DECLINED (save failed, treat as declined)
-      this.transitionTo(AutoTrackState.DECLINED, 'auto_checkpoint_failed');
-      return { triggered: true, saved: false };
+      if (saveResult.saved) {
+        debugLog('[CHECKANDSAVE]', 'Checkpoint saved successfully — transitioning to CONFIRMED');
+        // FSM: THRESHOLD_REACHED → CONFIRMED (checkpoint completed)
+        this.transitionTo(AutoTrackState.CONFIRMED, 'auto_checkpoint_saved');
+        return { triggered: true, saved: true, sessionId: saveResult.sessionId };
+      } else {
+        console.error(`[AutoTracker] [CHECKANDSAVE] Checkpoint failed — transitioning to DECLINED`);
+        // FSM: THRESHOLD_REACHED → DECLINED (save failed, treat as declined)
+        this.transitionTo(AutoTrackState.DECLINED, 'auto_checkpoint_failed');
+        return { triggered: true, saved: false };
+      }
+    } finally {
+      this._continuityInFlight = false; // always release — saved / failed / thrown, no path may leave the flag stuck
     }
   }
 
@@ -916,10 +1004,18 @@ export class AutoTracker {
     if (!match) return text.slice(0, 200);
 
     // Get context around the match (up to end of sentence)
-    const startPos = Math.max(0, (match as RegExpExecArray).index - 50);
-    const endPos = text.indexOf('.', match[0].length) + 1;
-    
-    return text.slice(startPos, endPos || startPos + 200).trim();
+    // 🔹 REVIEW FIX (16.12, LOW — wrong indexOf base): the sentence-ending '.' was searched from match[0].LENGTH
+    // instead of the match's END position (match.index + match[0].length). For a match late in the text whose own
+    // length exceeded the match index, the search restarted in EARLIER text and persisted the WRONG sentence (e.g.
+    // "We finished the setup. Then I decided to switch databases." persisted the first sentence for the 'decided'
+    // match). No '.' after the match → 200 chars from startPos (the old code relied on indexOf's -1 + 1 === 0 being
+    // falsy — made explicit here, same result).
+    const matchIndex = (match as RegExpExecArray).index;
+    const startPos = Math.max(0, matchIndex - 50);
+    const dotIdx = text.indexOf('.', matchIndex + match[0].length);
+    const endPos = dotIdx >= 0 ? dotIdx + 1 : startPos + 200;
+
+    return text.slice(startPos, endPos).trim();
   }
 
   /**
@@ -937,6 +1033,11 @@ export class AutoTracker {
     this._localeDriftWarned = false; // UNIFIED LANGUAGE v2 (step 4): one drift warn per cycle — new session re-arms it
     this.lastWarningLanguage = '';
     this._midLoopGuardedAt = 0; // FIX #20 A2 — new session, guard re-arms from zero
+    // 🔹 REVIEW FIX (16.12, LOW): a new session must NOT carry over a mid-loop crossing notice armed in the previous
+    // one — pre-fix the notice survived resetCounter() and preprocess() injected the stale "previous turn" text into
+    // the fresh session's first message. (onContextCompressed() deliberately does NOT clear it — pinned by
+    // tests/fixA_midLoopNotice.test.ts "survives onContextCompressed()".)
+    this._pendingMidLoopNotice = null;
     debugLog('[RESET]', 'Message counter reset');
     // Also reset FSM to IDLE on new session
     if (this.currentState !== AutoTrackState.IDLE) {

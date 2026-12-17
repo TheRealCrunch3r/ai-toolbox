@@ -92,14 +92,29 @@ function stateFilePath(): string {
   return path.join(getDataDir(), STATE_FILE_NAME);
 }
 
-/** Read cached state; ANY I/O or parse failure degrades to a fresh empty state (never throws). */
+/** Read cached state; ANY I/O or parse failure degrades to a fresh empty state (never throws).
+ *
+ * 🔹 REVIEW FIX (2026-12-16, FINDING 5+6): every field is validated on read — the file is hand-editable
+ * and can be corrupted by a torn write, and consumers previously trusted the parsed shape. A corrupted
+ * `dismissed` (e.g. a bare string instead of string[]) made hasBeenDismissed()'s `.some()` throw, which
+ * propagated out of getUpdateStatus() and violated the module's never-throws contract. Each field falls
+ * back to "absent" on a type mismatch; non-string elements inside `dismissed` are filtered out. */
 function loadState(): UpdateState {
   try {
     const raw = fs.readFileSync(stateFilePath(), 'utf8');
     const parsed: unknown = JSON.parse(raw);
-    // All UpdateState fields are optional, so the narrowed plain object is structurally assignable without an assertion.
-    if (parsed !== null && typeof parsed === 'object') return parsed;
-    return {};
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const o = parsed as Record<string, unknown>;
+    return {
+      latestVersion: typeof o.latestVersion === 'string' ? o.latestVersion : undefined,
+      url: typeof o.url === 'string' ? o.url : undefined,
+      checkedAt: typeof o.checkedAt === 'number' && Number.isFinite(o.checkedAt) ? o.checkedAt : undefined,
+      dismissed: Array.isArray(o.dismissed)
+        ? o.dismissed.filter((d): d is string => typeof d === 'string' && d.length > 0)
+        : undefined,
+      notifiedVersion: typeof o.notifiedVersion === 'string' ? o.notifiedVersion : undefined,
+      toastDispatchedVersion: typeof o.toastDispatchedVersion === 'string' ? o.toastDispatchedVersion : undefined,
+    };
   } catch {
     return {}; // missing/corrupt state file is the normal fresh-install case — not even worth a warn
   }

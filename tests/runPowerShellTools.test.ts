@@ -54,7 +54,7 @@ function makeFakeProc(opts: { stdoutText?: string; stderrText?: string; exitCode
   const proc: Record<string, unknown> = {
     pid: 424242,
     kill: jest.fn(),
-    stdin: { write: jest.fn(), end: jest.fn() },
+    stdin: { on: jest.fn(), write: jest.fn(), end: jest.fn() }, // 16.12: safeSpawn attaches an 'error' listener (stdin EPIPE crash fix)
     stdout: {
       on: (ev: string, cb: (d: Buffer) => void) => {
         if (ev === 'data' && stdoutText) setImmediate(() => cb(Buffer.from(stdoutText)));
@@ -351,7 +351,7 @@ describe('run_powershell', () => {
         const proc: Record<string, unknown> = {
           pid: 987654,
           kill: jest.fn(),
-          stdin: { write: jest.fn(), end: jest.fn() },
+          stdin: { on: jest.fn(), write: jest.fn(), end: jest.fn() }, // 16.12: safeSpawn attaches an 'error' listener (stdin EPIPE crash fix)
           stdout: { on: (ev: string, cb: (d: Buffer) => void) => { if (ev === 'data') dataHandler = cb; } },
           stderr: { on: () => {} },
           on: () => proc as never, // swallow close/error — the timeout is the authoritative settle here

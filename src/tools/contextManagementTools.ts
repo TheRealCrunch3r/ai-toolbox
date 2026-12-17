@@ -1634,8 +1634,19 @@ export class ProjectRegistryManager {
       .slice(0, maxResults);
   }
 
-  /** Get context storage path for a specific project */
-  async getContextStoragePath(workingDirPath: string): Promise<string | null> {
+  /** Get context storage path for a specific project.
+   * 🔹 REVIEW FIX (16.12, M-1): the plugin-root fallback resolves INTO the plugin/install directory —
+   * wiped on every `lms dev --install` (REG-MOVE, FIX #29 incident) and the same place FIX #24 forbids
+   * writing user content to (sessions.json — see SessionIndexManager.save()). Callers that will make the returned path a WRITE
+   * target (switch_context repoints ContextStorageManager.workingDirPath at it) MUST pass
+   * `{ allowPluginRootFallback: false }` so a project without its own store reports not-found instead of
+   * silently redirecting every later write into the install dir. Read-side callers keep the default
+   * (fallback allowed) — legacy plugin-root entries remain reachable for reads. */
+  async getContextStoragePath(
+    workingDirPath: string,
+    opts?: { allowPluginRootFallback?: boolean },
+  ): Promise<string | null> {
+    const allowPluginRootFallback = opts?.allowPluginRootFallback !== false;
     // Return the working directory's session_context path if it exists
     const localContextPath = path.join(workingDirPath, '.session_context', '.ai_toolbox_memory.msgpack');
     
@@ -1644,6 +1655,11 @@ export class ProjectRegistryManager {
       console.log(`[ProjectRegistry.getContextStoragePath] Found context storage for project: ${localContextPath}`);
       return localContextPath;
     } catch {
+      // 🔹 REVIEW FIX (16.12, M-1): write-target callers must never land on the plugin-root store
+      if (!allowPluginRootFallback) {
+        console.log(`[ProjectRegistry.getContextStoragePath] No project-local store for ${workingDirPath} — plugin-root fallback REFUSED (write-target caller)`);
+        return null;
+      }
       // Try plugin root fallback (legacy entries only)
       const fallbackPath = path.join(path.resolve(__dirname, '..'), '.session_context', '.ai_toolbox_memory.msgpack');
       try {
@@ -2252,42 +2268,50 @@ WHEN TO USE:
     implementation: async () => {
       try {
         const wd = getWorkingDir();
-        const localPath = path.join(wd, '.session_context', '.ai_toolbox_memory.msgpack');
+        // 🔹 REVIEW FIX (2026-12-16 Finding 1): StateManager persists memory_*/session_summary records to the
+        // PER-PROJECT file .<projectName>_memory.msgpack (stateManager.ts getMemoryFilePath — "Use project-specific
+        // filename instead of hardcoded .ai_toolbox_memory.msgpack"). The hardcoded .ai_toolbox_memory.msgpack is
+        // the context-store (CSM) file and holds NO memory_* records, so the old single-candidate check found
+        // nothing for essentially every project AND early-returned an empty envelope instead of falling through
+        // to the plugin-root/RAM fallbacks where facts actually live. Mirror get_session_summary's disk-fallback
+        // resolution: project-specific path FIRST (same sanitization as resolveProjectName), legacy path second.
+        const projectName = resolveProjectName();
+        const localCandidates = [
+          path.join(wd, '.session_context', `.${projectName}_memory.msgpack`),
+          path.join(wd, '.session_context', '.ai_toolbox_memory.msgpack'),
+        ];
 
-        // 🔹 PRIORITY 1: Check Local Project File FIRST
-        if (await fs.access(localPath).then(() => true).catch(() => false)) {
-          try {
-            const buffer = await fs.readFile(localPath);
-            const entries = decode(buffer) as Array<{ key: string; value: unknown; timestamp: number }>;
-            
-            // Filter memory_ keys from local file
-            const memories = entries
-              .filter(e => typeof e.key === 'string' && e.key.startsWith('memory_'))
-              .map(e => ({ key: e.key, value: e.value }))
-              .filter(m => m.value !== undefined);
+        // 🔹 PRIORITY 1: Check Local Project File(s) FIRST — on ZERO memory_* matches across ALL candidates,
+        // fall through to the plugin-root/RAM fallbacks below (do NOT early-return an empty envelope).
+        for (const localPath of localCandidates) {
+          if (await fs.access(localPath).then(() => true).catch(() => false)) {
+            try {
+              const buffer = await fs.readFile(localPath);
+              const entries = decode(buffer) as Array<{ key: string; value: unknown; timestamp: number }>;
 
-            if (memories.length > 0) {
-              console.log(`[ContextManagement.get_memory] ✅ Loaded ${memories.length} entries from LOCAL PROJECT FILE.`);
-              return { success: true, data: memories };
+              // Filter memory_ keys from local file
+              const memories = entries
+                .filter(e => typeof e.key === 'string' && e.key.startsWith('memory_'))
+                .map(e => ({ key: e.key, value: e.value }))
+                .filter(m => m.value !== undefined);
+
+              if (memories.length > 0) {
+                console.log(`[ContextManagement.get_memory] ✅ Loaded ${memories.length} entries from LOCAL PROJECT FILE (${localPath}).`);
+                return { success: true, data: memories };
+              }
+
+              // 🔹 FIX #18 (2026-08-22) diagnostics retained — but NO early return (Finding 1): zero memory_*
+              // records in THIS file is not proof of absence; the other candidate, the plugin-root store, or RAM
+              // may still hold them. Log what IS present for traceability and keep scanning the fallbacks.
+              const presentKeys = [...new Set(
+                (entries as Array<{ key?: unknown }>)
+                  .map(e => e && typeof e === 'object' ? e.key : undefined)
+                  .filter((k): k is string => typeof k === 'string')
+              )].slice(0, 10);
+              console.log(`[ContextManagement.get_memory] ${localPath} exists but holds 0 memory_* records (present keys: ${presentKeys.join(', ') || 'none'}) — falling through to plugin-root/RAM fallbacks.`);
+            } catch (parseErr) {
+              console.warn(`[ContextManagement.get_memory] Local file ${localPath} parse failed: ${String(parseErr)}. Falling back.`);
             }
-
-            // 🔹 FIX #18 (2026-08-22): Self-describing empty result — the file EXISTS and holds records of other types;
-            // previously this fell through to an ambiguous "No memory entries found" error identical to "no store at all".
-            const presentKeys = [...new Set(
-              (entries as Array<{ key?: unknown }>)
-                .map(e => e && typeof e === 'object' ? e.key : undefined)
-                .filter((k): k is string => typeof k === 'string')
-            )].slice(0, 10);
-            console.log(`[ContextManagement.get_memory] Local file exists but holds 0 memory_* records (present keys: ${presentKeys.join(', ') || 'none'}).`);
-            return {
-              success: true,
-              data: {
-                memories: [] as Array<{ key: string; value: unknown }>,
-                store_diagnostics: { storage_file_exists: true, source: 'local_project_file', total_records_in_file: (entries as unknown[]).length, memory_entries_found: 0, other_record_keys: presentKeys },
-              },
-            };
-          } catch (parseErr) {
-            console.warn(`[ContextManagement.get_memory] Local file parse failed: ${String(parseErr)}. Falling back.`);
           }
         }
 
@@ -2724,7 +2748,14 @@ Context switching stays switch_context.`,
         }
         
         // Get context storage path for the target project
-        const contextPath = await projectRegistry.getContextStoragePath(target_working_dir_path);
+        // 🔹 REVIEW FIX (16.12, M-1): NEVER accept the plugin-root fallback as the switch target. switch_context
+        // repoints ContextStorageManager.workingDirPath at the returned path (below) — every later context write
+        // would then land in the plugin/install directory: wiped on every `lms dev --install` (REG-MOVE, FIX #29)
+        // and exactly what FIX #24 forbids for sessions.json. Common trigger: StateManager-only projects keep
+        // .<projectName>_memory.msgpack and have NO .ai_toolbox_memory.msgpack — pre-fix they silently switched
+        // onto the plugin-root store (and load()'s project_path filter then rejected the target's own stamped
+        // entries, "losing" them). Without a project-local store the tool now reports not-found instead.
+        const contextPath = await projectRegistry.getContextStoragePath(target_working_dir_path, { allowPluginRootFallback: false });
         
         if (!contextPath) {
           return { success: false, error: `No context storage found for project: ${target_working_dir_path}` };

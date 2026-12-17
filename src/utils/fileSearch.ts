@@ -10,6 +10,11 @@
 // Node builtins are always resolvable, and this module is not imported by production code.
 import * as fsp from 'node:fs/promises';
 import * as pathModule from 'node:path';
+// LOW review 16.12 (F4): use the project's describeError helper (src/utils/ToolExecutionPipeline.ts)
+// instead of raw `err.message : String(err)` fallbacks for error surfacing. Extensionless specifier
+// (house precedent: backgroundCommands.ts imports './config' the same way) — avoids needing a new
+// per-file jest moduleNameMapper entry for the .js form.
+import { describeError } from './ToolExecutionPipeline';
 
 interface SearchResult {
   file: string;
@@ -30,7 +35,7 @@ export async function grepFile(filePath: string, pattern: string): Promise<Searc
     try {
       regex = new RegExp(pattern, 'i'); // case-insensitive
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = describeError(err);
       throw new Error(`Invalid regex pattern '${pattern}': ${msg}`);
     }
     
@@ -44,7 +49,7 @@ export async function grepFile(filePath: string, pattern: string): Promise<Searc
       }
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = describeError(error);
     throw new Error(`Failed to search file ${filePath}: ${message}`);
   }
   
@@ -73,7 +78,7 @@ export async function grepDir(dirPath: string, pattern: string, includePattern?:
       results.push(...matches);
     }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
+    const message = describeError(error);
     throw new Error(`Failed to search directory ${dirPath}: ${message}`);
   }
   
@@ -98,7 +103,7 @@ export async function grepSearch(target: string, pattern: string, includePattern
       try {
         regex = new RegExp(pattern, 'i'); // case-insensitive
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = describeError(err);
         throw new Error(`Invalid regex pattern '${pattern}': ${msg}`);
       }
       

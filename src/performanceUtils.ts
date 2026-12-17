@@ -234,19 +234,45 @@ export async function readFileSync(
 
     // For large files, use streaming read
     const { createReadStream } = await import('fs');
-    
+
     return new Promise((resolve) => {
       let content = '';
-      let bytesRead = 0;
+      let settled = false;
+      let hitLimit = false; // True only if the read actually stopped at maxLength
+
       const stream = createReadStream(filePath, { 
         encoding: 'utf-8',
         highWaterMark: 64 * 1024 // 64KB chunks for better performance
       });
 
+      // FIX (review 16.12.2026, finding 5): stream.destroy() suppresses the 'end' event,
+      // so the promise must also settle on 'close'. A settle-once guard keeps end/close/
+      // error races from resolving twice.
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve({
+          success: true,
+          data: {
+            content,
+            path: filePath,
+            // Honest semantics: content.length is DECODED CHARACTERS actually returned
+            // (previously conflated bytesRead "chars" with stats.size bytes).
+            totalLength: content.length,
+            // FIX: derive truncation ONLY from what was actually read. The old check
+            // `stats.size > maxLength` was always true on this path (entered only when
+            // stats.size > maxLength*2), falsely flagging dense files as truncated.
+            ...(hitLimit && {
+              truncated: true,
+              note: `Output truncated to ${maxLength} characters. Use max_length parameter to read more.`
+            }),
+          },
+        });
+      };
+
       stream.on('data', (chunk: Buffer | string) => {
         const chunkStr = typeof chunk === 'string' ? chunk : chunk.toString();
-        bytesRead += chunkStr.length;
-        
+
         // Only accumulate if we haven't exceeded max length yet
         if (content.length + chunkStr.length <= maxLength) {
           content += chunkStr;
@@ -256,28 +282,17 @@ export async function readFileSync(
           if (remaining > 0) {
             content += chunkStr.substring(0, remaining);
           }
-          stream.destroy(); // Stop the stream early
+          hitLimit = true;
+          stream.destroy(); // Stop the stream early — 'close' will still fire and settle
         }
       });
 
-      stream.on('end', () => {
-        const isTruncated = bytesRead > maxLength || stats.size > maxLength;
-        
-        resolve({
-          success: true,
-          data: {
-            content,
-            path: filePath,
-            totalLength: Math.max(bytesRead, content.length),
-            ...(isTruncated && { 
-              truncated: true, 
-              note: `Output truncated to ${maxLength} characters. Use max_length parameter to read more.` 
-            }),
-          },
-        });
-      });
+      stream.on('end', finish);
+      stream.on('close', finish); // destroy() fires 'close' but NOT 'end'
 
       stream.on('error', (err) => {
+        if (settled) return;
+        settled = true;
         resolve({ success: false, error: err.message });
       });
     });
@@ -315,15 +330,24 @@ export function clearRequestCache(): void {
 
 /**
  * Fetch with caching to avoid redundant network requests.
+ *
+ * LOW review 16.12 (F3): the cache guard previously excluded ONLY 'POST' — so PUT/PATCH/DELETE
+ * (and any other method) were served from and written to the response cache, which is wrong for
+ * non-idempotent methods. The cache now applies EXCLUSIVELY to GET (the default method when
+ * `options.method` is unset is normalized to 'GET'); every other method always bypasses the cache
+ * both on read and on write. This narrows (never widens) caching — previously-cached GETs behave
+ * identically.
  */
 export async function fetchWithCache(
   url: string,
   options?: RequestInit
 ): Promise<Response> {
   const cacheKey = `${url}:${JSON.stringify(options)}`;
-  
+  const effectiveMethod = (options?.method ?? 'GET').toUpperCase();
+  const cacheable = effectiveMethod === 'GET';
+
   // Check cache first (GET requests only)
-  if (options?.method !== 'POST') {
+  if (cacheable) {
     const cached = requestCache.get(cacheKey);
     if (cached && Date.now() - cached.timestamp < REQUEST_CACHE_TTL_MS) {
       // Return a Response-like object from cache
@@ -335,9 +359,9 @@ export async function fetchWithCache(
   }
 
   const response = await fetch(url, options);
-  
+
   // Cache successful responses (GET only)
-  if (response.ok && options?.method !== 'POST') {
+  if (response.ok && cacheable) {
     try {
       // ✅ OOM GUARD: gate on the declared Content-Type BEFORE touching any stream. Previously .json() was
       // attempted on every ok response — for HTML pages fetch reads the ENTIRE cloned body into memory before

@@ -8,17 +8,27 @@ import { z } from 'zod';
 import * as fs from 'fs';
 const fsp = fs.promises;  // ASYNC import ===
 import path from 'path';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, zip } from 'fflate';
 // Dynamic import for unzipper (ESM-only package) ===
 const getUnzipper = async () => { const m = await import('unzipper'); return m.default || m; };
 import type { PluginConfig } from '../config';
-import { getWorkingDir, resetWorkingDir } from '../workingDir';
+// 🔹 FINDING 4 FIX (2026-12-16 review): resetWorkingDir REMOVED from this import — resolveBackupDirectory
+// no longer mutates persisted session state (see below). getPluginRoot() supplies the same fallback base
+// WITHOUT the side effect.
+import { getWorkingDir, getPluginRoot } from '../workingDir';
 
 /** 🔹 FIX #17: Single source of truth for the backup storage folder name — used by resolveBackupDirectory(),
  * create_backup's own-path exclusion and restore_backup's nested-copy guard. No other hardcoded occurrences. */
 const BACKUP_DIR_NAME = '.ai_toolbox_backups';
 
-/** Resolve backup directory — with intelligent fallback to plugin root */
+/** Resolve backup directory — with intelligent fallback to plugin root.
+ *
+ * 🔹 FINDING 4 FIX (2026-12-16 review): this helper used to call resetWorkingDir() on the fallback path —
+ * a READ-ONLY operation (list/restore/delete all resolve through it) silently CLEARED the persisted session
+ * working-dir state, destroying the user's session context as a side effect. The fallback base is now
+ * computed per-call via getPluginRoot() with NO mutation of persisted state; the returned paths are
+ * identical to the old behavior (plugin root + BACKUP_DIR_NAME), so every tool envelope stays unchanged.
+ */
 async function resolveBackupDirectory(): Promise<string> {
   const workingDir = getWorkingDir();
   try {
@@ -28,10 +38,48 @@ async function resolveBackupDirectory(): Promise<string> {
       return path.join(workingDir, BACKUP_DIR_NAME);
     }
   } catch {}
-  
+
   console.log(`[Backup] Working directory "${workingDir}" is invalid. Falling back to plugin root.`);
-  resetWorkingDir();
-  return path.join(getWorkingDir(), BACKUP_DIR_NAME);
+  // FINDING 4 FIX: per-call fallback WITHOUT resetWorkingDir() — no persisted-state mutation.
+  return path.join(getPluginRoot(), BACKUP_DIR_NAME);
+}
+
+/**
+ * 🔹 FINDING 3 FIX (2026-12-16 review): create_backup previously buffered the ENTIRE backup tree in RAM
+ * with no ceiling — a large working directory (logs, build artifacts) could exhaust memory. Caps below;
+ * exported as a mutable object so unit tests can lower them without writing 100+ MiB fixtures.
+ */
+export const BACKUP_SIZE_LIMITS = {
+  maxFileBytes: 100 * 1024 * 1024,   // 100 MiB per file
+  maxTotalBytes: 512 * 1024 * 1024,  // 512 MiB total uncompressed
+};
+
+/** Thrown by readFileCapped when a file outgrows its cap mid-stream (post-stat growth). */
+class BackupSizeCapError extends Error {}
+
+/**
+ * FINDING 3 FIX: stream a file while counting bytes; abort (and throw) as soon as the cap is crossed,
+ * so a file that grows between stat and read can never blow past the ceiling. Files within the cap are
+ * still fully buffered — fflate's zippable input requires whole-file contents — but the bound is now hard.
+ */
+async function readFileCapped(filePath: string, maxBytes: number): Promise<Buffer> {
+  const stream = fs.createReadStream(filePath);
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for await (const chunk of stream) {
+      const buf = chunk as Buffer;
+      total += buf.length;
+      if (total > maxBytes) {
+        throw new BackupSizeCapError(`File exceeds the per-file backup cap (${maxBytes} bytes): ${filePath}`);
+      }
+      chunks.push(buf);
+    }
+  } catch (err) {
+    stream.destroy();
+    throw err;
+  }
+  return Buffer.concat(chunks);
 }
 
 /**
@@ -140,6 +188,16 @@ create_backup({ targetDirectory: "/path/to/custom/dir" })
           };
         }
 
+        // FINDING 2 FIX (2026-12-16 review): basename-only contract — same guard as restore_backup
+        // (:425) and delete_backup (:551). Without it, destination "..\\..\\evil.zip" passes the
+        // suffix check and path.join(BACKUP_DIR, backupName) escapes the backup directory.
+        if (/[/\\]/.test(backupName) || backupName.includes('..')) {
+          return {
+            success: false,
+            error: 'Invalid backup filename: only a bare file name is allowed (no separators or traversal)',
+          };
+        }
+
         // If NOT confirmed yet — SHOW INFO and ASK for confirmation
         if (!confirm) {
           // Get file count for the target directory (even if custom path)
@@ -213,26 +271,41 @@ create_backup({ targetDirectory: "/path/to/custom/dir" })
           };
         }
 
-        // Build object for fflate.zipSync — keys are relative paths, values are file contents ===
+        // 🔹 FINDING 3 FIX (2026-12-16 review): per-file AND total byte caps with a clear error when
+        // exceeded (was: unbounded readFile of the whole tree into RAM). The basename-only destination
+        // guard above is untouched. The old second stat-pass for totalSize is folded into this loop.
         const zipData: Record<string, Uint8Array> = {};
+        let totalSize = 0;
 
         for (const filePath of allFiles) {
           try {
             const stat = await fsp.stat(filePath);  // ASYNC stat per file
-            if (stat.isFile()) {
-              const relativePath = path.relative(backupTarget, filePath);
-              zipData[relativePath] = await fsp.readFile(filePath);  // AS readFile
+            if (!stat.isFile()) continue;
+            const relativePath = path.relative(backupTarget, filePath);
+            if (stat.size > BACKUP_SIZE_LIMITS.maxFileBytes) {
+              return {
+                success: false,
+                error: `File exceeds the per-file backup cap (${BACKUP_SIZE_LIMITS.maxFileBytes} bytes): ${relativePath}. Exclude it from the working directory before backing up.`,
+              };
             }
-          } catch {
-            // Skip files that can't be read
+            if (totalSize + stat.size > BACKUP_SIZE_LIMITS.maxTotalBytes) {
+              return {
+                success: false,
+                error: `Backup would exceed the total size cap (${BACKUP_SIZE_LIMITS.maxTotalBytes} bytes uncompressed) at ${relativePath}. Reduce the working directory contents before backing up.`,
+              };
+            }
+            const data = await readFileCapped(filePath, BACKUP_SIZE_LIMITS.maxFileBytes);
+            zipData[relativePath] = data;
+            totalSize += data.byteLength;
+          } catch (error) {
+            if (error instanceof BackupSizeCapError) {
+              return { success: false, error: error.message };
+            }
+            // Skip files that can't be read (pre-existing behavior preserved)
           }
         }
 
         // Add metadata file ===
-        let totalSize = 0;
-        for (const filePath of allFiles) {
-          try { totalSize += (await fsp.stat(filePath)).size; } catch {}
-        }
         zipData['_backup-metadata.json'] = strToU8(JSON.stringify({
           version: '1.0',
           createdAt: new Date().toISOString(),
@@ -242,8 +315,12 @@ create_backup({ targetDirectory: "/path/to/custom/dir" })
           totalUncompressedSize: totalSize,
         }, null, 2));
 
-        // Create ZIP archive synchronously using fflate.zipSync ===
-        const result = zipSync(zipData);  // Returns Uint8Array
+        // 🔹 FINDING 3 FIX (2026-12-16 review): fflate.zip() (async, worker-backed) replaces the
+        // synchronous zipSync — compression no longer blocks the event loop on large trees. fflate's
+        // async zip is callback-based; promise-wrapped here.
+        const result = await new Promise<Uint8Array>((resolve, reject) => {
+          zip(zipData, (err, data) => (err ? reject(err) : resolve(data)));
+        });
         const buffer = Buffer.from(new Uint8Array(result));  // Safe copy
 
         // Write to temp file first (atomic pattern) ===
@@ -381,13 +458,14 @@ EXAMPLE OUTPUT:
 
   tools.push(tool({
     name: 'restore_backup',
-    description: `Restore the working directory from a backup archive.
+    description: `Restore the working directory from a backup archive (OVERLAY merge).
 
-⚠️ WARNING: This will OVERWRITE ALL FILES in the current working directory!
+⚠️ NOTE: This OVERWRITES files that exist in the backup — it does NOT clear the working directory.
 
 RESTORED CONTENT:
-- All files and folders from the backup
-- Existing files may be overwritten or deleted if not in backup
+- All files and folders from the backup are copied into the working directory
+- Files with the same path are overwritten by the backup versions
+- Files NOT present in the backup are PRESERVED — nothing is deleted (overlay merge, not a mirror)
 
 SAFETY FEATURES:
 - Requires explicit confirmation (confirm=true parameter)
@@ -399,7 +477,7 @@ EXAMPLE USAGE:
   "backupFile": "project-backup-2024-06-12T21-59-00.zip",
   "confirm": true
 }
-→ Restores all files from backup to current working directory`,
+→ Overlays all files from the backup onto the current working directory (existing extra files kept)`,
     parameters: {
       backupFile: z.string()
         .max(256)
@@ -417,7 +495,9 @@ EXAMPLE USAGE:
             success: false,
             error: '⚠️ SAFETY CHECK FAILED',
             message: 'Restoration not performed. Set confirm=true to proceed.',
-            hint: 'This will overwrite all files in the current working directory!',
+            // FINDING 6 FIX (2026-12-16 review, LOW): the old hint promised "overwrite all files" — the
+            // restore is an OVERLAY merge (same-path files overwritten, files not in the backup preserved).
+            hint: 'This will overwrite files that exist in the backup (existing files not in the backup are kept).',
           };
         }
 
@@ -448,7 +528,11 @@ EXAMPLE USAGE:
             .pipe((await getUnzipper()).Extract({ path: tempDir }))
             .promise();
 
-          // 5. Clear working directory and restore from backup — ASYNC ===
+          // 5. Restore from backup into the working directory — ASYNC ===
+          // FINDING 6 FIX (2026-12-16 review, LOW): this comment (and the tool description) used to promise
+          // a CLEAR/MIRROR restore, but the code never deletes anything — it is an OVERLAY merge (same-path
+          // files overwritten, files not in the backup preserved). The docs now match the real behavior;
+          // the copy loop below is untouched.
           // 🔹 FIX #17: legacy archives may contain a nested .ai_toolbox_backups/ subtree (pre-FIX bloat) —
           // never let stale copies in it overwrite the LIVE backup folder during restore.
           const extractedFiles = await collectAllFiles(tempDir, new Set([path.resolve(path.join(tempDir, BACKUP_DIR_NAME))]));  // ASYNC call

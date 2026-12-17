@@ -83,6 +83,12 @@ export interface SessionTokenData {
 /** Common ports where LM Studio's local API server may be running */
 const COMMON_LM_STUDIO_PORTS = [1234, 8080, 3000, 5000, 8000];
 
+/** 🔹 REVIEW FIX (2026-12-16, FINDING 9): requestHistory grew unbounded — one entry per token-count request
+ * for the whole process lifetime (a long session of agentic turns pushed thousands of ApiTokenData records,
+ * each retaining model ids/timestamps). Capped FIFO: the oldest entries are dropped once the cap is exceeded,
+ * so memory stays bounded; resetSessionState() still clears it wholesale. */
+const MAX_REQUEST_HISTORY = 100;
+
 /** Base URL for LM Studio's local API server */
 let apiBaseUrl: string | null = null;
 let apiAuthHeader: string | null = null; // Bearer token if configured
@@ -96,7 +102,48 @@ const sessionState: SessionTokenData = {
   lastUpdated: Date.now(),
 };
 
+/** 🔹 FINDING 9: the single append path for requestHistory — pushes and enforces the cap in one place
+ * (both fetch paths below route through it). Oldest-first trim via splice. */
+function recordRequestHistory(data: ApiTokenData): void {
+  sessionState.requestHistory.push(data);
+  if (sessionState.requestHistory.length > MAX_REQUEST_HISTORY) {
+    sessionState.requestHistory.splice(0, sessionState.requestHistory.length - MAX_REQUEST_HISTORY);
+  }
+}
+
 // ==================== API Connection Management ====================
+
+/**
+ * SECURITY (review 16.12.2026, finding 1): verify a GET /v1/models response actually
+ * comes from LM Studio before accepting it as the base URL. Previously ANY service on a
+ * common port returning 200 was accepted, and fetchTokenCount() then POSTed the FULL
+ * conversation (often containing file contents/secrets) to it. LM Studio's endpoint
+ * returns JSON with a list shape — `{ object: "list", data: [...] }` (or a `models`
+ * array). Anything else (dev servers, unrelated APIs, HTML pages, empty 200s) is rejected.
+ */
+async function verifyLmStudioIdentity(response: Response): Promise<boolean> {
+  try {
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType && !/application\/json/i.test(contentType)) return false;
+
+    const body: unknown = await response.json();
+    if (!body || typeof body !== 'object') return false;
+
+    const obj = body as Record<string, unknown>;
+    // OpenAI-compatible list shape used by LM Studio: { object: "list", data: [...] }
+    if (Array.isArray(obj.data)) {
+      // If an `object` field is present it must be the list marker — guards against
+      // unrelated services that happen to expose a top-level `data` array.
+      return obj.object === undefined || obj.object === 'list';
+    }
+    // Alternative models-array shape
+    if (Array.isArray(obj.models)) return true;
+
+    return false;
+  } catch {
+    return false; // Non-JSON body or malformed payload — not LM Studio
+  }
+}
 
 /**
  * Attempts to connect to LM Studio's local API server.
@@ -121,6 +168,13 @@ export async function detectApiServer(): Promise<string | null> {
       });
       
       if (response.ok) {
+        // SECURITY: never accept a bare 200 — the full conversation would be POSTed
+        // to whatever service answered. Require LM Studio identity in the payload.
+        const isLmStudio = await verifyLmStudioIdentity(response);
+        if (!isLmStudio) {
+          console.warn(`[LM Studio API] Port ${port} answered /v1/models but did not look like LM Studio — skipping (not accepting unknown local service as token-count server).`);
+          continue;
+        }
         apiBaseUrl = `http://localhost:${port}`;
         console.log(`[LM Studio API] ✅ Connected to server at ${apiBaseUrl} (port ${port})`);
         isApiAvailable = true;
@@ -253,7 +307,7 @@ export async function fetchTokenCount(
     const timeoutId = setTimeout(() => controller.abort(), 5000); // 5s timeout
 
     let responseData: unknown;
-    
+
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -262,7 +316,10 @@ export async function fetchTokenCount(
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
+      // 🔹 REVIEW FIX (2026-12-16, FINDING 10): the timer used to be cleared HERE — right after the headers
+      // arrived — so the 5s cap did NOT bound body consumption (a stalled/slow body hung forever). The clear
+      // now lives ONLY in the finally below, which runs after `response.json()` completes: the timeout bounds
+      // the full request (headers + body), and an abort mid-body rejects the read into the catch/fallback.
 
       if (!response.ok) {
         const errorText = await response.text().catch(() => 'Unknown error');
@@ -283,11 +340,20 @@ export async function fetchTokenCount(
 
     const reasoningTokens = parsed.stats.reasoning_output_tokens ?? 0;
 
+    // NaN guard (review 16.12.2026, finding 2): the object-level check above only proves
+    // `stats` exists — missing numeric fields would make undefined+undefined = NaN, which
+    // then poisons sessionState.currentTotalTokens PERMANENTLY. Reject non-finite totals.
+    const inputTokens = parsed.stats.input_tokens;
+    const outputTokens = parsed.stats.total_output_tokens;
+    if (!Number.isFinite(inputTokens) || !Number.isFinite(outputTokens)) {
+      throw new Error(`Native API stats fields not finite (input_tokens=${String(inputTokens)}, total_output_tokens=${String(outputTokens)}) — rejecting to avoid NaN session totals`);
+    }
+
     // 🔥 Use input_tokens (includes formatting, tool definitions, and prior messages in chat)
     const tokenData: ApiTokenData = {
-      totalTokens: parsed.stats.input_tokens + parsed.stats.total_output_tokens,
-      promptTokens: parsed.stats.input_tokens,
-      completionTokens: parsed.stats.total_output_tokens,
+      totalTokens: inputTokens + outputTokens,
+      promptTokens: inputTokens,
+      completionTokens: outputTokens,
       reasoningTokens: reasoningTokens > 0 ? reasoningTokens : undefined,
       modelId: parsed.model_instance_id || modelId,
       timestamp: Date.now(),
@@ -296,7 +362,7 @@ export async function fetchTokenCount(
     // Update session state
     lastTokenData = tokenData;
     sessionState.currentTotalTokens += tokenData.totalTokens;
-    sessionState.requestHistory.push(tokenData);
+    recordRequestHistory(tokenData); // 🔹 FINDING 9: capped append (was an unbounded push)
     sessionState.lastUpdated = Date.now();
 
     const completionLog = tokenData.completionTokens?.toLocaleString() ?? 'N/A';
@@ -358,7 +424,7 @@ export async function fetchTokenCount(
     const timeoutId = setTimeout(() => controller.abort(), 5000); // 5s timeout
 
     let responseData: unknown;
-    
+
     try {
       const response = await fetch(url, {
         method: 'POST',
@@ -367,7 +433,8 @@ export async function fetchTokenCount(
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
+      // 🔹 REVIEW FIX (2026-12-16, FINDING 10): same fix as the native path above — no early clear; the
+      // finally below (after `response.json()`) is the ONLY clear, so the 5s cap bounds body consumption too.
 
       if (!response.ok) {
         const errorText = await response.text().catch(() => 'Unknown error');
@@ -388,11 +455,18 @@ export async function fetchTokenCount(
 
     const reasoningTokens = parsed.usage.completion_tokens_details?.reasoning_tokens ?? 0;
 
+    // NaN guard (review 16.12.2026, finding 2): reject non-finite total_tokens instead of
+    // adding NaN into sessionState.currentTotalTokens (which would corrupt it permanently).
+    const totalTokens = parsed.usage.total_tokens;
+    if (!Number.isFinite(totalTokens)) {
+      throw new Error(`API usage.total_tokens not finite (${String(totalTokens)}) — rejecting to avoid NaN session totals`);
+    }
+
     // 🔥 PRIORITY: Use input_tokens if available, otherwise fall back to prompt_tokens
     const effectivePromptTokens = parsed.usage.input_tokens ?? parsed.usage.prompt_tokens;
 
     const tokenData: ApiTokenData = {
-      totalTokens: parsed.usage.total_tokens,
+      totalTokens,
       promptTokens: effectivePromptTokens,
       completionTokens: parsed.usage.completion_tokens,
       reasoningTokens: reasoningTokens > 0 ? reasoningTokens : undefined,
@@ -403,7 +477,7 @@ export async function fetchTokenCount(
     // Update session state
     lastTokenData = tokenData;
     sessionState.currentTotalTokens += tokenData.totalTokens;
-    sessionState.requestHistory.push(tokenData);
+    recordRequestHistory(tokenData); // 🔹 FINDING 9: capped append (was an unbounded push)
     sessionState.lastUpdated = Date.now();
 
     const completionLog = tokenData.completionTokens?.toLocaleString() ?? 'N/A';

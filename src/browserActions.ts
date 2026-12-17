@@ -52,6 +52,16 @@ function getExtendedPage(page: Puppeteer.Page): ExtendedPage {
 }
 
 /**
+ * LOW review 16.12 (F7): wait_for_selector timeout bounds. Previously `action.milliseconds`
+ * flowed through UNBOUNDED (validateAction only range-checks the 'wait' type), so a caller could
+ * wedge the action engine for minutes. Default stays at 5000 ms — the convention browser_open_page
+ * already uses (src/tools/browserAutomationTools.ts) — and caller-supplied values are clamped to
+ * the same 0–30000 ms window validateAction enforces for 'wait' (BrowserAction.milliseconds doc).
+ */
+const WAIT_FOR_SELECTOR_DEFAULT_TIMEOUT_MS = 5000;
+const WAIT_FOR_SELECTOR_MAX_TIMEOUT_MS = 30000;
+
+/**
  * Validate browser action parameters based on config
  */
 export function validateAction(action: BrowserAction, config?: PluginConfig): boolean {
@@ -61,6 +71,12 @@ export function validateAction(action: BrowserAction, config?: PluginConfig): bo
   if (action.type === 'wait' && action.milliseconds) {
     if (action.milliseconds < 0 || action.milliseconds > 30000) return false;
     if (action.milliseconds > effectiveConfig.browserTimeout) return false;
+  }
+
+  // LOW review 16.12 (F7): bound wait_for_selector's caller-supplied timeout to the same window —
+  // executeBrowserActions clamps additionally, so even an unvalidated direct caller stays bounded.
+  if (action.type === 'wait_for_selector' && action.milliseconds !== undefined) {
+    if (action.milliseconds < 0 || action.milliseconds > WAIT_FOR_SELECTOR_MAX_TIMEOUT_MS) return false;
   }
   
   // Check script length for evaluate actions
@@ -97,7 +113,13 @@ export async function executeBrowserActions(
       switch (action.type) {
         case 'wait_for_selector': {
           // H3 FIX: Use optional chaining + default timeout instead of ! assertion
-          await page.waitForSelector(action.selector ?? '', { timeout: action.milliseconds || 5000 });
+          // LOW review 16.12 (F7): clamp to the bounded window — default 5000 ms (browser_open_page
+          // convention), max WAIT_FOR_SELECTOR_MAX_TIMEOUT_MS; previously unbounded.
+          const waitTimeoutMs = Math.min(
+            Math.max(0, action.milliseconds ?? WAIT_FOR_SELECTOR_DEFAULT_TIMEOUT_MS),
+            WAIT_FOR_SELECTOR_MAX_TIMEOUT_MS,
+          );
+          await page.waitForSelector(action.selector ?? '', { timeout: waitTimeoutMs });
           results.push({ type: action.type, success: true });
           break;
         }

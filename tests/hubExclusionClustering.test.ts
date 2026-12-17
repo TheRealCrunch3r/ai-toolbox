@@ -24,6 +24,7 @@ import {
   calculateClusterDensity,
   calculateModularity,
   performHubExclusionClustering,
+  remapHubAssignments,
   generateClusteringReport,
   analyzeAiToolboxDependencies,
   type ModuleNode,
@@ -1228,6 +1229,115 @@ describe('Hub-Exclusion Clustering', () => {
       // Generate report to ensure it works
       const report = generateClusteringReport(result);
       expect(report).toContain('Hub-Exclusion Clustering Report');
+    });
+  });
+
+  // ==================== Hub→Cluster Remap Regression Tests (review 16.12.2026, finding 3) ====================
+
+  describe('Hub→Cluster remap correctness (finding 3 regression)', () => {
+    test('remapHubAssignments handles non-colliding community IDs without double-remap', () => {
+      // Review reproduction: communities [2, 0, 1] with hubs on comm 2 and comm 0.
+      // Sequential cluster IDs: comm 2 → cluster 0, comm 0 → cluster 1, comm 1 → cluster 2.
+      // OLD bug: hub on comm 2 remapped to 0, then re-matched when community 0 was
+      // processed (0 === new cluster id), dragged to cluster 1, then again to cluster 2 —
+      // BOTH hubs ended in cluster 2.
+      const communityToClusterId = new Map<number, number>([
+        [2, 0],
+        [0, 1],
+        [1, 2],
+      ]);
+      const hubAssignments = { hubA: 2, hubB: 0 };
+
+      const remapped = remapHubAssignments(hubAssignments, communityToClusterId);
+
+      expect(remapped['hubA']).toBe(0); // community 2 → cluster 0, never re-matched
+      expect(remapped['hubB']).toBe(1); // community 0 → cluster 1, never re-matched
+    });
+
+    test('remapHubAssignments maps communities without clusters to -1', () => {
+      const communityToClusterId = new Map<number, number>([[0, 0]]);
+      const remapped = remapHubAssignments({ orphan: 7 }, communityToClusterId);
+      expect(remapped['orphan']).toBe(-1);
+    });
+
+    test('remapHubAssignments does not mutate the input record', () => {
+      const communityToClusterId = new Map<number, number>([[1, 0]]);
+      const input = { h: 1 };
+      remapHubAssignments(input, communityToClusterId);
+      expect(input['h']).toBe(1); // unchanged
+    });
+
+    test('pipeline: every assigned hub lands in a cluster that contains its neighbors', () => {
+      // Property test that catches the double-remap class: an assigned hub's clusterId
+      // must reference a real cluster AND that cluster must contain at least one of the
+      // hub's non-hub neighbors (majority-vote invariant).
+      const adjacency = new Map<string, Set<string>>();
+
+      // hub1 ↔ p1..p5 (hub1 degree 5); hub2 ↔ q1..q5 (hub2 degree 5)
+      for (let i = 1; i <= 5; i++) {
+        addEdge(adjacency, 'hub1', `p${i}`);
+        addEdge(adjacency, 'hub2', `q${i}`);
+      }
+      // Rings inside each group (keep them cohesive, moderate non-hub degrees)
+      for (let i = 0; i < 5; i++) {
+        addEdge(adjacency, `p${i + 1}`, `p${((i + 1) % 5) + 1}`);
+        addEdge(adjacency, `q${i + 1}`, `q${((i + 1) % 5) + 1}`);
+      }
+      // Filler to push the hub threshold so both hubs qualify
+      for (let i = 0; i < 4; i++) {
+        adjacency.set(`filler${i}`, new Set());
+      }
+
+      const result = performHubExclusionClustering(adjacency);
+
+      expect(result.hubs).toContain('hub1');
+      expect(result.hubs).toContain('hub2');
+
+      for (const hubId of ['hub1', 'hub2']) {
+        const clusterId = result.hubAssignments[hubId];
+        expect(clusterId).toBeGreaterThanOrEqual(0);
+
+        const cluster = result.clusters.find(c => c.clusterId === clusterId);
+        expect(cluster).toBeDefined();
+
+        const hubNeighbors = adjacency.get(hubId)!;
+        const inCluster = cluster!.members.some(m => hubNeighbors.has(m));
+        expect(inCluster).toBe(true); // hub must sit in a cluster containing its neighbors
+      }
+    });
+
+    test('pipeline: hub assignments stay stable regardless of community ID ordering', () => {
+      // Same graph built in two different edge-insertion orders (which permutes community
+      // IDs). Cluster MEMBERSHIP per hub's neighborhood must be identical either way —
+      // the old in-place remap made results order-dependent.
+      const build = (order: 'ab' | 'ba') => {
+        const adjacency = new Map<string, Set<string>>();
+        const edges: [string, string][] = [];
+        for (let i = 1; i <= 5; i++) edges.push(['hub1', `p${i}`]);
+        for (let i = 1; i <= 5; i++) edges.push(['hub2', `q${i}`]);
+        if (order === 'ba') edges.reverse();
+        for (const [s, t] of edges) addEdge(adjacency, s, t);
+        return performHubExclusionClustering(adjacency);
+      };
+
+      const r1 = build('ab');
+      const r2 = build('ba');
+
+      for (const result of [r1, r2]) {
+        for (const hubId of result.hubs) {
+          const clusterId = result.hubAssignments[hubId];
+          if (clusterId < 0) continue;
+          const cluster = result.clusters.find(c => c.clusterId === clusterId);
+          expect(cluster).toBeDefined();
+          // Verify via edges: hub must have at least one edge into its assigned cluster
+          const memberSet = new Set(cluster!.members);
+          const hasNeighborInCluster = result.edges.some(
+            e => (e.source === hubId && memberSet.has(e.target)) ||
+                 (e.target === hubId && memberSet.has(e.source))
+          );
+          expect(hasNeighborInCluster).toBe(true);
+        }
+      }
     });
   });
 

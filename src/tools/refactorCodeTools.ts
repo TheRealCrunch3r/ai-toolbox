@@ -83,6 +83,18 @@ export function resetBabelCache(): void {
   babelParserCache = null;
 }
 
+/** 🔹 FINDING 2026-12-16 #4 (MEDIUM): per-extension parser plugins — JSX files (.tsx/.jsx)
+ * throw "Unexpected token" when parsed without the 'jsx' plugin. Single source of truth for
+ * every parse site in this file (main file, dead-code scan, move_function target).
+ * .ts keeps ['typescript'] only: adding 'jsx' there makes <Foo>bar type-assertion syntax ambiguous. */
+export function parsePluginsForFile(filePath: string): string[] {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.tsx') return ['typescript', 'jsx'];
+  if (ext === '.ts') return ['typescript'];
+  if (ext === '.jsx' || ext === '.js') return ['jsx'];
+  return [];
+}
+
 /** Minimal Unified Diff Generator */
 function generateUnifiedDiff(oldText: string, newText: string): string {
   // Performance guard: limit diff calculation to prevent O(n²) on large files
@@ -161,6 +173,8 @@ interface RefactorCodeParams {
   function_name?: string;
   target_path?: string;
   extraction_lines?: string;
+  start_line?: number;
+  end_line?: number;
   dry_run?: boolean;
 }
 
@@ -169,46 +183,68 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
 
   tools.push(tool({
     name: 'refactor_code',
-    description: 'Perform AST-based code refactoring operations. Supports renaming identifiers, moving functions (including Arrow Functions and Class Methods), extracting code blocks into new functions, cleaning up unused imports, and detecting dead code.',
+    description: 'Perform AST-based code refactoring operations. Supports renaming identifiers (scope-aware: only binding references are renamed, property keys and shadowed bindings are preserved, JSX usages included), moving functions (including Arrow Functions and Class Methods), extracting code blocks into new functions (REQUIRES start_line/end_line: 1-based inclusive line range of the top-level statement(s) to extract in the target file), cleaning up unused imports, and detecting dead code.',
     parameters: {
       file_path: z.string().describe('Path to the file or directory to refactor'),
       operation: z.enum(['rename_identifier', 'move_function', 'extract_function', 'unused_import_cleanup', 'dead_code_detection']).describe('Refactoring operation to perform'),
-      old_name: z.string().optional().describe('Old identifier/function name (required for rename and move)'),
+      old_name: z.string().optional().describe('Old identifier/function name (required for rename and move); for extract_function, the source code text that must match the statements at start_line..end_line'),
       new_name: z.string().optional().describe('New function name (required for extract)'),
       function_name: z.string().optional().describe('Function name to move'),
       target_path: z.string().optional().describe('Target file path for moving functions'),
-      extraction_lines: z.string().optional().describe('Line range to extract — deprecated, use old_name instead.'),
+      extraction_lines: z.string().optional().describe('Line range to extract — deprecated, use old_name with start_line/end_line instead.'),
+      start_line: z.number().int().positive().optional().describe('REQUIRED for extract_function: 1-based start line of the first top-level statement to extract (inclusive)'),
+      end_line: z.number().int().positive().optional().describe('REQUIRED for extract_function: 1-based end line of the last top-level statement to extract (inclusive). The range must align to full top-level statements and the provided code (old_name) must match them.'),
       dry_run: z.boolean().optional().default(false).describe('If true, return a unified diff preview without modifying files'),
     },
-    implementation: async ({ file_path, operation, old_name, new_name, function_name, target_path, dry_run }: RefactorCodeParams) => {
+    implementation: async ({ file_path, operation, old_name, new_name, function_name, target_path, start_line, end_line, dry_run }: RefactorCodeParams) => {
       try {
         if (operation === 'dead_code_detection') {
           const resolvedPath = path.resolve(file_path);
-          if (!fs.existsSync(resolvedPath)) return { success: false, error: `Directory not found: ${resolvedPath}` };
-          
-          let targetDir = resolvedPath;
-          if (fs.statSync(resolvedPath).isFile()) {
-            targetDir = path.dirname(resolvedPath);
+
+          let targetDir: string;
+          try {
+            const st = await fsp.stat(resolvedPath);
+            targetDir = st.isFile() ? path.dirname(resolvedPath) : resolvedPath;
+          } catch {
+            return { success: false, error: `Directory not found: ${resolvedPath}` };
           }
 
+          // 🔹 FINDING 2026-12-16 #3 (MEDIUM): bounded scan — previously walked the whole tree
+          // synchronously with no exclusions (node_modules/.git) and no bounds. Now: skip
+          // dependency/VCS/build dirs, cap file count + per-file bytes, async IO (siblings' convention).
+          const EXCLUDED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', 'coverage', '.next', '.cache', 'vendor', '.venv', '__pycache__']);
+          const MAX_SCAN_FILES = 2000;
+          const MAX_SCAN_FILE_BYTES = 512 * 1024; // skip files larger than 512 KB
           const allFiles: string[] = [];
-          function scan(dir: string) {
-            fs.readdirSync(dir).forEach(f => {
-              const p = path.join(dir, f);
-              if (fs.statSync(p).isDirectory()) scan(p);
-              else if (/\.((ts|tsx|js|jsx))$/.test(path.extname(f))) allFiles.push(p);
-            });
+          let scanTruncated = false;
+          async function scan(dir: string): Promise<void> {
+            if (allFiles.length >= MAX_SCAN_FILES) { scanTruncated = true; return; }
+            let entries: fs.Dirent[];
+            try {
+              entries = await fsp.readdir(dir, { withFileTypes: true });
+            } catch { return; } // unreadable dir — skip, never fail the whole scan
+            for (const entry of entries) {
+              if (allFiles.length >= MAX_SCAN_FILES) { scanTruncated = true; return; }
+              const p = path.join(dir, entry.name);
+              if (entry.isDirectory()) {
+                if (EXCLUDED_DIRS.has(entry.name)) continue; // dependency/VCS/build dirs never scanned
+                await scan(p);
+              } else if (/\.(ts|tsx|js|jsx)$/i.test(entry.name)) {
+                allFiles.push(p);
+              }
+            }
           }
-          scan(targetDir);
+          await scan(targetDir);
 
           const exportMap = new Map<string, { name: string; file: string }[]>();
           const usageSet = new Set<string>();
 
           for (const f of allFiles) {
             try {
-              const code = fs.readFileSync(f, 'utf-8');
-              const isTS = f.endsWith('.ts') || f.endsWith('.tsx');
-              
+              const st = await fsp.stat(f);
+              if (st.size > MAX_SCAN_FILE_BYTES) continue; // byte cap — huge files are skipped, never parsed
+              const code = await fsp.readFile(f, 'utf-8');
+
               let localParser: ParseFunction | null = babelParserCache;
               if (!localParser) {
                 try {
@@ -221,7 +257,9 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
                 }
               }
 
-              const ast = localParser(code, { sourceType: 'module', plugins: isTS ? ['typescript'] : [] }) as Program;
+              // 🔹 FINDING 2026-12-16 #4: per-extension plugins — .tsx/.jsx files parsed without
+              // 'jsx' threw "Unexpected token" and were silently dropped from the usage scan.
+              const ast = localParser(code, { sourceType: 'module', plugins: parsePluginsForFile(f) }) as Program;
               
               // Single-pass optimization: combine export collection + usage tracking in one traversal
               traverse(ast, {
@@ -230,9 +268,16 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
                       path.node.declaration?.type === 'ClassDeclaration') {
                     const name = path.node.declaration.id?.name;
                     if (name) exportMap.set(name, [...(exportMap.get(name) || []) as { name: string; file: string }[], { name, file: f }]);
-                  } else if (path.node.specifiers?.[0] && path.node.specifiers[0].type === 'ExportSpecifier') {
-                    const name = (path.node.specifiers[0] as any).local.name;
-                    exportMap.set(name, [...(exportMap.get(name) || []) as { name: string; file: string }[], { name, file: f }]);
+                  } else {
+                    // 🔹 LOW fix 16.12 (FINDING 10): record ALL export specifiers — pre-fix only
+                    // specifiers[0] was recorded, so `export { a, b, c }` lost b and c from the
+                    // dead-export map (never tracked, never correctly reported dead/alive).
+                    for (const spec of path.node.specifiers ?? []) {
+                      if (spec.type === 'ExportSpecifier') {
+                        const name = (spec as any).local?.name;
+                        if (name) exportMap.set(name, [...(exportMap.get(name) || []) as { name: string; file: string }[], { name, file: f }]);
+                      }
+                    }
                   }
                 },
                 ExportDefaultDeclaration(path) {
@@ -264,6 +309,11 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
                     }
                   }
                 },
+                JSXIdentifier(p: any) {
+                  // 🔹 FINDING 2026-12-16 #4: JSX-tagged identifiers (<Component/>) are usages too —
+                  // without this visitor a component only referenced inside JSX was reported as dead.
+                  if (p.node.name !== 'default') usageSet.add(p.node.name);
+                },
               });
 
             } catch (err: any) {
@@ -276,10 +326,12 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
             if (!usageSet.has(name)) deadExports.push(`${name} (${locs.map(l => path.relative(targetDir, l.file)).join(', ')})`);
           }
 
-          if (deadExports.length === 0) return { success: true, data: { operation, message: 'No dead code detected.', dryRun: !!dry_run, deadExports: [] } };
+          // Additive scan transparency (FINDING #3): how much was actually scanned and whether bounds truncated it.
+          const scanInfo = { filesScanned: allFiles.length, truncated: scanTruncated, maxFiles: MAX_SCAN_FILES, maxFileBytes: MAX_SCAN_FILE_BYTES };
+          if (deadExports.length === 0) return { success: true, data: { operation, message: 'No dead code detected.', dryRun: !!dry_run, deadExports: [], scan: scanInfo } };
           
-          const msg = `Found ${deadExports.length} unused export(s):\n${deadExports.join('\n')}`;
-          return { success: true, data: { operation, message: msg, dryRun: !!dry_run, deadExports } };
+          const msg = `Found ${deadExports.length} unused export(s):\n${deadExports.join('\n')}${scanTruncated ? `\n(Note: scan hit the ${MAX_SCAN_FILES}-file bound — results may be incomplete.)` : ''}`;
+          return { success: true, data: { operation, message: msg, dryRun: !!dry_run, deadExports, scan: scanInfo } };
         }
 
         const resolvedPath = path.resolve(file_path);
@@ -288,11 +340,14 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
         }
 
         const content = fs.readFileSync(resolvedPath, 'utf-8');
-        const isTypeScript = resolvedPath.endsWith('.ts') || resolvedPath.endsWith('.tsx');
         const genOpts: GeneratorOptions = { compact: false, comments: true, jsescOption: { minimal: true } };
 
         const parser = await getBabelParser();
-        let ast = parser(content, { sourceType: 'module', plugins: isTypeScript ? ['typescript'] : [] }) as Program;
+        // 🔹 FINDING 2026-12-16 #4: per-extension plugins via parsePluginsForFile() — 'jsx' for
+        // .tsx/.jsx (so JSXIdentifier usages parse and scope-aware rename covers <OldName/>),
+        // previously .js/.jsx files parsed with NO plugins and threw "Unexpected token".
+        const parsePlugins: string[] = parsePluginsForFile(resolvedPath);
+        let ast = parser(content, { sourceType: 'module', plugins: parsePlugins }) as Program;
 
         // Perform the operation
         let success = false;
@@ -301,11 +356,45 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
         let extraData: any = {};
 
         if (operation === 'rename_identifier' && old_name && new_name) {
-          traverse(ast, {
-            Identifier(path) { const ident = path.node as any; if (ident.name === old_name) ident.name = new_name; },
-            BindingIdentifier(path) { const ident = path.node as any; if (ident.name === old_name) ident.name = new_name; },
-          });
-          
+          if (old_name === new_name) {
+            return { success: true, data: { operation, message: `Identifier '${old_name}' is already named '${new_name}'; no changes made.`, dryRun: !!dry_run } };
+          }
+
+          // Scope-aware rename (Finding 2026-12-16 #2):
+          // Use Babel scope analysis so ONLY references to the binding of old_name
+          // are renamed. Property keys (obj.old → obj.new), object-literal keys and
+          // shadowed bindings with the same name in nested scopes are preserved;
+          // JSXIdentifier usages (<OldName/>) are renamed via the same binding
+          // references. The outermost binding (program scope preferred) is renamed;
+          // inner shadowed bindings are left untouched.
+          const bindingCandidates: unknown[] = [];
+          traverse(ast as any, {
+            Scope(path: any) {
+              // Traversal is top-down, so the first candidate is the outermost binding.
+              const b = path.scope.getOwnBinding(old_name);
+              if (b && !bindingCandidates.includes(b)) bindingCandidates.push(b);
+            },
+          } as any);
+
+          if (bindingCandidates.length === 0) {
+            return { success: false, error: `No binding named '${old_name}' found in ${resolvedPath}. rename_identifier only renames actual bindings (references and JSX usages included; property keys and unrelated same-name bindings are untouched).` };
+          }
+
+          const binding: any = bindingCandidates[0];
+
+          // Collision check: reject if new_name is already bound in the
+          // binding's scope or any ancestor scope (scope.rename itself does
+          // not check for conflicts).
+          let checkScope: any = binding.scope;
+          while (checkScope) {
+            if (checkScope.hasBinding(new_name)) {
+              return { success: false, error: `Cannot rename '${old_name}' to '${new_name}': '${new_name}' already exists as a binding in an enclosing scope. Choose a different name.` };
+            }
+            checkScope = checkScope.parent;
+          }
+
+          binding.scope.rename(old_name, new_name);
+
           newContent = generator(ast, genOpts).code;
           success = true; message = `Renamed identifier '${old_name}' to '${new_name}'`;
         } else if (operation === 'move_function' && function_name && target_path) {
@@ -349,17 +438,40 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
           const actualTargetPath = target_path || '';
           if (fs.existsSync(actualTargetPath)) {
             targetContent = fs.readFileSync(actualTargetPath, 'utf-8');
-          } else {
-            // Create empty file atomically — crash-resilient
+          } else if (!dry_run) {
+            // 🔹 FINDING 2026-12-16 #2 (MEDIUM): dry-run must not touch disk — the preview branch
+            // previously created the empty target file (atomicWriteFile('')), mutating the workspace
+            // on a "preview". Only the non-dry-run path creates it; the real content write happens
+            // in FINALIZE WRITES below (non-dry-run only).
             await atomicWriteFile(actualTargetPath, '');
           }
 
-          const targetAst = parser(targetContent || 'export {}', { sourceType: 'module', plugins: isTypeScript ? ['typescript'] : [] }) as Program;
+          // 🔹 FINDING 2026-12-16 #4: target file parsed with ITS OWN extension's plugins.
+          const targetAst = parser(targetContent || 'export {}', { sourceType: 'module', plugins: parsePluginsForFile(actualTargetPath) }) as Program;
           traverse(targetAst, { Program(path) { if (funcNode) path.node.body.push(funcNode as Statement); } });
 
           newContent = generator(ast, genOpts).code;
           const newTargetContent = generator(targetAst, genOpts).code;
-          
+
+          // 🔹 LOW fix 16.12 (FINDING 11): dangling-reference report — the move removes the definition
+          // but leaves callers behind. Scan the post-move SOURCE for remaining references to the moved
+          // name and report them in the envelope (dry-run AND final) so the caller can update them or
+          // import the function from the target file. Full cross-file rewriting stays out of scope;
+          // references in OTHER files (imports elsewhere) are explicitly flagged as unscanned.
+          const escapedName = function_name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const refPattern = new RegExp(`\\b${escapedName}\\b`);
+          const danglingReferences: Array<{ line: number; text: string }> = [];
+          const sourceLines = newContent.split('\n');
+          for (let li = 0; li < sourceLines.length; li++) {
+            if (refPattern.test(sourceLines[li])) {
+              danglingReferences.push({ line: li + 1, text: sourceLines[li].trim() });
+            }
+          }
+          if (danglingReferences.length > 0) {
+            extraData.danglingReferences = danglingReferences;
+            extraData.warning = `Function '${function_name}' was moved, but ${danglingReferences.length} reference(s) to its name remain in the SOURCE file (${resolvedPath}) — update them or import the function from the target file (${resolvedTarget}). References in OTHER files (e.g. import statements elsewhere) were NOT scanned by this operation.`;
+          }
+
           extraData.diffSourceFile = generateUnifiedDiff(content, newContent);
           extraData.diffTargetFile = generateUnifiedDiff(targetContent || '', newTargetContent);
           extraData.newTargetContent = newTargetContent; 
@@ -369,9 +481,19 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
           const extractedCode = old_name || '';
           if (!extractedCode.trim()) return { success: false, error: 'No code provided for extraction. Please provide the function body as a string.' };
 
+          // Finding 2026-12-16 #3: extraction requires an explicit source location.
+          // Without start_line/end_line the old implementation deleted the LAST N
+          // top-level statements, silently destroying unrelated trailing code.
+          if (start_line === undefined || end_line === undefined) {
+            return { success: false, error: 'extract_function requires explicit source location: provide start_line and end_line (1-based, inclusive) identifying the top-level statement(s) to extract in the target file.' };
+          }
+          if (end_line < start_line) {
+            return { success: false, error: `Invalid line range: end_line (${end_line}) must be >= start_line (${start_line}).` };
+          }
+
           try {
             // Parse extracted code directly by wrapping in an IIFE to safely extract body statements without module overhead
-            const parserOpts = { sourceType: 'module', plugins: isTypeScript ? ['typescript'] : [] };
+            const parserOpts = { sourceType: 'module', plugins: parsePlugins };
             
             const wrapperCode = `(function() {\n${extractedCode}\n})`; 
             const extractedAst = parser(wrapperCode, parserOpts) as Program;
@@ -386,6 +508,38 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
 
             if (!extractedStmts || extractedStmts.length === 0) return { success: false, error: 'Extracted code block contains no valid statements.' };
 
+            // Locate the top-level statements covering exactly [start_line, end_line]
+            // (the parsed root is a File node; reach the Program body via the visitor)
+            let programBody: Statement[] | null = null;
+            traverse(ast as any, { Program(path: any) { programBody = path.node.body as Statement[]; } });
+            if (!programBody) return { success: false, error: `Could not read top-level statements of ${resolvedPath}.` };
+            const body = programBody as Statement[];
+            const selectedIndexes: number[] = [];
+            for (let i = 0; i < body.length; i++) {
+              const loc = (body[i] as any).loc;
+              if (!loc) continue;
+              const stmtStart: number = loc.start.line;
+              const stmtEnd: number = loc.end.line;
+              if (stmtStart >= start_line && stmtEnd <= end_line) {
+                selectedIndexes.push(i);
+              } else if (stmtStart <= end_line && stmtEnd >= start_line) {
+                return { success: false, error: `Line range ${start_line}-${end_line} cuts through a top-level statement spanning lines ${stmtStart}-${stmtEnd}. Provide a range aligned to complete top-level statements.` };
+              }
+            }
+            if (selectedIndexes.length === 0) {
+              return { success: false, error: `No top-level statements found within lines ${start_line}-${end_line} of ${resolvedPath}.` };
+            }
+
+            // Verify the provided code corresponds to the located statements
+            // (normalized source comparison, comments and formatting ignored)
+            const normalize = (code: string) => code.replace(/\s+/g, ' ').trim();
+            const cmpOpts: GeneratorOptions = { ...genOpts, comments: false };
+            const fileStmtCode = selectedIndexes.map(i => generator(body[i], cmpOpts).code).join('\n');
+            const extractedStmtCode = extractedStmts.map(s => generator(s, cmpOpts).code).join('\n');
+            if (normalize(fileStmtCode) !== normalize(extractedStmtCode)) {
+              return { success: false, error: `The provided code does not match the statements at lines ${start_line}-${end_line} of ${resolvedPath}. Provide the exact source of those top-level statement(s).` };
+            }
+
             const tempFn = parser(`function ${new_name}() {}`, parserOpts);
             let newFunctionNode: Node | null = null;
 
@@ -393,23 +547,15 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
 
             if (!newFunctionNode) return { success: false, error: `Could not create function '${new_name}' from extracted code.` };
 
-            // Remove original statements and insert new function
-            traverse(ast, { Program(path) {
-              const totalToRemove = Math.min(extractedStmts.length, path.node.body.filter(s => s.type !== 'ExportDefaultDeclaration').length);
-              let removedCount = 0;
-              for (let i = path.node.body.length - 1; i >= 0 && removedCount < totalToRemove; i--) {
-                if (path.node.body[i].type !== 'ExportDefaultDeclaration') {
-                  path.node.body.splice(i, 1);
-                  removedCount++;
-                }
-              }
-              // Insert new function at the end
-              if (newFunctionNode) path.node.body.push(newFunctionNode as Statement);
-            }});
+            // Remove ONLY the located statements (never trailing/other code), then append the new function
+            for (let k = selectedIndexes.length - 1; k >= 0; k--) {
+              body.splice(selectedIndexes[k], 1);
+            }
+            body.push(newFunctionNode as Statement);
 
             newContent = generator(ast, genOpts).code;
             
-            success = true; message = `Successfully extracted code into function '${new_name}'. Removed ${extractedStmts.length} statement(s) from source.`;
+            success = true; message = `Successfully extracted code into function '${new_name}'. Removed ${selectedIndexes.length} statement(s) from lines ${start_line}-${end_line}.`;
           } catch (err: any) {
             const errorMsg = err.message || String(err);
             return { success: false, error: `Failed to parse extracted code block: ${errorMsg}. Ensure the provided code contains valid JavaScript/TypeScript statements.` };

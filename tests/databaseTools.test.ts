@@ -7,16 +7,21 @@ import { DEFAULT_CONFIG } from '../src/config';
 
 // Mock the entire node:sqlite module BEFORE any imports.
 // This intercepts the dynamic import('node:sqlite') used by databaseTools.ts
+// FINDING 3 FIX (2026-12-16): the old mock fabricated an `open` export that node:sqlite does NOT
+// have — the mock hid the runtime "open is not a function" crash. Real API: DatabaseSync class
+// (construct → prepare → all → close), verified live against this Node.
 jest.mock('node:sqlite', () => ({
-  open: jest.fn().mockReturnValue({
+  DatabaseSync: jest.fn().mockImplementation(() => ({
     prepare: jest.fn().mockReturnValue({
       all: jest.fn().mockReturnValue([{ id: 1, name: 'John' }]),
-      get: jest.fn().mockReturnValue({ id: 1, name: 'John' }),
       run: jest.fn().mockReturnValue({ changes: 1, lastInsertRowid: 1 }),
     }),
     close: jest.fn(),
-  }),
+  })),
 }));
+
+// eslint-disable-next-line @typescript-eslint/no-var-requires
+const { DatabaseSync } = require('node:sqlite') as { DatabaseSync: jest.Mock };
 
 // Mock security - MUST return 'valid' to match implementation
 jest.mock('../src/security', () => ({
@@ -52,8 +57,11 @@ describe('Database Tools', () => {
     test('should execute SELECT query', async () => {
       const tool = tools?.find(t => t.name === 'query_database');
       const result = await tool?.implementation({ query: 'SELECT * FROM users' });
-      // Even if sqlite fails, validation should pass for SELECT
+      // FINDING 3 FIX: with the REAL DatabaseSync API mocked, a valid SELECT must now succeed
+      // and surface rows (the old `open` path failed with "open is not a function" at runtime).
       expect(result).toBeDefined();
+      expect((result as any).success).toBe(true);
+      expect((result as any).data.results).toEqual([{ id: 1, name: 'John' }]);
     });
 
     test('should execute PRAGMA query', async () => {

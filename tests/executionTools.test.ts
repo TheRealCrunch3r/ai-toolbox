@@ -13,7 +13,7 @@ jest.mock('child_process', () => ({
     on: jest.fn((event, cb) => {
       if (event === 'close') cb(0);
     }),
-    stdin: { write: jest.fn(), end: jest.fn() },
+    stdin: { on: jest.fn(), write: jest.fn(), end: jest.fn() }, // 16.12: safeSpawn attaches an 'error' listener (stdin EPIPE crash fix)
   })),
 }));
 

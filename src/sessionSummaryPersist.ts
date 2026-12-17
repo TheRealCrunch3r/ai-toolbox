@@ -15,9 +15,15 @@
  *   5. SessionIndexManager.addEntry() runs AFTER the durable flush, in its own try/catch — non-fatal by design:
  *      a summary that is safe on disk must not fail because the lightweight index could not be updated.
  *
- * Import-graph note (cycle-free by construction): toolsProvider.ts + every src/tools/* module never import
- * contextGuard/promptPreprocessor/sessionSummaryPersist, so this edge set adds no cycle — only index.ts
- * imports both sides of the graph.
+ * Import-graph note (CORRECTED 16.12, LOW — the former "cycle-free by construction" claim was FALSE): the graph
+ * is NOT acyclic. Verified value-import cycles through this module's './toolsProvider.js' edge:
+ *   1. toolsProvider ↔ sessionSummaryPersist — direct mutual import (getStateManager ↔ persistGeneratedSessionSummary);
+ *   2. promptPreprocessor → sessionSummaryPersist → toolsProvider → promptPreprocessor (getContextGetter);
+ *   3. autoTracker → sessionSummaryPersist → toolsProvider → autoTracker (the autoTracker singleton).
+ * They are BENIGN today because every edge is consumed only INSIDE function bodies at call time (getStateManager()
+ * runs inside persistGeneratedSessionSummary; persistGeneratedSessionSummary() runs inside the trigger sites) — no
+ * top-level initialization-order dependency exists — but any future top-level use of these bindings would make the
+ * cycles live. No structural refactor was done (owner LOW-round decision: correct the doc, keep the graph).
  */
 
 import { getStateManager } from './toolsProvider.js';

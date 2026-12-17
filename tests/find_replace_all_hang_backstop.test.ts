@@ -21,6 +21,7 @@
 
 import { registerFileSystemTools } from '../src/tools/fileSystemTools';
 import { FIND_REPLACE_ALL_MAX_RUN_MS } from '../src/utils/grepGuard'; // static import — keeps this suite in lockstep with production (no hardcoded 15_000)
+import { setWorkingDir, resetWorkingDir } from '../src/workingDir';
 import type { PluginConfig } from '../src/config';
 import type { StateManager } from '../src/stateManager';
 import * as fs from 'fs/promises';
@@ -50,6 +51,10 @@ describe('find_replace_all hang-fix regression (FIX-HANG-F1/F2 → v3 shared gua
   beforeAll(async () => {
     testDir = path.join(os.tmpdir(), `fra-hang-test-${Date.now()}`);
     await fs.mkdir(path.join(testDir, 'sub'), { recursive: true });
+    // 16.12 containment update: validatePath now enforces working-dir containment (security.ts DECISION block),
+    // so the scan directory must live INSIDE the current working dir. The jest state file is per-process
+    // (workingDir.ts resolveJestStateFile), so this override is hermetic; afterAll resets it.
+    if (!setWorkingDir(testDir)) throw new Error('failed to set test working directory');
     // Deterministic fixtures — every file passes all gates (small, short lines)
     await fs.writeFile(path.join(testDir, 'alpha.ts'), 'const ALPHA_MARKER = 1;\nexport const x = 2; ALPHA_MARKER again\n');
     await fs.writeFile(path.join(testDir, 'sub', 'beta.js'), '// BETA_MARKER lives in sub/\nvar y = 3; BETA_MARKER too\n');
@@ -60,6 +65,7 @@ describe('find_replace_all hang-fix regression (FIX-HANG-F1/F2 → v3 shared gua
   });
 
   afterAll(async () => {
+    resetWorkingDir(); // never leak the test working dir into later suites in this worker
     try { await fs.rm(testDir, { recursive: true, force: true }); } catch (e) { console.error('Cleanup failed:', e); }
   });
 
@@ -103,7 +109,8 @@ describe('find_replace_all hang-fix regression (FIX-HANG-F1/F2 → v3 shared gua
     if (!fraTool) throw new Error('find_replace_all tool not found');
 
     // Isolated fixture so the rewrite is verifiable without disturbing test 1's assertions order-independently
-    const applyDir = path.join(os.tmpdir(), `fra-hang-apply-${Date.now()}`);
+    // (nested under testDir so it stays inside the working dir — containment requirement, see beforeAll)
+    const applyDir = path.join(testDir, `fra-hang-apply-${Date.now()}`);
     await fs.mkdir(applyDir, { recursive: true });
     try {
       const targetFile = path.join(applyDir, 'target.txt');
@@ -159,7 +166,8 @@ describe('find_replace_all hang-fix regression (FIX-HANG-F1/F2 → v3 shared gua
     const fraTool = getFRATool();
     if (!fraTool) throw new Error('find_replace_all tool not found');
 
-    const deadlineDir = path.join(os.tmpdir(), `fra-hang-deadline-${Date.now()}`);
+    // Nested under testDir — containment requirement (see beforeAll)
+    const deadlineDir = path.join(testDir, `fra-hang-deadline-${Date.now()}`);
     await fs.mkdir(deadlineDir, { recursive: true });
 
     try {

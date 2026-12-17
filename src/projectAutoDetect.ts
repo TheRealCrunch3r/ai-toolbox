@@ -245,10 +245,12 @@ export function autoDetectAndRegister(
   // Normalize before registering and returning
   const projectName = normalizeProjectName(rawProjectName);
   
-  // Register the project with source dirs
-  registerProject(projectName, cwd, detection.sourceDirs);
-  
-  return { registered: true, projectName };
+  // Register the project with source dirs. NOTE: registerProject is currently a
+  // PLACEHOLDER (review 16.12.2026, finding 4) — it returns false and never writes to a
+  // registry, so `registered` will be false. Never report success for a no-op.
+  const registered = registerProject(projectName, cwd, detection.sourceDirs);
+
+  return { registered, projectName };
 }
 
 // ==================== Registry Integration ====================
@@ -258,12 +260,17 @@ export function autoDetectAndRegister(
  * 
  * This is a wrapper around the system's manage_projects(action='register') tool (12.09; register_project
  * remains a deprecated alias) that handles common registration patterns and provides defaults for source dirs.
+ *
+ * ⚠️ PLACEHOLDER STATUS (review 16.12.2026, finding 4): this function does NOT yet call the real
+ * manage_projects tool — wiring registry integration is out of scope. It therefore ALWAYS returns
+ * false so callers never believe a registration happened. Callers must surface registered=false
+ * honestly (e.g. direct the user to manage_projects(action='register') explicitly).
  */
 export function registerProject(
   name: string,
   workingDirPath: string,
   sourceDirs?: string[]
-): void {
+): boolean {
   // Normalize the project name for consistent storage
   const normalizedName = normalizeProjectName(name);
   
@@ -275,12 +282,18 @@ export function registerProject(
     ...(fs.existsSync(path.join(workingDirPath, 'index')) ? ['index/'] : [])
   ];
 
-  // Call the system's manage_projects(action='register') tool (this would be injected or called via IPC)
-  console.log(`[ProjectAutoDetect] Registering project: "${normalizedName}" at ${workingDirPath}`);
-  console.log(`[ProjectAutoDetect] Source directories: ${finalSourceDirs.join(', ')}`);
-  
+  // PLACEHOLDER (finding 4): no registry write happens here — warn loudly instead of
+  // pretending success. Previously console.log'd "Registering project..." which read as success.
+  logger.warn(
+    `[ProjectAutoDetect] registerProject("${normalizedName}" @ ${workingDirPath}) is a PLACEHOLDER — ` +
+    `NO registry write occurred (source dirs would be: ${finalSourceDirs.join(', ')}). ` +
+    `Wire manage_projects({ action: 'register', ... }) to enable real registration.`
+  );
+
   // In actual implementation, this would call:
   // manage_projects({ action: 'register', project_name: normalizedName, working_dir_path: workingDirPath, source_dirs: finalSourceDirs })
+
+  return false; // Explicit: nothing was registered
 }
 
 // ==================== Search Enhancement ====================
@@ -351,11 +364,15 @@ export async function searchWithAutoRegister(
     
     if (autoDetected.registered) {
       logger.info(`[ProjectAutoDetect] Registered "${autoDetected.projectName}" from CWD detection.`);
-      
+
       // Search again with the newly registered project
       results = await enhancedSearchProjects(query, maxResults);
-    } else {
+    } else if (autoDetected.projectName === '') {
       logger.warn(`[ProjectAutoDetect] Current directory does not appear to be a valid project.`);
+    } else {
+      // Placeholder path (finding 4): detection succeeded but the registry write is a
+      // no-op — do NOT log "Registered ...", which would report false success.
+      logger.warn(`[ProjectAutoDetect] Detected "${autoDetected.projectName}" but registration did NOT happen (registry integration not implemented — placeholder). Use manage_projects(action='register') explicitly.`);
     }
   }
   

@@ -101,6 +101,14 @@ import { sortToolsByClusterAwarePriority } from './tools/toolPriority.js';
 let stateManager: StateManager;
 let backgroundCommandManager: BackgroundCommandManager;
 
+// 🔹 REVIEW FIX (2026-12-16, FINDING 4): the singletons kept the FIRST invocation's config forever — later UI
+// toggles never took effect. `config` IS re-read fresh on every toolsProvider() invocation (the block below),
+// so the only staleness left is inside the singleton instances themselves. StateManager freezes
+// statePersistenceEnabled/stateMaxSize at construction; when those change between invocations the instance is
+// rebuilt on the new config (old one flushed first so its pending debounced save is not lost).
+// BackgroundCommandManager's constructor takes `_config` but never consumes it — no rebuild needed there.
+let stateManagerConfigKeyBuilt: string | null = null;
+
 /** CONTAMINATION-FIX Part A (01.10): read-only accessor for the process-wide StateManager singleton — used by
  * applyProjectCwdSwitch() (Step 0.7) to rebind identity after a CWD switch. Returns undefined until tool
  * registration has constructed the instance; an early preprocessor call then simply skips the rebind and the
@@ -299,8 +307,23 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
 
 
   // Initialize StateManager if not already done
+  // 🔹 REVIEW FIX (2026-12-16, FINDING 4): config is re-read from the host on EVERY invocation above; the
+  // singleton must follow it. When a field StateManager actually consumes changed since the instance was
+  // built, flush the old instance's pending debounced state and rebuild on the new config. Unchanged config
+  // keeps the existing instance (no reload churn on the per-model-step provider re-entry pattern).
+  const stateManagerConfigKey = JSON.stringify({
+    statePersistenceEnabled: config.statePersistenceEnabled,
+    stateMaxSize: config.stateMaxSize,
+  });
   if (!stateManager) {
     stateManager = new StateManager(config);
+    stateManagerConfigKeyBuilt = stateManagerConfigKey;
+  } else if (stateManagerConfigKeyBuilt !== stateManagerConfigKey) {
+    try {
+      await stateManager.forceSave(); // land any pending debounced state before the instance is replaced
+    } catch { /* non-fatal — the rebuild proceeds; RAM-backed data stays on the new instance's load path */ }
+    stateManager = new StateManager(config);
+    stateManagerConfigKeyBuilt = stateManagerConfigKey;
   }
 
   // Initialize BackgroundCommandManager if not already done
@@ -487,7 +510,16 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
             spillMaxBytes = Math.min(absoluteMaxBytes, budgetBytes); // STRICTER bound wins (plan step 3 / spike order 04.11)
             spillReason = buildBudgetSpillMarker(spillDecision, config);
           }
-          result = await spillTextIfNeeded(result, spillMaxBytes, spillReason);
+          try {
+            result = await spillTextIfNeeded(result, spillMaxBytes, spillReason);
+          } catch (spillErr) {
+            // 🔹 REVIEW FIX (2026-12-16, FINDING 3): the spill is a best-effort side effect — storePrunedPayload
+            // (toolPayloadStorage.ts) RETHROWS IO errors, so an unguarded call could fail a SUCCESSFUL tool call
+            // when the result was oversized and the disk write failed. This contradicts the wrapper's own contract
+            // above ("any failure is logged, never thrown into the tool call"). On failure: keep the original
+            // (un-spilled) result and log per house rule — never throw into the tool call.
+            console.warn(`[AI Toolbox] [SPILL] Inline spill failed (non-fatal) — returning un-spilled result: ${spillErr instanceof Error ? spillErr.message : String(spillErr)}`);
+          }
         }
       } finally {
         TokenStatsManager.endToolCall(raw.name);
@@ -655,9 +687,14 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
               // mirror else-if below, same parity as both siblings'.
               && !TokenStatsManager.getUnrecoverableWindow()
               && projected >= (limit * autopausePct / 100)) {
-            autoPersistFiredThisSession = true; // latch BEFORE the first await: a throw or failure must not re-arm mid-session
+            // 🔹 REVIEW FIX (2026-12-16, FINDING 4): latch assignment moved INSIDE the guard check —
+            // getContextGetter() can be null in the pre-startup window (guard starts null), so the pre-fix
+            // order burned the once-per-session latch without any attempt. Sibling parity: tier-2 sets
+            // forcedSaveFiredThisTurn inside its guard check; FIX B sets midLoopCompactionFiredThisTurn inside
+            // compactGuard's check. Latch still happens BEFORE the first await (a throw must not re-arm).
             const m3Guard = getContextGetter();
             if (m3Guard !== null && typeof m3Guard.generateSessionContinuity === 'function') {
+              autoPersistFiredThisSession = true; // latch BEFORE the first await: a throw or failure must not re-arm mid-session
               try {
                 const turnMessagesM3 = TokenStatsManager.getTurnMessages() ?? [];
                 // keepLast=10 exclusion on the CALLER side — same slice(0,-keepLast) contract as tier-2's sibling above (FIX #21 gate-5).

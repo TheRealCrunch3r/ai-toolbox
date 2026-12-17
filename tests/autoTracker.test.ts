@@ -2,7 +2,7 @@
  * Comprehensive Tests for AutoTracker (FSM Refactored)
  */
 
-import { AutoTracker, AutoTrackState } from '../src/autoTracker';
+import { AutoTracker, AutoTrackState, AutoTrackConfigSchema } from '../src/autoTracker';
 
 // Setup global mock for ContextStorageManager BEFORE describe blocks
 jest.mock('../src/tools/contextManagementTools', () => {
@@ -368,6 +368,31 @@ describe('AutoTracker FSM & Core Functionality', () => {
       expect(actions[0].content).toContain('decided');
       expect(actions[0].content.length).toBeLessThan(200); // Should be truncated at sentence end
     });
+
+    // 🔹 16.12 LOW (finding 1): extractContent searched the sentence-ending '.' from match[0].LENGTH instead of the
+    // match's END index — a late match re-scanned earlier text and persisted the WRONG sentence.
+    it('should extract the sentence of a LATE match, not an earlier one (indexOf base fix)', () => {
+      // Match "decided to" sits at index 81; the earlier sentence's period is at 73. Pre-fix indexOf('.', 10)
+      // found that EARLIER period and cut the content before the match ever appeared.
+      const actions = tracker.analyzeMessage('x'.repeat(60) + ' Earlier note. Then I decided to switch databases.');
+
+      expect(actions).toHaveLength(1);
+      expect(actions[0].content).toContain('decided'); // pre-fix: content ended at the earlier sentence — no 'decided'
+      expect(actions[0].content).toContain('switch databases');
+    });
+
+    // 🔹 16.12 LOW (finding 5): resetCounter() must drop a mid-loop crossing notice armed in the previous session —
+    // the notice text says "previous turn", so carrying it into a fresh session injects a stale fact.
+    it('should clear a pending mid-loop notice on resetCounter()', async () => {
+      // Arm via a successful mid-loop save: cumulative 7600 → effective 7592 → 75.92% ≥ 75% threshold, first crossing.
+      const res = await tracker.guardMidLoopThreshold(7000, 600, 10000);
+      expect(res.saved).toBe(true);
+      expect(tracker.hasPendingMidLoopNotice()).toBe(true);
+
+      tracker.resetCounter(); // new session
+      expect(tracker.hasPendingMidLoopNotice()).toBe(false); // stale notice gone — not injected into the new session
+      expect(tracker.takePendingMidLoopNotice()).toBeNull();
+    });
   });
 
   // ==================== CONFIG & DIAGNOSTICS ====================
@@ -422,6 +447,13 @@ describe('AutoTracker FSM & Core Functionality', () => {
       const config = trackerWithDefaults.getConfig();
       expect(config.autoTrackTokenThreshold).toBe(85); // Preserved
       expect(config.autoTrackCompletions).toBe(true);  // Default preserved
+    });
+
+    // 🔹 16.12 LOW (finding 4): AutoTrackConfigSchema defaulted autoTrackingEnabled to FALSE while the constructor
+    // (and config.ts DEFAULT_CONFIG) defaulted to TRUE — a schema-parsed config silently disabled auto-tracking.
+    it('schema default matches the constructor default (autoTrackingEnabled)', () => {
+      expect(AutoTrackConfigSchema.parse({}).autoTrackingEnabled).toBe(true);
+      expect(new AutoTracker().getConfig().autoTrackingEnabled).toBe(true); // constructor is the source of truth
     });
   });
 

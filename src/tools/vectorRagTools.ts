@@ -3,6 +3,16 @@ import { tool } from '@lmstudio/sdk';
 import { z } from 'zod';
 import * as path from 'path';
 import * as fs from 'fs';
+// REVIEW FIX (2026-12-16 Finding 3): crypto hash for collision-proof chunk ids (see makeChunkId below).
+import * as crypto from 'crypto';
+// REVIEW FIX (2026-12-16 Finding 2 follow-up): STATIC import of pdf-parse (NOT dynamic) — house pattern
+// documented in contextManagementTools.ts: "the CJS Jest transform cannot resolve `await import(...)`".
+// rag_index_pdf previously used `await import('pdf-parse')`, which threw "A dynamic import callback was not
+// specified" under plain `npx jest` (no --experimental-vm-modules) → ragIndexPdf returned success:false for
+// EVERY PDF in those runs. pdf-parse only requires its ~650KB pdf.js bundle lazily inside the call, so the
+// top-level static import costs nothing at module load. esModuleInterop:true (tsconfig.json:10) makes the
+// default import of the CJS `module.exports = PDF` work under both ts-jest and the tsup CJS build.
+import pdfParse from 'pdf-parse';
 import type { PluginConfig } from '../config.js';
 import { htmlToText } from 'html-to-text';
 import { fetchWithRetry, readCappedText } from '../performanceUtils.js';
@@ -88,6 +98,22 @@ class LocalVectorStore {
     }
   }
 
+  /**
+   * REVIEW FIX (2026-12-16 M4): remove every chunk originating from `filePath` so re-indexing the same
+   * file REPLACES its previous entries instead of accumulating duplicates. Store entries carry
+   * metadata.file_path (set by every indexer), so the path is the dedupe key. Returns removed count.
+   */
+  removeByFilePath(filePath: string): number {
+    let removed = 0;
+    for (const [id, entry] of this.documents) {
+      if (entry.chunk.metadata.file_path === filePath) {
+        this.documents.delete(id); // Map deletion during iteration is safe per spec
+        removed++;
+      }
+    }
+    return removed;
+  }
+
   /** Set embeddings for all documents */
   setEmbeddings(ids: string[], embeddings: Float32Array[]): void {
     ids.forEach((id, i) => {
@@ -159,10 +185,30 @@ function getSharedStore(): LocalVectorStore {
   return sharedStore;
 }
 
+// ==================== Chunk ID generation ====================
+
+// REVIEW FIX (2026-12-16 Finding 3): ids used to be `${prefix}_${Date.now()}_${index}`. rag_index_files
+// processes the whole file list in ONE synchronous burst (no awaits between files), so multiple small files
+// handled per Date.now() tick produced identical ids (every file starts at chunk_index 0) — and
+// LocalVectorStore.add() keys documents by id (documents.set(doc.id, ...)), so a later file silently
+// OVERWROTE the earlier file's chunks while indexedCount still counted both. ids are now collision-proof:
+// a hash of the source path (traceability + per-file separation) AND a process-monotonic counter (uniqueness
+// even for the same file re-indexed within one tick).
+let chunkIdCounter = 0;
+
+function makeChunkId(prefix: string, filePath: string | undefined, index: number): string {
+  chunkIdCounter += 1;
+  const pathHash = filePath ? crypto.createHash('sha1').update(filePath).digest('hex').slice(0, 10) : 'nopath';
+  return `${prefix}_${pathHash}_${chunkIdCounter}_${index}`;
+}
+
 // ==================== Text Chunking ====================
 
-/** Split text into chunks with overlap */
-function chunkText(text: string, chunkSize: number = 500, overlap: number = 50): DocumentChunk[] {
+/**
+ * Split text into chunks with overlap.
+ * REVIEW FIX (2026-12-16 M1): exported for tests (overlap/count regression suite).
+ */
+export function chunkText(text: string, chunkSize: number = 500, overlap: number = 50, filePath?: string): DocumentChunk[] {
   // OOM GUARD: advance step is (chunkSize - overlap); if <= 0 the while-loop below never terminates and
   // pushes unbounded chunks. Tool schemas currently bound this — this guard makes it structurally impossible.
   if (!Number.isFinite(chunkSize) || chunkSize < 1 || !Number.isFinite(overlap) || overlap < 0 || overlap >= chunkSize) {
@@ -173,7 +219,7 @@ function chunkText(text: string, chunkSize: number = 500, overlap: number = 50):
 
   if (words.length <= chunkSize) {
     return [{
-      id: `chunk_${Date.now()}_0`,
+      id: makeChunkId('chunk', filePath, 0),
       text: text,
       metadata: {
         file_path: '',
@@ -193,46 +239,69 @@ function chunkText(text: string, chunkSize: number = 500, overlap: number = 50):
     const chunkText = words.slice(startIndex, endIndex).join(' ');
 
     chunks.push({
-      id: `chunk_${Date.now()}_${chunkIndex}`,
+      id: makeChunkId('chunk', filePath, chunkIndex),
       text: chunkText,
       metadata: {
         file_path: '', // Will be set later
         file_name: '', // Will be set later
         chunk_index: chunkIndex,
-        total_chunks: Math.ceil(words.length / (chunkSize - overlap)),
+        total_chunks: 0, // set AFTER the loop — exact emitted count (M1 fix)
         word_count: endIndex - startIndex,
       },
     });
 
     chunkIndex++;
-    // OOM GUARD (24.08 fix): guarantee forward progress of ≥1 word per iteration. The old
-    // 'endIndex - overlap' stalls at a fixed point near end-of-text whenever the final partial
-    // chunk is shorter than 'overlap' words (e.g. len=34209, size=500/ovl=50: start=34159 →
-    // end=len → start=len-50=start forever) — an unbounded loop pushing GB-scale chunk arrays.
-    startIndex = Math.max(endIndex, startIndex + 1);
+    // REVIEW FIX (2026-12-16 M1): REAL overlap. The old loop advanced by the FULL chunkSize
+    // ('startIndex = Math.max(endIndex, startIndex + 1)'), so `overlap` never subtracted anything —
+    // dead code — while total_chunks reported ceil(len / (chunkSize - overlap)), over-counting by
+    // ~20% at the shipped 500/50 defaults (10 chunks emitted, 13 reported). Now the next chunk starts
+    // `overlap` words BEFORE this one ends (advance step = chunkSize - overlap ≥ 1, enforced by the
+    // OOM guard above that overlap < chunkSize), and the loop breaks once a chunk reaches end-of-text
+    // so no degenerate 1-word tail chunks are emitted. total_chunks is then set to chunks.length.
+    if (endIndex >= words.length) break; // final chunk reached end-of-text — no overlap window remains
+    startIndex = Math.max(endIndex - overlap, startIndex + 1); // +1 guard unreachable while overlap < chunkSize; belt-and-braces
   }
+
+  // REVIEW FIX (M1): total_chunks must equal the ACTUAL emitted chunk count.
+  for (const c of chunks) c.metadata.total_chunks = chunks.length;
 
   return chunks;
 }
 
-/** Chunk PDF text per-page with page number metadata */
-function chunkPdfText(
+/**
+ * Chunk PDF text per-page with page number metadata.
+ * REVIEW FIX (2026-12-16 M1): exported for tests (per-page overlap/count regression suite).
+ */
+export function chunkPdfText(
   pdfText: string,
   totalPages: number,
   chunkSize: number = 300,
-  overlap: number = 50
+  overlap: number = 50,
+  filePath?: string
 ): DocumentChunk[] {
   // OOM GUARD (same as chunkText): reject overlap >= chunkSize — the per-page while-loop would never terminate.
   if (!Number.isFinite(chunkSize) || chunkSize < 1 || !Number.isFinite(overlap) || overlap < 0 || overlap >= chunkSize) {
     throw new Error(`Invalid chunk parameters: require overlap (${overlap}) in [0, ${chunkSize}) for chunkSize ${chunkSize}`);
   }
-  const pages = pdfText.split(/(?<=^)\s*Page\s*\d+\s*/m);
-  // First element is usually empty preamble — skip it
-  const pageContents = pages.filter(p => p.trim().length > 0);
+  // REVIEW FIX (2026-12-16 Finding 2): the shipped pdf-parse joins pages with "\n\n" ONLY and emits no page
+  // markers, so the old positional split yielded ONE element for a normal PDF (every chunk got page_number: 1)
+  // and body text containing lines like "Page 3" drifted the numbering. ragIndexPdf now injects real "Page N"
+  // markers via pdf-parse's pagerender; the split CAPTURES the marker's OWN number instead of trusting the array
+  // position, and requires the marker to sit alone on its line (so a body line like "Page 3 of 10" cannot split).
+  const parts = pdfText.split(/(?<=^)[ \t]*Page[ \t]*(\d+)[ \t]*(?=\r|\n|$)/m);
+  // parts alternate: [preamble, number1, content1, number2, content2, ...] — preamble usually empty, skipped.
+  const pageContents: Array<{ pageNumber: number; text: string }> = [];
+  for (let i = 1; i < parts.length; i += 2) {
+    const pageNumber = Number.parseInt(parts[i], 10);
+    const text = parts[i + 1] ?? '';
+    if (Number.isFinite(pageNumber) && text.trim().length > 0) {
+      pageContents.push({ pageNumber, text });
+    }
+  }
 
   if (pageContents.length === 0) {
-    // Fallback: treat entire text as one "page"
-    return chunkText(pdfText, chunkSize, overlap).map(chunk => ({
+    // Fallback: treat entire text as one "page" (only when NO markers were found at all)
+    return chunkText(pdfText, chunkSize, overlap, filePath).map(chunk => ({
       ...chunk,
       metadata: {
         ...chunk.metadata,
@@ -247,42 +316,50 @@ function chunkPdfText(
   const chunks: DocumentChunk[] = [];
 
   for (let pageIndex = 0; pageIndex < pageContents.length; pageIndex++) {
-    const pageText = pageContents[pageIndex];
+    const pageText = pageContents[pageIndex].text;
+    const pageNumber = pageContents[pageIndex].pageNumber; // marker's OWN number — immune to positional drift
     const words = pageText.split(/\s+/);
 
     let startIndex = 0;
     let chunkIndexInPage = 0;
+    const pageChunks: DocumentChunk[] = [];
 
     while (startIndex < words.length) {
       const endIndex = Math.min(startIndex + chunkSize, words.length);
       const chunkWords = words.slice(startIndex, endIndex);
       const chunkTextStr = chunkWords.join(' ');
 
-      chunks.push({
-        id: `pdf_chunk_${Date.now()}_${pageIndex}_${chunkIndexInPage}`,
+      pageChunks.push({
+        id: makeChunkId('pdf_chunk', filePath, pageIndex * 100 + chunkIndexInPage),
         text: chunkTextStr,
         metadata: {
           file_path: '', // Set later
           file_name: '', // Set later
           chunk_index: pageIndex * 100 + chunkIndexInPage,
-          total_chunks: Math.ceil(words.length / (chunkSize - overlap)),
+          total_chunks: 0, // set AFTER the page loop — exact per-page emitted count (M1 fix)
           word_count: endIndex - startIndex,
-          page_number: pageIndex + 1, // 1-based
+          page_number: pageNumber, // from the injected marker (Finding 2)
           total_pages: totalPages,
         },
       });
 
       chunkIndexInPage++;
-      // OOM GUARD (24.08 fix, same fixed-point stall as chunkText — per-page variant): always advance ≥1 word.
-      startIndex = Math.max(endIndex, startIndex + 1);
+      // REVIEW FIX (2026-12-16 M1, per-page variant of chunkText): real overlap — advance step is
+      // (chunkSize - overlap), break at end-of-text, exact total_chunks. Same OOM safety as chunkText.
+      if (endIndex >= words.length) break;
+      startIndex = Math.max(endIndex - overlap, startIndex + 1);
     }
+
+    // REVIEW FIX (M1): per-page total_chunks = the ACTUAL chunk count emitted for THIS page.
+    for (const c of pageChunks) c.metadata.total_chunks = pageChunks.length;
+    chunks.push(...pageChunks);
   }
 
   return chunks;
 }
 
 /** Chunk DOCX text with word-bounded splitting */
-function chunkDocxText(docxText: string, chunkSize: number = 300, overlap: number = 50): DocumentChunk[] {
+function chunkDocxText(docxText: string, chunkSize: number = 300, overlap: number = 50, filePath?: string): DocumentChunk[] {
   // OOM GUARD (same as chunkText): reject overlap >= chunkSize — the while-loop would never terminate.
   if (!Number.isFinite(chunkSize) || chunkSize < 1 || !Number.isFinite(overlap) || overlap < 0 || overlap >= chunkSize) {
     throw new Error(`Invalid chunk parameters: require overlap (${overlap}) in [0, ${chunkSize}) for chunkSize ${chunkSize}`);
@@ -291,7 +368,7 @@ function chunkDocxText(docxText: string, chunkSize: number = 300, overlap: numbe
 
   if (words.length <= chunkSize) {
     return [{
-      id: `docx_chunk_${Date.now()}_0`,
+      id: makeChunkId('docx_chunk', filePath, 0),
       text: docxText,
       metadata: {
         file_path: '', // Set later
@@ -312,24 +389,26 @@ function chunkDocxText(docxText: string, chunkSize: number = 300, overlap: numbe
     const chunkTextStr = words.slice(startIndex, endIndex).join(' ');
 
     chunks.push({
-      id: `docx_chunk_${Date.now()}_${chunkIndex}`,
+      id: makeChunkId('docx_chunk', filePath, chunkIndex),
       text: chunkTextStr,
       metadata: {
         file_path: '', // Set later
         file_name: '', // Set later
         chunk_index: chunkIndex,
-        total_chunks: Math.ceil(words.length / (chunkSize - overlap)),
+        total_chunks: 0, // set AFTER the loop — exact emitted count (M1 fix)
         word_count: endIndex - startIndex,
       },
     });
 
     chunkIndex++;
-    // OOM GUARD (24.08 fix): guarantee forward progress of ≥1 word per iteration. The old
-    // 'endIndex - overlap' stalls at a fixed point near end-of-text whenever the final partial
-    // chunk is shorter than 'overlap' words (e.g. len=34209, size=500/ovl=50: start=34159 →
-    // end=len → start=len-50=start forever) — an unbounded loop pushing GB-scale chunk arrays.
-    startIndex = Math.max(endIndex, startIndex + 1);
+    // REVIEW FIX (2026-12-16 M1): real overlap — advance step (chunkSize - overlap), break at
+    // end-of-text, exact total_chunks (same fix + rationale as chunkText above).
+    if (endIndex >= words.length) break;
+    startIndex = Math.max(endIndex - overlap, startIndex + 1);
   }
+
+  // REVIEW FIX (M1): total_chunks must equal the ACTUAL emitted chunk count.
+  for (const c of chunks) c.metadata.total_chunks = chunks.length;
 
   return chunks;
 }
@@ -338,7 +417,8 @@ function chunkDocxText(docxText: string, chunkSize: number = 300, overlap: numbe
 function chunkXlsxData(
   sheets: Array<{ name: string; rows: string[] }>,
   chunkSize: number = 100,
-  includeSheetNames: boolean = true
+  includeSheetNames: boolean = true,
+  filePath?: string
 ): DocumentChunk[] {
   const chunks: DocumentChunk[] = [];
   let globalIndex = 0;
@@ -356,7 +436,7 @@ function chunkXlsxData(
       const chunkTextStr = rowsSlice.map(r => prefix + r).join('\n');
 
       chunks.push({
-        id: `xlsx_chunk_${Date.now()}_${globalIndex}`,
+        id: makeChunkId('xlsx_chunk', filePath, globalIndex),
         text: chunkTextStr,
         metadata: {
           file_path: '', // Set later
@@ -414,11 +494,45 @@ function generateEmbedding(text: string): Float32Array {
 
 // ==================== Tool Implementations ====================
 
+// REVIEW FIX (2026-12-16 M4): per-call scan-work ceilings. Previously rag_index_files had NO bound on the
+// files scanned / chunks stored per call (a huge tree could balloon the in-memory store unbounded), and
+// re-indexing the same path accumulated duplicate entries. Both are now bounded + reported in the envelope.
+const MAX_INDEX_FILES_PER_CALL = 500;
+const MAX_INDEX_CHUNKS_PER_CALL = 10_000;
+
+// REVIEW FIX (2026-12-16 M2): the rag_index_files schema declared `filePattern` but the directory walk
+// ignored it (hard-coded extension allow-list only). filePattern is now honoured as an EXTENSION filter:
+// every ".ext" token in the pattern becomes an allowed extension — "*.md" yields exactly ['.md'], and
+// brace groups like *.{ts,md} are expanded via a dedicated comma-list scan (the dot precedes the '{',
+// so the plain token scan cannot see them). Absent or unrecognised patterns fall back to the historical
+// allow-list → fully backwards-compatible.
+const DEFAULT_ALLOWED_EXTS = ['.ts', '.js', '.tsx', '.jsx', '.md', '.json', '.yaml', '.yml', '.toml', '.txt'];
+
+function allowedExtsFromPattern(filePattern: string | undefined): string[] {
+  if (!filePattern || typeof filePattern !== 'string' || filePattern.trim() === '') return DEFAULT_ALLOWED_EXTS;
+  const exts = new Set<string>();
+  // Plain ".ext" tokens: *.md → .md
+  const re = /\.([A-Za-z0-9]{1,8})/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(filePattern)) !== null) exts.add('.' + m[1].toLowerCase());
+  // Brace groups: *.{md,txt} — the dot sits BEFORE the '{', so the comma list is scanned separately.
+  const braceRe = /\.\{([^{}]*)\}/g;
+  let b: RegExpExecArray | null;
+  while ((b = braceRe.exec(filePattern)) !== null) {
+    for (const alt of b[1].split(',')) {
+      const t = alt.trim().replace(/^\./, '').toLowerCase();
+      if (/^[A-Za-z0-9]{1,8}$/.test(t)) exts.add('.' + t);
+    }
+  }
+  return exts.size > 0 ? Array.from(exts) : DEFAULT_ALLOWED_EXTS;
+}
+
 /**
  * Index files in a directory for semantic search.
  */
 async function ragIndexFiles({ 
   directoryPath, 
+  filePattern,
   batchSize = 10 
 }: RagIndexFilesParams): Promise<unknown> {
   try {
@@ -430,6 +544,12 @@ async function ragIndexFiles({
     const store = getSharedStore();
     let indexedCount = 0;
     let skippedCount = 0;
+    let replacedFiles = 0;   // M4: files whose previous entries were replaced (re-index dedupe)
+    let filesTruncated = false; // M4: more matching files existed than MAX_INDEX_FILES_PER_CALL
+    let chunksTruncated = false; // M4: chunk ceiling hit mid-run
+
+    // REVIEW FIX (M2): extension allow-list now derives from the declared filePattern parameter.
+    const allowedExts = allowedExtsFromPattern(filePattern);
 
     // Find files matching pattern
     const findFiles = (dir: string): string[] => {
@@ -446,10 +566,9 @@ async function ragIndexFiles({
             if (entry.name === 'node_modules' || entry.name === '.git') continue;
             results = results.concat(findFiles(fullPath));
           } else if (entry.isFile()) {
-            // Check file extension against pattern
+            // REVIEW FIX (M2): extension checked against the allow-list derived from filePattern
+            // (previously a hard-coded list that ignored the declared parameter entirely).
             const ext = path.extname(entry.name).toLowerCase();
-            const allowedExts = ['.ts', '.js', '.tsx', '.jsx', '.md', '.json', '.yaml', '.yml', '.toml', '.txt'];
-            
             if (allowedExts.includes(ext)) {
               results.push(fullPath);
             }
@@ -463,25 +582,45 @@ async function ragIndexFiles({
     };
 
     const files = findFiles(directoryPath);
-    
+
     if (files.length === 0) {
       return { success: true, data: { indexedCount: 0, message: 'No matching files found' } };
     }
 
+    // REVIEW FIX (M4): cap scan work per call — only the first MAX_INDEX_FILES_PER_CALL matching files
+    // are processed; the ceiling hit is reported via filesTruncated instead of silently dropping files.
+    if (files.length > MAX_INDEX_FILES_PER_CALL) {
+      filesTruncated = true;
+      files.length = MAX_INDEX_FILES_PER_CALL;
+    }
+
     // Process each file
     for (const filePath of files) {
+      // REVIEW FIX (M4): chunk ceiling — stop before storing beyond MAX_INDEX_CHUNKS_PER_CALL this call.
+      if (indexedCount >= MAX_INDEX_CHUNKS_PER_CALL) {
+        chunksTruncated = true;
+        break;
+      }
       try {
-        const content = fs.readFileSync(filePath, 'utf-8');
-        
-        // Skip large files (>1MB)
-        if (content.length > 1024 * 1024) {
+        // REVIEW FIX (2026-12-16 M3): SIZE GATE BEFORE THE READ. The old order called
+        // fs.readFileSync first and only then rejected content.length > 1MB — so oversized files were
+        // fully allocated into RAM before being skipped. statSync now rejects before any allocation.
+        const stats = fs.statSync(filePath);
+        if (stats.size > 1024 * 1024) {
           skippedCount++;
           continue;
         }
 
-        // Chunk the text
-        const chunks = chunkText(content);
-        
+        const content = fs.readFileSync(filePath, 'utf-8');
+
+        // REVIEW FIX (M4): re-index dedupe — replace any previous entries for this exact path instead
+        // of accumulating duplicates (store entries carry metadata.file_path).
+        const replaced = store.removeByFilePath(filePath);
+        if (replaced > 0) replacedFiles++;
+
+        // Chunk the text (Finding 3: filePath flows into collision-proof chunk ids)
+        const chunks = chunkText(content, 500, 50, filePath);
+
         // Set metadata for each chunk
         chunks.forEach(chunk => {
           chunk.metadata.file_path = filePath;
@@ -491,10 +630,10 @@ async function ragIndexFiles({
         // Generate embeddings and add to store
         const ids = chunks.map(c => c.id);
         const embeddings = chunks.map(c => generateEmbedding(c.text));
-        
+
         store.add(chunks);
         store.setEmbeddings(ids, embeddings);
-        
+
         indexedCount += chunks.length;
       } catch (error) {
         console.error(`[AI Toolbox] Could not index ${filePath}:`, error);
@@ -517,6 +656,10 @@ async function ragIndexFiles({
         skippedFiles: skippedCount,
         totalDocuments: store.count,
         directoryPath,
+        // REVIEW FIX (M4): dedupe + ceiling reporting
+        replacedFiles,
+        filesTruncated,
+        chunksTruncated,
       },
     };
   } catch (error) {
@@ -598,15 +741,53 @@ async function ragIndexPdf({ filePath, chunkSize = 300, overlap = 50 }: RagIndex
 
     const store = getSharedStore();
 
-    // Load PDF and extract text using pdf-parse
+    // Load PDF and extract text using pdf-parse (STATIC top-level import — see the import comment at the
+    // top of this file: dynamic `await import('pdf-parse')` is unresolvable under plain-jest CJS runs).
     const dataBuffer = fs.readFileSync(filePath);
-    const pdfParse = (await import('pdf-parse')).default;
-    const result = await pdfParse(dataBuffer);
+    // REVIEW FIX (2026-12-16 Finding 2, part 1 — marker injection): the shipped pdf-parse (node_modules/
+    // pdf-parse/lib/pdf-parse.js:57,86) HONORS an options.pagerender function, but its default render_page
+    // emits no page markers and pages are joined with "\n\n" only (line 90) — so chunkPdfText could never
+    // split per page. Inject a real "Page N\n" marker ahead of each page's rendered text. pdf.js page proxies
+    // expose pageNumber (bundled pdf.js v1.10.100 worker: `this.pageNumber = pageNumber`); the closure counter
+    // is a fallback for renders that lack it. Line-joining replicates pdf-parse's default render_page.
+    // REVIEW FIX (Finding 2, part 2 — pooled-Buffer hardening): pdf.js v1.10.100 fails with "bad XRef entry"
+    // on small Node Buffers (fs.readFileSync returns pooled slices with byteOffset > 0 for files < ~4KB);
+    // verified empirically that wrapping in a Uint8Array parses cleanly. This also fixes rag_index_pdf for
+    // all small PDFs, which previously failed outright.
+    let renderedPageFallback = 0;
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 11): the local 'pdf-parse' declaration (src/types.d.ts) now types the
+    // first param as Uint8Array|string per the real pdf.js contract, so the Uint8Array wrapper (the pooled-Buffer
+    // fix above) passes WITHOUT the old `as unknown as Buffer` cast — behavior byte-identical.
+    const result = await pdfParse(new Uint8Array(dataBuffer), {
+      pagerender: (pageData: {
+        pageNumber?: number;
+        getTextContent: (renderOptions: { normalizeWhitespace: boolean; disableCombineTextItems: boolean }) =>
+          Promise<{ items: Array<{ str: string; transform: number[] }> }>;
+      }) => {
+        renderedPageFallback += 1;
+        const pageNumber = typeof pageData.pageNumber === 'number' ? pageData.pageNumber : renderedPageFallback;
+        return pageData
+          .getTextContent({ normalizeWhitespace: false, disableCombineTextItems: false })
+          .then((textContent) => {
+            let lastY: number | undefined;
+            let text = '';
+            for (const item of textContent.items) {
+              if (lastY === undefined || lastY === item.transform[5]) {
+                text += item.str;
+              } else {
+                text += '\n' + item.str;
+              }
+              lastY = item.transform[5];
+            }
+            return `Page ${pageNumber}\n${text}`;
+          });
+      },
+    });
 
     console.log(`[AI Toolbox] PDF loaded: ${result.numpages} pages, ${(result.text.length / 1024).toFixed(1)}KB raw text`);
 
-    // Chunk by page with page number metadata
-    const chunks = chunkPdfText(result.text, result.numpages, chunkSize, overlap);
+    // Chunk by page with page number metadata (Finding 3: filePath flows into collision-proof chunk ids)
+    const chunks = chunkPdfText(result.text, result.numpages, chunkSize, overlap, filePath);
 
     if (chunks.length === 0) {
       return { success: true, data: { indexedChunks: 0, message: 'PDF contained no extractable text' } };
@@ -617,6 +798,9 @@ async function ragIndexPdf({ filePath, chunkSize = 300, overlap = 50 }: RagIndex
       chunk.metadata.file_path = filePath;
       chunk.metadata.file_name = path.basename(filePath);
     });
+
+    // REVIEW FIX (2026-12-16 M4): re-index dedupe — replace previous entries for this path.
+    const replacedPreviousChunks = store.removeByFilePath(filePath);
 
     // Generate embeddings and add to store
     const ids = chunks.map(c => c.id);
@@ -629,6 +813,7 @@ async function ragIndexPdf({ filePath, chunkSize = 300, overlap = 50 }: RagIndex
       success: true,
       data: {
         indexedChunks: chunks.length,
+        replacedPreviousChunks,
         totalPages: result.numpages,
         rawTextSizeKB: (result.text.length / 1024).toFixed(1),
         chunkSizeWords: chunkSize,
@@ -675,8 +860,8 @@ async function ragIndexDocx({ filePath, chunkSize = 300, overlap = 50 }: RagInde
 
     console.log(`[AI Toolbox] DOCX loaded: ${(result.value.length / 1024).toFixed(1)}KB text`);
 
-    // Chunk the extracted text
-    const chunks = chunkDocxText(result.value, chunkSize, overlap);
+    // Chunk the extracted text (Finding 3: filePath flows into collision-proof chunk ids)
+    const chunks = chunkDocxText(result.value, chunkSize, overlap, filePath);
 
     if (chunks.length === 0) {
       return { success: true, data: { indexedChunks: 0, message: 'DOCX contained no extractable text' } };
@@ -687,6 +872,9 @@ async function ragIndexDocx({ filePath, chunkSize = 300, overlap = 50 }: RagInde
       chunk.metadata.file_path = filePath;
       chunk.metadata.file_name = path.basename(filePath);
     });
+
+    // REVIEW FIX (2026-12-16 M4): re-index dedupe — replace previous entries for this path.
+    const replacedPreviousChunks = store.removeByFilePath(filePath);
 
     // Generate embeddings and add to store
     const ids = chunks.map(c => c.id);
@@ -699,6 +887,7 @@ async function ragIndexDocx({ filePath, chunkSize = 300, overlap = 50 }: RagInde
       success: true,
       data: {
         indexedChunks: chunks.length,
+        replacedPreviousChunks,
         rawTextSizeKB: (result.value.length / 1024).toFixed(1),
         chunkSizeWords: chunkSize,
         overlapWords: overlap,
@@ -759,8 +948,8 @@ async function ragIndexXlsx({ filePath, chunkSize = 100, includeSheetNames }: Ra
 
     console.log(`[AI Toolbox] XLSX loaded: ${workbook.SheetNames.length} sheets`);
 
-    // Chunk the spreadsheet data
-    const chunks = chunkXlsxData(sheets, chunkSize, includeSheetNames ?? true);
+    // Chunk the spreadsheet data (Finding 3: filePath flows into collision-proof chunk ids)
+    const chunks = chunkXlsxData(sheets, chunkSize, includeSheetNames ?? true, filePath);
 
     if (chunks.length === 0) {
       return { success: true, data: { indexedChunks: 0, message: 'XLSX contained no extractable data' } };
@@ -771,6 +960,9 @@ async function ragIndexXlsx({ filePath, chunkSize = 100, includeSheetNames }: Ra
       chunk.metadata.file_path = filePath;
       chunk.metadata.file_name = path.basename(filePath);
     });
+
+    // REVIEW FIX (2026-12-16 M4): re-index dedupe — replace previous entries for this path.
+    const replacedPreviousChunks = store.removeByFilePath(filePath);
 
     // Generate embeddings and add to store
     const ids = chunks.map(c => c.id);
@@ -783,6 +975,7 @@ async function ragIndexXlsx({ filePath, chunkSize = 100, includeSheetNames }: Ra
       success: true,
       data: {
         indexedChunks: chunks.length,
+        replacedPreviousChunks,
         sheetsCount: (workbook.SheetNames as string[]).length,
         sheetNames: workbook.SheetNames as string[],
         chunkSizeRows: chunkSize,
@@ -923,7 +1116,7 @@ export function registerRagTools(_config: PluginConfig): Tool[] {
     description: 'Index files in a directory for semantic search. Supports TypeScript, JavaScript, Markdown, JSON, YAML, and text files.',
     parameters: {
       directoryPath: z.string().describe('Directory path to index'),
-      filePattern: z.string().optional().default('*.{ts,js,tsx,jsx,md,json,yaml,yml,toml,txt}').describe('File pattern to match (glob syntax)'),
+      filePattern: z.string().optional().default('*.{ts,js,tsx,jsx,md,json,yaml,yml,toml,txt}').describe('Extension filter: allowed extensions are taken from the ".ext" tokens in the pattern (e.g. "*.md" or "*.{ts,md}"); defaults to the standard source/markup/text set'),
       batchSize: z.number().min(1).max(100).optional().default(10).describe('Batch size for progress reporting'),
     },
     implementation: async (params) => ragIndexFiles(params as RagIndexFilesParams),

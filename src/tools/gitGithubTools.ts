@@ -29,7 +29,16 @@ interface ExecResult {
 // containing " or spaces reached git with LITERAL quote characters in the value (e.g. -F received
 // `"C:/.../msg.txt"` incl. the quotes -> ENOENT). Fix is structural: argv-array spawn, no shell at all —
 // DEP0190-safe by construction and quoting-proof on both platforms; call sites pass raw args, never quote.
-function safeExec(commandArgs: readonly string[], options?: { cwd?: string }): Promise<ExecResult> {
+/**
+ * FINDING 1 FIX (2026-12-16 review): safeExec previously ran with NO timeout and no kill path —
+ * a git credential prompt or interactive auth hung the tool FOREVER (no cancellation, no error).
+ * Default wall cap below; per-call override via options.timeoutMs (0 = no cap, explicit opt-out).
+ * On expiry the child is SIGKILLed and the promise rejects with a message that names the likely
+ * cause (interactive input). Exported for unit pins (tests/safeExecTimeout.test.ts).
+ */
+export const DEFAULT_EXEC_TIMEOUT_MS = 120_000;
+
+export function safeExec(commandArgs: readonly string[], options?: { cwd?: string; timeoutMs?: number }): Promise<ExecResult> {
   return new Promise((resolve, reject) => {
     const [cmd, ...args] = commandArgs;
 
@@ -37,6 +46,24 @@ function safeExec(commandArgs: readonly string[], options?: { cwd?: string }): P
       stdio: ['pipe', 'pipe', 'pipe'],
       cwd: options?.cwd ?? getWorkingDir(), // 02.11 Option-1 (CWD seam): default = session working dir, same as file tools
     });
+
+    // FINDING 1 FIX (2026-12-16 review): close stdin IMMEDIATELY on spawn — an interactive credential
+    // prompt (git/gh asking for username/password on stdin) could otherwise hold the pipe open and the
+    // child would wait for input that never comes. With stdin closed, such prompts fail fast instead.
+    try { proc.stdin?.end(); } catch { /* stream already closed — nothing to do */ }
+
+    const timeoutMs = options?.timeoutMs ?? DEFAULT_EXEC_TIMEOUT_MS;
+    let settled = false;
+    const timer = timeoutMs > 0
+      ? setTimeout(() => {
+          if (settled) return;
+          settled = true;
+          try { proc.kill('SIGKILL'); } catch { /* already exited */ }
+          reject(new Error(
+            `Command timed out after ${timeoutMs} ms and was killed — it may be waiting for interactive input (e.g. a git credential prompt).`
+          ));
+        }, timeoutMs)
+      : null;
 
     let stdout = '';
     let stderr = '';
@@ -61,6 +88,11 @@ function safeExec(commandArgs: readonly string[], options?: { cwd?: string }): P
     });
 
     proc.on('close', (code) => {
+      // FINDING 1 FIX (2026-12-16 review): exactly-once settlement — after a timeout kill, close fires
+      // with code null; the timeout error must win and nothing may resolve/reject twice.
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
       if (code === 0 || code === undefined) {
         // HOUSEKEEPING-FIX ① (2026-12-09, false-'D' incident): plain .trim() ate column-0 whitespace of the FIRST
         // output line — and in `git status --porcelain` v1 column 0 IS the index-status character (' D path' = an
@@ -79,6 +111,11 @@ function safeExec(commandArgs: readonly string[], options?: { cwd?: string }): P
     });
 
     proc.on('error', (err) => {
+      // FINDING 1 FIX (2026-12-16 review): same exactly-once guard — a spawn error AFTER a timeout
+      // kill must not produce a second rejection (unhandled-rejection hazard).
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
       reject(err);
     });
   });
@@ -98,6 +135,58 @@ export function parsePorcelainStaged(porcelainStdout: string): string[] {
     // Column-0 exclusions: ' ' = worktree-only, '?' = untracked ('??'), '!' = IGNORED (v1's '!! path' lines — a real
     // git shape under `status --ignored*`; they were never staged and must not leak into verifiedStagedFiles).
     .filter((line) => line.length > 0 && line[0] !== ' ' && line[0] !== '?' && line[0] !== '!');
+}
+
+/**
+ * FINDING 4 FIX (2026-12-16 review, LOW): pure parser for `git status --porcelain -z` output — the commit
+ * reaper's list of paths to `git rm --cached`. The old scan split NEWLINE porcelain on '\n' and hand-stripped
+ * ONE quote pair: git C-quotes paths containing spaces/specials with escapes (\" \\ \t \uXXXX …), so an escaped
+ * path reached `git rm --cached` still escaped, and any path containing ' -> ' was skipped wholesale. -z mode
+ * is NUL-terminated and NEVER quotes paths (verified live on this repo's git: rename entries become
+ * `RM <new><NUL><old><NUL>`), so parsing is exact. The old-path field of rename/copy entries is consumed,
+ * never reaped. Reaper criterion unchanged: index status X ∈ {A,M,T} with worktree status Y = 'D' — staged
+ * while present, deleted from disk (the stale 'AD'/'MD' entries that must never land in the committed tree).
+ * Exported for unit pins (tests/lowFixes1612.test.ts).
+ */
+export function reaperTargetsFromPorcelainZ(statusOut: string): string[] {
+  const targets: string[] = [];
+  let skipOldPathField = false; // rename/copy entries carry the OLD path as the field after the entry
+  for (const entry of statusOut.split('\0')) {
+    if (entry.length === 0) continue; // trailing NUL terminator / empty segment
+    if (skipOldPathField) { skipOldPathField = false; continue; }
+    const xy = entry.slice(0, 2);
+    if (xy[0] === 'R' || xy[0] === 'C') { skipOldPathField = true; continue; }
+    if (xy.length === 2 && 'AMT'.includes(xy[0]) && xy[1] === 'D') {
+      const p = entry.slice(3); // XY + one separator space, then the raw (never-quoted) path
+      if (p) targets.push(p);
+    }
+  }
+  return targets;
+}
+
+/**
+ * FINDING 3 FIX helpers (2026-12-16 review, LOW) — git_add verification scope:
+ *  - porcelainLinePath(line): the PATH field of a `git status --porcelain` (newline form) line —
+ *    XY + one separator space prefix dropped. Rename/copy lines (`R  old -> new`) yield the
+ *    DESTINATION (the staged file); a matched C-quote pair is stripped (newline porcelain quotes
+ *    paths containing spaces/specials).
+ *  - normalizeRepoRelPath(p, repoDir): resolve p against repoDir and re-express it repo-relative
+ *    with forward slashes, so a caller-supplied 'sub\\file.txt' and porcelain's 'sub/file.txt'
+ *    compare equal regardless of the caller's separator style.
+ * Both exported for unit pins (tests/lowFixes1612.test.ts).
+ */
+export function porcelainLinePath(line: string): string {
+  let p = line.slice(3); // XY + one separator space
+  const arrow = p.indexOf(' -> ');
+  if (arrow !== -1) p = p.slice(arrow + 4); // rename/copy: the staged file is the destination
+  if (p.length > 1 && p.startsWith('"') && p.endsWith('"')) p = p.slice(1, -1);
+  return p;
+}
+
+export function normalizeRepoRelPath(p: string, repoDir: string): string {
+  const abs = path.isAbsolute(p) ? path.normalize(p) : path.resolve(repoDir, p);
+  const rel = path.relative(repoDir, abs);
+  return rel.split(path.sep).join('/');
 }
 
 // Minimal interface matching isomorphic-git's public API for strict typing
@@ -306,8 +395,18 @@ async function ghApiRequest<T = unknown>(method: string, endpoint: string, body?
     throw new Error(`GitHub API error (${response.status}): ${errorText}`);
   }
 
-  // FIX 08.12: guard against an empty/204-style body crashing JSON parsing for callers that expect data.
-  return (await response.json()) as T;
+  // FINDING 2 FIX (2026-12-16 review, LOW): this comment previously PROMISED a guard against an
+  // empty/204-style body, but the code never had one — response.json() on an empty body throws a bare
+  // SyntaxError. The promise is now implemented: 204 or empty/whitespace body → undefined (collection
+  // callers coalesce with ?? []); a non-JSON body → actionable error instead of a bare SyntaxError.
+  if (response.status === 204) return undefined as T;
+  const bodyText = await response.text();
+  if (!bodyText.trim()) return undefined as T;
+  try {
+    return JSON.parse(bodyText) as T;
+  } catch {
+    throw new Error(`GitHub API returned a non-JSON response body: ${bodyText.slice(0, 200)}`);
+  }
 }
 
 /** Typed params interfaces — ASYNC already === */
@@ -319,7 +418,35 @@ interface GitAddParams { paths?: string[]; }
 interface GitCheckoutParams { branch_name: string; create_new?: boolean; }
 interface GitStashParams { action: 'save' | 'pop' | 'drop' | 'list'; message?: string; }
 interface GitBlameParams { file_path: string; line_number?: number; }
-interface GitBlameResult { commitHash: string; author: string; timestamp: number; line: number; originalLine: number; summary: string; }
+export interface GitBlameResult { commitHash: string; author: string; timestamp: number; line: number; originalLine: number; summary: string; }
+
+/**
+ * FINDING 1 FIX (2026-12-16 review): the old inline parser expected
+ * `hash origLine finalLine [author] (epoch ...)` — a format git has NEVER emitted — so every line
+ * failed to match and git_blame always returned success:true with an EMPTY array. Real format,
+ * verified live against this repo on 2026-12-16:
+ *   `^36c2f83 (TheRealCrunch3r 2026-05-22 21:20:21 +0200 1) import type { Tool } ...`
+ * i.e. author in PARENS (may contain spaces), optional `^` boundary-commit prefix, 7–40 char hash,
+ * space-padded line number, and a date-string timestamp (converted to epoch seconds here to keep
+ * the GitBlameResult.timestamp numeric-field contract). Exported pure function for regression pins.
+ */
+export function parseGitBlameLine(line: string): GitBlameResult | null {
+  const m = line.match(
+    /^(\^?)([0-9a-f]{7,40})\s+\((.+?)\s+(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\s+[+-]\d{4})\s+(\d+)\)(.*)$/
+  );
+  if (!m) return null;
+  // m[4] = "2026-06-14 18:49:57 +0200" → ISO "2026-06-14T18:49:57+02:00" (offset-aware, exact epoch)
+  const iso = m[4].replace(' ', 'T').replace(/\s+([+-])(\d{2})(\d{2})$/, '$1$2:$3');
+  const ts = Date.parse(iso);
+  return {
+    commitHash: m[2],
+    author: m[3],
+    timestamp: Number.isNaN(ts) ? 0 : Math.floor(ts / 1000),
+    line: parseInt(m[5], 10),
+    originalLine: parseInt(m[5], 10), // default (non-porcelain) output collapses orig == final
+    summary: m[6].replace(/^ /, ''),  // strip the single separator space; preserve content indentation
+  };
+}
 
 interface GhCreateIssueParams { title: string; body?: string; labels?: string[]; }
 interface GhListIssuesParams { state?: 'open' | 'closed'; labels?: string[]; limit?: number; }
@@ -407,16 +534,13 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
         // porcelain scan + `git rm --cached <path>` per hit (documented native unstage: index entry dropped, worktree
         // untouched; isomorphic-git v1.x exposes no public rm/index API — verified against its .d.ts). Best-effort by
         // design: a reap failure must never abort an otherwise-valid commit.
-        const { stdout: statusOut } = await safeExec(['git', 'status', '--porcelain'], { cwd: config.dir });
-        for (const line of statusOut.split('\n')) {
-          if (!line) continue;
-          const xy = line.slice(0, 2);
-          let p = line.slice(3).trim();
-          // Porcelain v1 quotes paths with spaces/specials — strip a matched pair so git receives the raw path.
-          if (p.length > 1 && p.startsWith('"') && p.endsWith('"')) { p = p.slice(1, -1); }
-          if (p && xy.length === 2 && 'AMT'.includes(xy[0]) && xy[1] === 'D' && !p.includes(' -> ')) {
-            try { await safeExec(['git', 'rm', '--cached', p], { cwd: config.dir }); } catch { /* best-effort reap */ }
-          }
+        // FINDING 4 FIX (2026-12-16 review, LOW): the scan now uses `git status --porcelain -z` (NUL-terminated,
+        // paths NEVER quoted — verified live) and the pure parser reaperTargetsFromPorcelainZ() instead of the old
+        // '\n'-split + single-quote-strip parse, which misfed C-escaped paths to `git rm --cached` and skipped any
+        // path containing ' -> '. Rename/copy old-path fields are consumed by the parser, never reaped.
+        const { stdout: statusOut } = await safeExec(['git', 'status', '--porcelain', '-z'], { cwd: config.dir });
+        for (const p of reaperTargetsFromPorcelainZ(statusOut)) {
+          try { await safeExec(['git', 'rm', '--cached', p], { cwd: config.dir }); } catch { /* best-effort reap */ }
         }
 
         // 02.11 Option-1 follow-up RC3 (commit-msg quoting, observed live today as exit 129 'unknown switch'):
@@ -449,16 +573,27 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
     name: 'git_log',
     description: 'View the git commit history.',
     parameters: {
-      max_count: z.number().int().min(1).optional().default(20).describe('Maximum number of commits to return (default: 20)'),
+      // FINDING 5 FIX (2026-12-16 review, LOW): the walk cap rides isomorphic-git's `depth` option, whose
+      // meaning is version-dependent (the installed build caps the COMMIT COUNT — it stops once
+      // commits.length === depth — while the git-CLI sense of --depth is GENERATIONS). The description now
+      // states the contract plainly, and the implementation pins it: the returned list is trimmed to at
+      // most max_count commits regardless of what `depth` collected.
+      max_count: z.number().int().min(1).optional().default(20).describe('Maximum number of commits to return (default: 20). At most this many commits are returned; the history walk is capped accordingly.'),
     },
     implementation: async ({ max_count }: GitLogParams) => { // C5 FIX: typed params
       try {
         const config = await getGitConfig();
-        
+        const effCount = max_count || 20;
+
         // eslint-disable-next-line @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unnecessary-type-assertion
-        const logResult = await git.log({ ...config, depth: max_count || 20, fs } as any);
-        
-        return { success: true, data: { commits: logResult } };
+        const logResult = await git.log({ ...config, depth: effCount, fs } as any);
+
+        // FINDING 5 FIX: trim to the promised count even if `depth` semantics shift between isomorphic-git
+        // versions — the envelope's "maximum number of commits" promise no longer depends on the library's
+        // interpretation of depth.
+        const commits = Array.isArray(logResult) ? logResult.slice(0, effCount) : logResult;
+
+        return { success: true, data: { commits } };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { success: false, error: `Git log failed: ${message}` };
@@ -491,10 +626,24 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
 
         // Post-add verification via the pure exported parser (HOUSEKEEPING-FIX ①): porcelain column 0 = index status.
         // Column-exact by construction now — safeExec no longer trims leading whitespace off the first line either.
+        // FINDING 3 FIX (2026-12-16 review, LOW): when SPECIFIC paths were requested, the old code reported the
+        // repo-wide staged list — unrelated entries staged earlier leaked into verifiedStagedFiles and misreported
+        // the scope of this call. The scan is now filtered to exactly the targeted paths (normalized to
+        // repo-relative form so 'sub\\file.txt' and porcelain's 'sub/file.txt' compare equal); the no-paths
+        // "stage everything" call keeps the repo-wide report, which is its correct scope.
         const { stdout: statusOut } = await safeExec(['git', 'status', '--porcelain'], { cwd: config.dir });
         const stagedLines = parsePorcelainStaged(statusOut);
 
-        return { success: true, data: { staged: stagedLines.length > 0, verifiedStagedFiles: stagedLines } };
+        let verifiedStagedFiles = stagedLines;
+        if (paths && paths.length > 0) {
+          const fold = process.platform === 'win32' ? (s: string) => s.toLowerCase() : (s: string) => s;
+          const targetSet = new Set(paths.map((p) => fold(normalizeRepoRelPath(p, config.dir))));
+          verifiedStagedFiles = stagedLines.filter(
+            (line) => targetSet.has(fold(normalizeRepoRelPath(porcelainLinePath(line), config.dir)))
+          );
+        }
+
+        return { success: true, data: { staged: verifiedStagedFiles.length > 0, verifiedStagedFiles } };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { success: false, error: `Git add failed: ${message}` };
@@ -577,15 +726,25 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
         const repoName = await getRepoName();  // ASYNC call
         if (!repoName) throw new Error('Could not determine repository name');
         
-        let url = `/repos/${repoName}/issues?state=${state || 'open'}`;
+        // FINDING 2 FIX (2026-12-16 review): the old URL never passed the requested limit to the API —
+        // GitHub silently capped results at the default per_page (30), so a limit of e.g. 100 could never
+        // be honored while the envelope claimed it. per_page is appended; the slice stays as a safety net
+        // (GitHub caps per_page at 100, which matches this tool's zod max).
+        const effLimit = limit || 20;
+        let url = `/repos/${repoName}/issues?state=${state || 'open'}&per_page=${effLimit}`;
         if (labels && labels.length > 0) {
-          url += `&labels=${labels.join(',')}`;
+          // FINDING 1 FIX (2026-12-16 review, LOW): labels went into the query string RAW — a label
+          // containing '&', '#', ' ' or '=' broke or silently altered the query (GitHub matched the
+          // wrong labels or rejected the request). encodeURIComponent per label; the comma SEPARATOR
+          // between labels stays a literal comma (GitHub's own format).
+          url += `&labels=${labels.map((l) => encodeURIComponent(l)).join(',')}`;
         }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const issues = await ghApiRequest<Array<any>>('GET', url);
-        
-        return { success: true, data: { issues: issues.slice(0, limit || 20) } };
+
+        // FINDING 2 FIX: the empty-body guard can yield undefined — coalesce so the slice never crashes.
+        return { success: true, data: { issues: (issues ?? []).slice(0, effLimit) } };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { success: false, error: `GitHub issue listing failed: ${message}` };
@@ -664,12 +823,16 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
         const repoName = await getRepoName();  // ASYNC call
         if (!repoName) throw new Error('Could not determine repository name');
         
-        const url = `/repos/${repoName}/pulls?state=${state || 'open'}`;
+        // FINDING 2 FIX (2026-12-16 review): same per_page pass-through as gh_list_issues (was silently
+        // capped at the API default of 30 while the envelope claimed the requested limit).
+        const effLimit = limit || 20;
+        const url = `/repos/${repoName}/pulls?state=${state || 'open'}&per_page=${effLimit}`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const prs = await ghApiRequest<Array<any>>('GET', url);
-        
-        return { success: true, data: { prs: prs.slice(0, limit || 20) } };
+
+        // FINDING 2 FIX: the empty-body guard can yield undefined — coalesce so the slice never crashes.
+        return { success: true, data: { prs: (prs ?? []).slice(0, effLimit) } };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         return { success: false, error: `GitHub PR listing failed: ${message}` };
@@ -813,23 +976,10 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
         
         const { stdout } = await safeExec(cmdArgs, { cwd: config.dir });
         
-        // Parse git blame output manually for structured data
+        // Parse git blame output manually for structured data (FINDING 1 fix: real-format parser,
+        // verified live against this repo — see parseGitBlameLine above)
         const lines = stdout.trim().split('\n');
-        const parsedBlame: (GitBlameResult | null)[] = lines.map(line => {
-          // Format: <hash> <original_line> <final_line> [<author>] (<timestamp>) <summary>
-          const parts = line.match(/^([0-9a-f]+)\s+(\d+)\s+(\d+)\s+\[([^\]]+)\]\s+\((\d+)\s+(.+)$/);
-          if (parts) {
-            return {
-              commitHash: parts[1],
-              author: parts[4],
-              timestamp: parseInt(parts[5], 10),
-              line: parseInt(parts[3], 10),
-              originalLine: parseInt(parts[2], 10),
-              summary: parts[6] || ''
-            };
-          }
-          return null;
-        });
+        const parsedBlame: (GitBlameResult | null)[] = lines.map(parseGitBlameLine);
 
         // Filter for non-nulls first to ensure type safety
         const validBlame = parsedBlame.filter((b): b is GitBlameResult => b !== null);

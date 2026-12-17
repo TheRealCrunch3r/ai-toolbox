@@ -11,7 +11,8 @@
  * Ladder order:
  *   1. getFilePath() → absolute disk path (current SDK surface — preferred; no temp copy needed)
  *   2. legacy readFile() → Promise<Buffer> (older hosts / fixture shapes)
- *   3. legacy read() → Promise<string|unknown>, converted via String()
+ *   3. legacy read() → Promise<string|unknown>, decoded buffer-aware (String() fallback only for
+ *      non-buffer/non-string shapes — LOW fix 16.12 FINDING 3: binary reads pass through uncorrupted)
  * Any rung failure falls through non-fatally; null means "no readable surface produced a buffer" and the
  * caller keeps its own error contract (readDocument: success:false envelope; extractPdfText: logged throw).
  * Dependency-free by construction (fs only) — safe to import from promptPreprocessor / tools without cycles.
@@ -50,7 +51,16 @@ export async function resolveAttachmentBuffer(handle: unknown): Promise<Buffer |
       return await h.readFile();
     }
     if (typeof h.read === 'function') {
-      return Buffer.from(String(await h.read()));
+      // 🔹 LOW fix 16.12 (FINDING 3): buffer-AWARE decode on the legacy read rung. The pre-fix
+      // `Buffer.from(String(await h.read()))` utf-8-decoded BINARY read results into U+FFFD garbage.
+      // Buffers/ArrayBuffers/binary views now pass through byte-for-byte; strings keep the EXACT
+      // pre-fix utf-8 behavior (Buffer.from(str) defaults to utf-8), so text attachments are unchanged.
+      const readResult = await h.read();
+      if (typeof readResult === 'string') return Buffer.from(readResult, 'utf-8');
+      if (Buffer.isBuffer(readResult)) return readResult;
+      if (readResult instanceof ArrayBuffer) return Buffer.from(readResult);
+      if (ArrayBuffer.isView(readResult)) return Buffer.from(readResult.buffer, readResult.byteOffset, readResult.byteLength);
+      return Buffer.from(String(readResult)); // last-resort shape fallback (pre-fix behavior)
     }
   } catch {
     console.warn(

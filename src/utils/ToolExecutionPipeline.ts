@@ -65,8 +65,11 @@ function canonicalArgsKey(name: string, args: unknown): string {
 /**
  * Safely render an unknown error value as text without relying on Object's
  * default stringification ('[object Object]').
+ *
+ * EXPORTED per LOW review 16.12 (F4): the project's canonical error-surfacing helper — utils-family
+ * modules (e.g. fileSearch.ts) use this instead of raw `String(e)` fallbacks.
  */
-function describeError(err: unknown): string {
+export function describeError(err: unknown): string {
   if (typeof err === 'string') return err;
   if (err instanceof Error) return `${err.name}: ${err.message}`;
   try {
@@ -110,15 +113,16 @@ export class ToolExecutionPipeline {
     args: unknown,
     impl: () => unknown,
     finalizer?: FinalizeContent
-  ): Promise<{ success: boolean; data?: unknown; error?: string; kind: ToolOutcomeKind }> {
+  ): Promise<{ success: boolean; data?: unknown; error?: string; kind: ToolOutcomeKind; content?: string; metadata?: Record<string, string> }> {
     // Monotonic guard
     if (this.opts.enableMonotonicGuard) {
       const key = canonicalArgsKey(toolName, args);
       if (this.seen.has(key)) {
-        return this.wrapResult({
+        const outcome: ToolOutcome = {
           kind: 'abstain',
           reason: `Monotonic guard: identical call to ${toolName} already executed this turn`,
-        });
+        };
+        return this.wrapResult(outcome, this.safeFinalize(toolName, finalizer, outcome));
       }
       this.seen.add(key);
     }
@@ -126,13 +130,23 @@ export class ToolExecutionPipeline {
     let outcome: ToolOutcome;
     try {
       const raw = await impl();
-      // Normalize legacy { success, data/error } shapes
+      // Normalize legacy { success, data/error } shapes — but ONLY when the object
+      // actually looks like a legacy envelope (has 'data' or 'error' keys).
+      // FIX (review 16.12.2026, finding 6): most tools return plain envelopes like
+      // { success: true, message, backups }; the old check assumed a 'data' key existed,
+      // destroying the payload (undefined content) and mapping { success: false, message }
+      // to "Unknown error". Anything that is not a legacy envelope is the payload itself.
       if (raw && typeof raw === 'object' && 'success' in raw) {
         const legacy = raw as Record<string, unknown>;
-        if (legacy.success) {
-          outcome = { kind: 'success', data: legacy.data };
+        const looksLikeLegacyEnvelope = 'data' in legacy || 'error' in legacy;
+        if (looksLikeLegacyEnvelope) {
+          if (legacy.success) {
+            outcome = { kind: 'success', data: legacy.data };
+          } else {
+            outcome = { kind: 'error', error: describeError(legacy.error) };
+          }
         } else {
-          outcome = { kind: 'error', error: describeError(legacy.error) };
+          outcome = { kind: 'success', data: raw };
         }
       } else {
         outcome = { kind: 'success', data: raw };
@@ -145,16 +159,38 @@ export class ToolExecutionPipeline {
       };
     }
 
-    // finalizeContent invariant
-    const fn = finalizer ?? this.finalizers.get(toolName) ?? this.opts.defaultFinalizer;
-    const finalized = fn(outcome.kind === 'success' ? outcome.data : undefined, outcome);
+    // finalizeContent invariant — the finalized output is INCLUDED in the wrapped result
+    // (finding 7: previously computed then discarded), and the finalizer call is wrapped
+    // in try/catch so a throwing finalizer cannot lose an already-successful tool result.
+    const finalized = this.safeFinalize(toolName, finalizer, outcome);
 
     // FAIL-LOUD if finalizer returns empty content for success
     if (outcome.kind === 'success' && (!finalized.content || finalized.content.length === 0)) {
       console.warn(`[ToolExecutionPipeline] FAIL-LOUD: finalizeContent returned empty content for ${toolName}`);
     }
 
-    return this.wrapResult(outcome);
+    return this.wrapResult(outcome, finalized);
+  }
+
+  /**
+   * Resolve and invoke the effective finalizer for an outcome, falling back to the
+   * default finalizer if the registered one throws (finding 7: fn(...) previously sat
+   * outside try/catch — a throwing finalizer rejected execute() AFTER the tool ran).
+   */
+  private safeFinalize(
+    toolName: string,
+    finalizer: FinalizeContent | undefined,
+    outcome: ToolOutcome
+  ): { content: string; metadata?: Record<string, string> } {
+    const fn = finalizer ?? this.finalizers.get(toolName) ?? this.opts.defaultFinalizer;
+    const raw = outcome.kind === 'success' ? outcome.data : undefined;
+    try {
+      return fn(raw, outcome);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      console.warn(`[ToolExecutionPipeline] Finalizer for ${toolName} threw (${message}) — falling back to defaultFinalizer`);
+      return this.defaultFinalizer(raw, outcome);
+    }
   }
 
   private defaultFinalizer(raw: unknown, outcome: ToolOutcome) {
@@ -174,16 +210,24 @@ export class ToolExecutionPipeline {
     return { content: base, metadata: { outcome: outcome.kind } };
   }
 
-  private wrapResult(outcome: ToolOutcome) {
+  private wrapResult(
+    outcome: ToolOutcome,
+    finalized: { content: string; metadata?: Record<string, string> }
+  ) {
+    // Finding 7: carry the finalized content/metadata through to the caller so
+    // registered per-tool finalizers actually take effect.
+    const withFinalized = finalized.metadata
+      ? { content: finalized.content, metadata: finalized.metadata }
+      : { content: finalized.content };
     switch (outcome.kind) {
       case 'success':
-        return { success: true, data: outcome.data, kind: 'success' as const };
+        return { success: true, data: outcome.data, kind: 'success' as const, ...withFinalized };
       case 'error':
-        return { success: false, error: outcome.error, kind: 'error' as const };
+        return { success: false, error: outcome.error, kind: 'error' as const, ...withFinalized };
       case 'deny':
-        return { success: false, error: `DENY: ${outcome.reason}`, kind: 'deny' as const };
+        return { success: false, error: `DENY: ${outcome.reason}`, kind: 'deny' as const, ...withFinalized };
       case 'abstain':
-        return { success: false, error: `ABSTAIN: ${outcome.reason}`, kind: 'abstain' as const };
+        return { success: false, error: `ABSTAIN: ${outcome.reason}`, kind: 'abstain' as const, ...withFinalized };
     }
   }
 

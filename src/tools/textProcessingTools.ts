@@ -9,7 +9,9 @@ import { z } from 'zod';
 import * as fs from 'fs/promises';
 import { recordFileModification } from './fileModTracker.js';
 import type { PluginConfig } from '../config.js';
-import { validatePath } from '../security.js';
+// MEDIUM review 16.12 (FINDING 5): use the project's ReDoS validator (src/security.ts) instead of the
+// weaker local validateRegex that this file used to carry.
+import { validatePath, isSafeRegex } from '../security.js';
 import { getWorkingDir, resolvePath } from '../workingDir.js';
 
 
@@ -41,20 +43,26 @@ function handleError(error: unknown): { success: false; error: string } {
   return { success: false, error: message };
 }
 
-/** Validate regex pattern to prevent DoS attacks */
-function validateRegex(pattern: string): boolean {
-  try {
-    // Basic check for obviously dangerous patterns (nested quantifiers)
-    if (/(\[[^\]]*\]\*)/.test(pattern)) return false;
-    if (/(\([^)]*\)\+)/.test(pattern)) return false;
-    
-    // Try to compile the regex - will throw if invalid
-    new RegExp(pattern);
-    return true;
-  } catch {
-    return false;
-  }
+/**
+ * Serialize one CSV field (RFC 4180 quoting): values containing a comma, double
+ * quote, CR or LF are wrapped in double quotes with inner quotes doubled.
+ * LOW review 16.12 (F1): backs text_extract's 'csv' output format.
+ */
+function csvField(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
+
+// MEDIUM review 16.12 (FINDING 5): the local validateRegex was REMOVED — it was weaker than the
+// project's isSafeRegex (src/security.ts, FIX-35c linear-time scanner) AND had its own false-positive
+// behavior (it rejected any `(…)+` group, e.g. safe alternations, while missing real ReDoS forms like
+// (a+)+ and adjacent quantified tokens). Both tools now call isSafeRegex directly; the error envelope
+// shape ('Invalid or potentially dangerous regex pattern') is unchanged. isSafeRegex carries its own
+// 500-char cap and never throws, so invalid regexes surface below at `new RegExp(...)` via the outer
+// catch — same {success:false, error} envelope as before.
+
+/** FINDING 6 (16.12 MEDIUM): explicit cap for text_extract's filter pattern. Mirrors isSafeRegex's
+ *  internal 500-char limit — checked BEFORE compilation so oversized patterns never reach RegExp. */
+const MAX_FILTER_PATTERN_LENGTH = 500;
 
 /** Read file with size limit (10MB) */
 /** Read file with size limit (10MB) AND binary detection */
@@ -106,8 +114,8 @@ export function registerTextProcessingTools(_config: PluginConfig): Tool[] {
 
         const fullPath = resolvePath(file_name);
 
-        // Validate regex pattern to prevent DoS attacks
-        if (!validateRegex(pattern)) {
+        // Validate regex pattern to prevent DoS attacks — FINDING 5 (16.12 MEDIUM): project validator
+        if (!isSafeRegex(pattern)) {
           return { success: false, error: 'Invalid or potentially dangerous regex pattern' };
         }
 
@@ -232,7 +240,7 @@ export function registerTextProcessingTools(_config: PluginConfig): Tool[] {
     description: 'Extract structured data from text files using pattern matching and field extraction. Like awk for parsing logs, CSVs, TSVs, or any delimited text.',
     parameters: {
       file_name: z.string().describe('File path'),
-      pattern: z.string().optional().describe('Regex to filter lines (optional)'),
+      pattern: z.string().optional().describe('Regex to filter lines (optional, max 500 chars, ReDoS-checked)'),
       fields: z.array(z.number().int()).default([0]).describe('Field indices to extract (0-based, e.g., [0, 2] for first and third columns)'),
       delimiter: z.string().default('\t').describe('Field separator character'),
       output_format: z.enum(['list', 'json', 'csv']).default('json').describe('Output format for extracted data'),
@@ -253,13 +261,27 @@ export function registerTextProcessingTools(_config: PluginConfig): Tool[] {
         }
 
         // Filter lines by pattern if specified
+        // FINDING 6 (16.12 MEDIUM): the filter regex was compiled per-item with no length cap and no
+        // ReDoS check. Validate FIRST (explicit cap + the project's isSafeRegex), compile ONCE, then
+        // test per line — same error envelope shape as text_transform.
         const allLines = content.split('\n');
-        const filteredLines = pattern 
-          ? allLines.filter(line => new RegExp(pattern).test(line))
-          : allLines;
+        let filteredLines = allLines;
+        if (pattern) {
+          if (pattern.length > MAX_FILTER_PATTERN_LENGTH || !isSafeRegex(pattern)) {
+            return { success: false, error: 'Invalid or potentially dangerous regex pattern' };
+          }
+          let filterRegex: RegExp;
+          try {
+            filterRegex = new RegExp(pattern); // compiled once — NOT per item
+          } catch {
+            return { success: false, error: 'Invalid regex pattern' };
+          }
+          filteredLines = allLines.filter(line => filterRegex.test(line));
+        }
 
         // Extract fields from each line
-        const results: string[] = [];
+        const results: string[] = [];       // per-line joined strings — feeds 'list' and 'json' (unchanged shapes)
+        const csvRows: string[][] = [];     // per-line field arrays — feeds 'csv' with real quoting (LOW review 16.12 F1)
         let empty_lines_skipped = 0;
 
         for (const line of filteredLines) {
@@ -267,9 +289,10 @@ export function registerTextProcessingTools(_config: PluginConfig): Tool[] {
 
           const parts = line.split(delimiter || "\t");
           const extracted = (fields || [0]).map(i => parts[i] || '');
-          
+
           if (extracted.length > 0 && !extracted.every(p => p.trim() === '')) {
             results.push(extracted.join(delimiter));
+            csvRows.push(extracted);
           } else {
             empty_lines_skipped++;
           }
@@ -282,7 +305,14 @@ export function registerTextProcessingTools(_config: PluginConfig): Tool[] {
             formatted_output = JSON.stringify(results, null, 2);
             break;
           case 'csv':
-            formatted_output = results.join('\n');
+            // LOW review 16.12 (F1): 'csv' was byte-identical to 'list' (plain newline join of
+            // delimiter-joined strings). Now emits genuine RFC-4180-style CSV: fields joined with
+            // ',', and any field containing a comma, double quote, CR or LF is wrapped in double
+            // quotes with inner quotes doubled. (Fields come from lines split on '\n', so embedded
+            // newlines cannot occur in practice — the quoting still covers them defensively.)
+            formatted_output = csvRows
+              .map(row => row.map(csvField).join(','))
+              .join('\n');
             break;
           default: // 'list'
             formatted_output = results.join('\n');
@@ -330,28 +360,34 @@ export function registerTextProcessingTools(_config: PluginConfig): Tool[] {
         const columnHeaders = headers || Object.keys(data[0]);
         const rowCount = data.length;
 
-        // Calculate column widths
+        // LOW review 16.12 (F2): neutralize table-breaking characters FIRST, then size columns on the
+        // SANITIZED strings. '|' would split the cell into extra columns; CR/LF would break the row
+        // across lines. Pipes are backslash-escaped (Markdown's own table escape); newlines collapse
+        // to spaces. Sanitizing before width calculation keeps the separator row aligned with cells.
+        const sanitizeCell = (val: unknown): string => {
+          // eslint-disable-next-line @typescript-eslint/no-base-to-string
+          const str = val === null || val === undefined ? '' : String(val);
+          return str.replace(/\|/g, '\\|').replace(/\r\n|\r|\n/g, ' ');
+        };
+
+        // Calculate column widths from sanitized values
         const colWidths: number[] = [];
         for (let i = 0; i < columnHeaders.length; i++) {
-          let maxW = columnHeaders[i].length;
+          let maxW = sanitizeCell(columnHeaders[i]).length;
           for (let j = 0; j < rowCount; j++) {
-            const val = data[j][columnHeaders[i]];
-            // eslint-disable-next-line @typescript-eslint/no-base-to-string
-            const strVal = val === null || val === undefined ? '' : String(val);
-            maxW = Math.max(maxW, strVal.length);
+            maxW = Math.max(maxW, sanitizeCell(data[j][columnHeaders[i]]).length);
           }
           // Cap width at max_column_width
           colWidths.push(Math.min(maxW, max_column_width || 40));
         }
 
-        // Helper to format cell
+        // Helper to format cell (values already sanitized above)
         const formatCell = (val: unknown, width: number): string => {
-          // eslint-disable-next-line @typescript-eslint/no-base-to-string
-          const str = val === null || val === undefined ? '' : String(val);
-          if (str.length > width) {
-            return str.substring(0, width - 1) + (truncate_ellipsis || '…');
+          const safe = sanitizeCell(val);
+          if (safe.length > width) {
+            return safe.substring(0, width - 1) + (truncate_ellipsis || '…');
           }
-          return str.padEnd(width);
+          return safe.padEnd(width);
         };
 
         // Build table rows

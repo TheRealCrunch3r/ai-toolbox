@@ -19,6 +19,7 @@ import {
   fetchWithRetry,
   fetchWithCache,
   clearRequestCache, // ✅ FIX: Export for test isolation
+  readFileSync,
 } from '../src/performanceUtils';
 
 describe('levenshteinSimilarity', () => {
@@ -231,4 +232,68 @@ describe('fetchWithRetry', () => {
       fetchWithRetry('https://example.com', undefined, 1, 1)
     ).rejects.toThrow();
   }, 5000);
+});
+
+// ==================== Streaming readFileSync tests (review 16.12.2026, finding 5) ====================
+
+describe('readFileSync streaming path', () => {
+  const tmpFiles: string[] = [];
+
+  async function writeTmpFile(name: string, content: string): Promise<string> {
+    const filePath = path.join(os.tmpdir(), `perfUtilsTest_${name}_${Date.now()}_${Math.random().toString(36).slice(2)}`);
+    await fs.writeFile(filePath, content, 'utf-8');
+    tmpFiles.push(filePath);
+    return filePath;
+  }
+
+  afterEach(async () => {
+    while (tmpFiles.length > 0) {
+      const f = tmpFiles.pop()!;
+      try { await fs.unlink(f); } catch { /* best effort */ }
+    }
+  });
+
+  test('promises RESOLVE when the file exceeds maxLength (no hang after stream.destroy)', async () => {
+    // 500 bytes > maxLength*2 → streaming path. stream.destroy() suppresses 'end',
+    // so the old code never resolved — this test would time out on the old implementation.
+    const filePath = await writeTmpFile('big', 'a'.repeat(500));
+
+    const result = await readFileSync(filePath, 100);
+
+    expect(result.success).toBe(true);
+    expect(result.data!.content.length).toBe(100);
+    expect(result.data!.truncated).toBe(true);
+    expect(result.data!.totalLength).toBe(100); // decoded chars actually returned
+  });
+
+  test('does NOT falsely flag dense multibyte files as truncated (chars vs bytes)', async () => {
+    // 100 '€' chars = 300 bytes. stats.size (300) > maxLength (100) and > maxLength*2?
+    // 300 > 200 → streaming path entered. But decoded content is exactly 100 chars →
+    // NOT truncated. Old code flagged truncated whenever stats.size > maxLength.
+    const filePath = await writeTmpFile('dense', '€'.repeat(100));
+
+    const result = await readFileSync(filePath, 100);
+
+    expect(result.success).toBe(true);
+    expect(result.data!.content).toBe('€'.repeat(100));
+    expect(result.data!.truncated).toBeUndefined();
+    expect(result.data!.totalLength).toBe(100); // char count, not byte size
+  });
+
+  test('small files (<= maxLength*2) are read entirely without truncation flag', async () => {
+    const filePath = await writeTmpFile('small', 'hello world');
+
+    const result = await readFileSync(filePath, 100);
+
+    expect(result.success).toBe(true);
+    expect(result.data!.content).toBe('hello world');
+    expect(result.data!.truncated).toBeUndefined();
+    expect(result.data!.totalLength).toBe(11);
+  });
+
+  test('returns error for missing file', async () => {
+    const result = await readFileSync(path.join(os.tmpdir(), 'definitely_missing_file_xyz'), 100);
+    expect(result.success).toBe(false);
+    expect(result.error).toBeDefined();
+  });
 });

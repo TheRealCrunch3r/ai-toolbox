@@ -281,14 +281,17 @@ describe('lineOpsCrlf — 23.09 DRIFT-FIX v2 engine + Q5=A alias', () => {
       expect(result.data.remainingLines).toBe(2); // 3 trailing lines − 1 (exact)
     });
 
-    test('re-anchor with explicit end_line below the hit (trailing CRLF file) → clean range error, NOTHING written', async () => {
+    // 16.12 MEDIUM-FIX (F4) UPDATED PIN: the re-anchor now shifts end_line by the SAME delta (was: unshifted
+    // end → spurious range error). Anchor re-anchors 2→4 (delta +2); end_line 3→5, clamped to the file's
+    // 4 lines → deletes exactly L4 ('beta'), the remaining line range. Byte-exact CRLF round-trip.
+    test('re-anchor with explicit end_line below the hit (trailing CRLF file) → end shifted by delta, clamped, deletes from hit', async () => {
       const tool = tools?.find(t => t.name === 'delete_lines_in_file');
-      // Trailing-terminated twin of pf5's no-trailing pin: anchor re-anchors 2→4; explicit end_line=3 < hit.
       (mockFs.promises.readFile as jest.Mock).mockResolvedValueOnce(Buffer.from('a\r\nb\r\nc\r\nbeta\r\n'));
       const result: any = await tool?.implementation({ file_name: 'range1.txt', start_line: 2, end_line: 3, verify_before_delete: 'beta' });
-      expect(result.success).toBe(false);
-      expect(result.error).toContain('Invalid range: end line (3) is before start line (4)');
-      expect(writtenContent()).toBe('<nothing written>');
+      expect(result.success).toBe(true);
+      expect(writtenContent()).toBe('a\r\nb\r\nc\r\n'); // L4 deleted; remaining CRLF lines byte-exact
+      expect(result.data.deletedLines).toBe('4-4');
+      expect(result.data.linesDeleted).toBe(1);
     });
   });
 
@@ -330,13 +333,17 @@ describe('lineOpsCrlf — 23.09 DRIFT-FIX v2 engine + Q5=A alias', () => {
       expect(writtenContent()).toBe('<nothing written>');
     });
 
-    test('multi-line anchor: contiguous block re-anchored, requested range deleted from the hit line', async () => {
+    // 16.12 MEDIUM-FIX (F4) UPDATED PIN: end_line shifts by the re-anchor delta — the requested RANGE WIDTH
+    // (3 lines: 3–5) is preserved around the hit. Block 't1\nt2' starts at L4 (requested L3 → drift +1);
+    // end 5→6 → deletes L4–L6 (t1, t2, after), leaving the pre-block + its trailing LF.
+    test('multi-line anchor: contiguous block re-anchored, range width preserved via end-shift', async () => {
       const tool = tools?.find(t => t.name === 'delete_lines_in_file');
-      // Block 't1\nt2' actually starts at L4 (requested L3 → drift +1); end_line=5 deletes through L5.
       (mockFs.promises.readFile as jest.Mock).mockResolvedValueOnce(Buffer.from('h1\nh2\npre\nt1\nt2\nafter'));
       const result: any = await tool?.implementation({ file_name: 'v5.txt', start_line: 3, end_line: 5, verify_before_delete: 't1\nt2' });
       expect(result.success).toBe(true);
-      expect(writtenContent()).toBe('h1\nh2\npre\nafter'); // t1 (re-anchored L4) + requested L5 deleted; L6 stays
+      expect(writtenContent()).toBe('h1\nh2\npre\n'); // L4–L6 deleted (3 lines = requested width); L6 'after' included
+      expect(result.data.deletedLines).toBe('4-6');
+      expect(result.data.linesDeleted).toBe(3);
     });
 
     // NOTE: the end-before-re-anchored-start scenario is actively pinned twice now (trailing twin in this suite's

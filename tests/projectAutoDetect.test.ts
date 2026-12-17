@@ -15,6 +15,7 @@ import {
   matchesProjectName,
   detectProjectFromPath,
   autoDetectAndRegister,
+  registerProject,
   createSearchQuery,
   enhancedSearchProjects,
   searchWithAutoRegister,
@@ -238,8 +239,8 @@ describe('autoDetectAndRegister', () => {
     }
   });
 
-  test('registers valid project with preferred name override and explicit confirmation', () => {
-    const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+  test('does NOT report registered=true — placeholder never writes to registry (finding 4)', () => {
+    const loggerWarnSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
     fs.mkdirSync(testDir, { recursive: true });
     fs.writeFileSync(path.join(testDir, 'package.json'), JSON.stringify({ name: '@lmstudio/ai-toolbox' }));
@@ -248,10 +249,17 @@ describe('autoDetectAndRegister', () => {
     // v1.9.8+: requires explicitConfirmation=true to prevent silent auto-registration
     const result = autoDetectAndRegister(testDir, 'my-custom-name', true);
 
-    expect(result.registered).toBe(true);
-    expect(result.projectName).toBe('my_custom_name'); // Normalized
-    
-    consoleLogSpy.mockRestore();
+    // Finding 4 fix: registerProject is a no-op placeholder — it must return false,
+    // and autoDetectAndRegister must NOT claim registered:true.
+    expect(result.registered).toBe(false);
+    expect(result.projectName).toBe('my_custom_name'); // Name is still normalized for callers
+
+    // The placeholder warning is surfaced instead of a fake success log
+    expect(loggerWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('PLACEHOLDER')
+    );
+
+    loggerWarnSpy.mockRestore();
   });
 
   test('blocks registration without explicit confirmation (v1.9.8 safety gate)', () => {
@@ -280,7 +288,7 @@ describe('autoDetectAndRegister', () => {
   });
 
   test('uses detected name when preferred name is not provided (with explicit confirmation)', () => {
-    const consoleLogSpy = jest.spyOn(console, 'log').mockImplementation();
+    const loggerWarnSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
     fs.mkdirSync(testDir, { recursive: true });
     fs.writeFileSync(path.join(testDir, 'package.json'), JSON.stringify({ name: '@lmstudio/ai-toolbox' }));
@@ -289,10 +297,28 @@ describe('autoDetectAndRegister', () => {
     // v1.9.8+: requires explicitConfirmation=true to prevent silent auto-registration
     const result = autoDetectAndRegister(testDir, undefined, true);
 
-    expect(result.registered).toBe(true);
+    // Finding 4: placeholder registration → registered=false, but detected name is normalized
+    expect(result.registered).toBe(false);
     expect(result.projectName).toBe('ai_toolbox'); // Normalized from package.json
-    
-    consoleLogSpy.mockRestore();
+
+    loggerWarnSpy.mockRestore();
+  });
+});
+
+// ==================== Registry Integration Tests (placeholder status — finding 4) ====================
+
+describe('registerProject (placeholder)', () => {
+  test('always returns false and warns that no registry write occurred', () => {
+    const loggerWarnSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
+
+    const registered = registerProject('ai-toolbox', __dirname, ['src/']);
+
+    expect(registered).toBe(false);
+    expect(loggerWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('NO registry write occurred')
+    );
+
+    loggerWarnSpy.mockRestore();
   });
 });
 
@@ -351,7 +377,7 @@ describe('searchWithAutoRegister', () => {
     }
   });
 
-  test('auto-registers cwd when registry is empty (with explicit confirmation)', async () => {
+  test('does NOT log "Registered ..." when registration is a placeholder (finding 4)', async () => {
     const loggerInfoSpy = jest.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const loggerWarnSpy = jest.spyOn(process.stderr, 'write').mockImplementation(() => true);
 
@@ -366,6 +392,14 @@ describe('searchWithAutoRegister', () => {
     expect(loggerInfoSpy).toHaveBeenCalledWith(
       expect.stringContaining('[ProjectAutoDetect] No projects found')
     );
+
+    // Finding 4: no fake "Registered ..." success log; a placeholder warning is emitted instead
+    const infoCalls = loggerInfoSpy.mock.calls.map(c => String(c[0])).join('\n');
+    expect(infoCalls).not.toContain('Registered "');
+    expect(loggerWarnSpy).toHaveBeenCalledWith(
+      expect.stringContaining('registration did NOT happen')
+    );
+    expect(results).toEqual([]); // Placeholder search returns nothing
 
     loggerInfoSpy.mockRestore();
     loggerWarnSpy.mockRestore();

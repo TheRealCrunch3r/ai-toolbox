@@ -10,7 +10,8 @@ import type { StateManager } from '../stateManager.js';
 import { validatePath, isSafeRegex } from '../security.js';
 import { recordFileModification } from './fileModTracker.js';
 // Q6 (23.09): line_operations folded in from textProcessingTools — MD5 post-write integrity check needs crypto here now.
-import { createHash } from 'crypto';
+// 16.12 LOW-FIX (A2): randomUUID feeds the unique atomic-write temp name (see atomicWriteFile below).
+import { createHash, randomUUID } from 'crypto';
 import { patternScan } from './patternScan.js';
 import {
   applyUnifiedPatchToBuffer,
@@ -200,6 +201,46 @@ export function joinWithoutSegments(parts: string[], startLine: number, endLine:
     out.push(parts[2 * i], parts[2 * i + 1]);
   }
   return out.join('');
+}
+
+// ==================== 16.12 MEDIUM-FIX (F1): text+terminator line model — insert_at_line / line_operations engine ====================
+/**
+ * A line paired with its ORIGINAL terminator ('\r\n' | '\n' | '' for a final unterminated line).
+ * The old boolean split (`content.includes('\r\n') ? split('\r\n') : split('\n')`) merged every bare-LF
+ * line into its CRLF neighbour on MIXED-EOL files — silent misplacement, false out-of-bounds rejects,
+ * wrong pattern anchors. linesWithEol reproduces the old text-line view EXACTLY for uniform files
+ * (same count, same phantom trailing line for trailing-terminated files), so uniform-file behaviour is
+ * byte-identical; mixed files keep every line distinct. joinLinesWithEol concatenates text+terminator
+ * pairs, so untouched lines round-trip byte-exact for EVERY EOL style.
+ */
+export interface LineWithEol { text: string; eol: string; }
+
+export function linesWithEol(content: string): LineWithEol[] {
+  const parts = segmentLines(content);
+  // ceil: an unterminated file leaves dangling TEXT (odd list) — the last line counts, matching the old split() view.
+  const count = Math.ceil(parts.length / 2);
+  const out: LineWithEol[] = [];
+  for (let i = 0; i < count; i++) out.push({ text: parts[2 * i], eol: parts[2 * i + 1] ?? '' });
+  return out;
+}
+
+export function joinLinesWithEol(lines: LineWithEol[]): string {
+  let out = '';
+  for (const l of lines) out += l.text + l.eol;
+  return out;
+}
+
+/**
+ * Terminator for newly inserted lines. Uniform styles use their own EOL; MIXED files adopt the first
+ * non-empty terminator at/around the insert point (backward scan first) so the insert blends with its
+ * neighbours instead of arbitrarily picking LF. Falls back to '\n'.
+ */
+export function pickInsertEol(lines: LineWithEol[], insertIndex: number, style: 'crlf' | 'lf' | 'mixed'): string {
+  if (style === 'crlf') return '\r\n';
+  if (style === 'lf') return '\n';
+  for (let i = insertIndex - 1; i >= 0; i--) if (lines[i].eol) return lines[i].eol;
+  for (let i = insertIndex; i < lines.length; i++) if (lines[i].eol) return lines[i].eol;
+  return '\n';
 }
 
 /**
@@ -504,10 +545,39 @@ export function registerFileSystemTools(config: PluginConfig, stateManager: Stat
       throw new Error(`Failed to create directory ${dirPath}: ${(err as Error).message}`);
     }
 
-    // Atomic write: temp file → rename (prevents partial/corrupt writes) — ASYNC
-    const tempPath = filePath + '.tmp';
-    await fs.writeFile(tempPath, content, 'utf-8');
-    await fs.rename(tempPath, filePath);
+    // Atomic write: unique temp file → rename (prevents partial/corrupt writes) — ASYNC
+    // 16.12 LOW-FIX (A2): the old temp name was the DETERMINISTIC `filePath + '.tmp'` — concurrent writers to the
+    // same target interleaved into ONE shared temp file (last-writer's bytes on a first-writer's rename), and a
+    // failed rename left/orphaned it — or clobbered an UNRELATED pre-existing foo.tmp. Now:
+    //   - unique random name (uuid suffix) per call → writers never share a temp file;
+    //   - 'wx' exclusive-create flag → an existing path (even a collision, astronomically unlikely) is never clobbered;
+    //   - best-effort temp cleanup when the rename fails → no orphan, no unrelated file touched.
+    // Signature/contract unchanged: (filePath, content) → Promise<void>, throws on failure.
+    let tempPath: string | null = null;
+    let written = false;
+    for (let attempt = 0; attempt < 5 && !written; attempt++) {
+      const candidate = `${filePath}.${randomUUID()}.tmp`;
+      try {
+        await fs.writeFile(candidate, content, { encoding: 'utf-8', flag: 'wx' }); // 'wx' = exclusive create
+        tempPath = candidate;
+        written = true;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code !== 'EEXIST') throw err instanceof Error ? err : new Error(String(err));
+        // uuid collision (practically impossible) — retry with a fresh unique name
+      }
+    }
+    if (!written || tempPath === null) {
+      throw new Error(`Atomic write failed: could not create a unique temp file for ${filePath}`);
+    }
+
+    try {
+      await fs.rename(tempPath, filePath);
+    } catch (err) {
+      // Never orphan the temp file on failure — best-effort cleanup, then surface the original error.
+      try { await fs.unlink(tempPath); } catch { /* best-effort */ }
+      throw new Error(`Failed to finalize ${filePath}: ${(err as Error).message}`);
+    }
   }
 
 // replace_text_in_file tool — FIXED: All 8 issues resolved (P0-P3 priority)
@@ -632,7 +702,11 @@ export function registerFileSystemTools(config: PluginConfig, stateManager: Stat
               const idx = normalizedContent.indexOf(normalizedOld, s);
               if (idx === -1) break;
               splices.push([idx, idx + normalizedOld.length]);
-              s = idx + 1; // avoid zero-length/overlapping re-matches at the same position
+              // 16.12 MEDIUM-FIX (F3): advance PAST the whole match. The old `idx + 1` allowed overlapping
+              // self-matches ("aaa" with "aa"→"X" yielded "X" while the CRLF branch's split/join and the
+              // reported occurrence count — both non-overlapping — gave "Xa"/1). old_string is validated
+              // non-empty upstream, so the advance is always ≥ 1 (no infinite loop).
+              s = idx + normalizedOld.length;
             }
           } else {
             splices.push([firstIndex, firstIndex + normalizedOld.length]);
@@ -646,6 +720,9 @@ export function registerFileSystemTools(config: PluginConfig, stateManager: Stat
           // must come back verbatim, CRLFs and all; re-inserting the NORMALIZED form would silently drop every \r inside the
           // match range on mixed files. Real replacements insert the normalized new string exactly as before (their range
           // legitimately consumes any interior CRs). In 'lf' style (eolMap === null) raw space IS normalized space: os = ns, oe = ne.
+          // 16.12 MEDIUM-FIX (F2): insert the RAW MATCHED SLICE src.substring(os, oe), not the raw old_string PARAMETER —
+          // when old_string carries a different EOL style than the file (e.g. pasted "a\r\nb" against an LF file), the
+          // parameter would re-inject foreign EOLs inside the match range on a no-op edit. The slice is byte-exact by construction.
           const identitySplice = normalizedNew === normalizedOld;
           for (let si = splices.length - 1; si >= 0; si--) {
             const [ns, ne] = splices[si];
@@ -655,7 +732,7 @@ export function registerFileSystemTools(config: PluginConfig, stateManager: Stat
             // 21.09: explicit annotation required — without it, TS infers a circular dependency
             // (src -> out <- assignment on the next line references src) and falls back to implicit any (TS7022).
             const src: string = out === null ? content : out;
-            out = src.substring(0, os) + (identitySplice ? old_string : normalizedNew) + src.substring(oe);
+            out = src.substring(0, os) + (identitySplice ? src.substring(os, oe) : normalizedNew) + src.substring(oe);
           }
           newContent = out === null ? content : out;
         }
@@ -791,9 +868,12 @@ If using hard line numbers for multiple operations, recalculate after each inser
         const contentStr = buffer.toString('utf-8');
 
         // ========== P0 FIX: Validate line number bounds ==========
-        // ========== P1 FIX: Detect original line ending style ==========
-        const hasCRLF_insert = contentStr.includes('\r\n');
-        let lines = hasCRLF_insert ? contentStr.split('\r\n') : contentStr.split('\n');
+        // ========== 16.12 MEDIUM-FIX (F1): EOL-accurate line model ==========
+        // The boolean hasCRLF split merged bare-LF lines into their CRLF neighbours on MIXED-EOL files
+        // (silent misplacement, false out-of-bounds rejects). linesWithEol reproduces the old text-line
+        // view exactly for uniform files; untouched lines round-trip byte-exact on every EOL style.
+        const insertEolStyle = detectLineEndings(contentStr);
+        const lines = linesWithEol(contentStr);
         if (line_number > lines.length + 1) {
           return { success: false, error: `Line number ${line_number} exceeds file length (${lines.length}). Max allowed: ${lines.length + 1}` };
         }
@@ -809,11 +889,21 @@ If using hard line numbers for multiple operations, recalculate after each inser
           }
         }
 
-        // ========== P0 FIX: Insert content ==========
+        // ========== P0 FIX: Insert content (16.12 F1: text+terminator segments, byte-exact join) ==========
         // FIX: Split multi-line content to prevent mixed line endings in CRLF files
         const insertLines = textToInsert.split(/\r?\n/);
-        lines.splice(line_number - 1, 0, ...insertLines);
-        const newContent = hasCRLF_insert ? lines.join('\r\n') : lines.join('\n');
+        const insertIdx = Math.min(line_number - 1, lines.length);
+        const eolForInsert = pickInsertEol(lines, insertIdx, insertEolStyle);
+        if (insertIdx === lines.length && lines.length > 0 && lines[lines.length - 1].eol === '') {
+          // Append at end: terminate the dangling last line (unterminated file) or the phantom line
+          // (trailing-terminated file) and leave the LAST inserted line unterminated — byte-identical
+          // to the old join(uniformEol) result for every EOL style.
+          lines[lines.length - 1].eol = eolForInsert;
+          lines.splice(insertIdx, 0, ...insertLines.map((t, i) => ({ text: t, eol: i === insertLines.length - 1 ? '' : eolForInsert })));
+        } else {
+          lines.splice(insertIdx, 0, ...insertLines.map((t) => ({ text: t, eol: eolForInsert })));
+        }
+        const newContent = joinLinesWithEol(lines);
 
         // ========== P1 FIX: Atomic Write (Bug #4) ==========
 try { await atomicWriteFile(fullPath, newContent); } catch (err) { if (backupPath) { try { await fs.copyFile(backupPath, fullPath); } catch {} }; return handleError(err); }
@@ -1100,6 +1190,7 @@ try { await atomicWriteFile(fullPath, fullContent); } catch (err) { if (backupPa
         // Content anchor (absorbed from the retired `delete_lines` tool, Q5=A): verify expected content within a ±3-line
         // window around start_line BEFORE deleting. Absent → genuine drift → block with context; moved ≤3 lines → re-anchor.
         let effStartLine = start_line;
+        let effEndLine = end_line;
         if (verify_before_delete) {
           const textSegments: string[] = [];
           for (let i = 0; i < parts.length / 2; i++) textSegments.push(parts[2 * i]);
@@ -1117,10 +1208,15 @@ try { await atomicWriteFile(fullPath, fullContent); } catch (err) { if (backupPa
               },
             };
           }
+          // 16.12 MEDIUM-FIX (F4): re-anchor shifts BOTH bounds by the same delta. The unshifted end_line
+          // was measured against the PRE-drift file, so a start-10/end-12 range re-anchored to line 8 used
+          // to delete 5 lines instead of 3. Bounds are re-validated below (clamp + range check).
+          const delta = hitLine - start_line;
           effStartLine = hitLine; // re-anchored within ±3 (established 23.09 contract)
+          if (end_line !== undefined) effEndLine = end_line + delta;
         }
 
-        const deleteEnd = end_line || effStartLine;
+        const deleteEnd = effEndLine || effStartLine;
 
         if (effStartLine > lineCount) {
           return { success: false, error: `Start line ${start_line} exceeds file length (${lineCount})` };
@@ -1289,9 +1385,13 @@ EXAMPLE:
           return handleError(error);
         }
 
-        // ========== FIX: Detect original line ending style ==========
-        const hasCRLF_lo = file_content.includes('\r\n');
-        const linesArr = hasCRLF_lo ? file_content.split('\r\n') : file_content.split('\n');
+        // ========== 16.12 MEDIUM-FIX (F1): EOL-accurate line model (same engine as insert_at_line / delete_lines_in_file) ==========
+        // The boolean hasCRLF split merged bare-LF lines into their CRLF neighbours on mixed files — wrong
+        // pattern anchors and misplacement. linesWithEol keeps every line distinct; joining is byte-exact
+        // for every EOL style, and the post-write check below re-counts with the SAME model.
+        const loEolStyle = detectLineEndings(file_content);
+        const linesArr = linesWithEol(file_content);
+        const totalLinesBefore = linesArr.length;
         let changes_made = 0;
 
         // Declare insertLines here so it's accessible in the response data after the switch block
@@ -1316,12 +1416,12 @@ EXAMPLE:
               let foundLineIndex = -1;
               
               if (afterPattern) {
-                foundLineIndex = linesArr.findIndex(line => line.includes(afterPattern));
+                foundLineIndex = linesArr.findIndex(line => line.text.includes(afterPattern));
                 if (foundLineIndex !== -1) {
                   insert_line = foundLineIndex + 2; // Insert AFTER this line (+1 for 0-index, +1 to be after)
                 }
               } else if (beforePattern) {
-                foundLineIndex = linesArr.findIndex(line => line.includes(beforePattern));
+                foundLineIndex = linesArr.findIndex(line => line.text.includes(beforePattern));
                 if (foundLineIndex !== -1) {
                   insert_line = foundLineIndex + 1; // Insert BEFORE this line (+1 for 0-index)
                 }
@@ -1349,12 +1449,12 @@ EXAMPLE:
             const expectedContent = verify_before_insert;
             if (expectedContent) {
               const actualLine = linesArr[insert_line - 1];
-              if (!actualLine || !actualLine.includes(expectedContent)) {
+              if (!actualLine || !actualLine.text.includes(expectedContent)) {
                 // Content mismatch — show what's actually there to prevent drift errors
                 const previewStart = Math.max(0, insert_line - 3);
                 const previewEnd = Math.min(linesArr.length, insert_line + 2);
                 const contextLines = linesArr.slice(previewStart, previewEnd)
-                  .map((l, i) => `  Line ${previewStart + i + 1}: ${l}`)
+                  .map((l, i) => `  Line ${previewStart + i + 1}: ${l.text}`)
                   .join('\n');
                 
                 return { success: false, error: 
@@ -1375,7 +1475,16 @@ EXAMPLE:
               return { success: false, error: `Inserting ${insertLines.length} lines is discouraged. Use "replace_text_in_file" for multi-line operations to avoid line-number drift issues.` };
             }
             
-            linesArr.splice(insert_line - 1, 0, ...insertLines);
+            // 16.12 F1: splice text+terminator segments (byte-exact join; same append-at-end rule as insert_at_line)
+            const loInsertIdx = Math.min(insert_line - 1, linesArr.length);
+            const loEolForInsert = pickInsertEol(linesArr, loInsertIdx, loEolStyle);
+            if (loInsertIdx === linesArr.length && linesArr.length > 0 && linesArr[linesArr.length - 1].eol === '') {
+              // Append at end: terminate the dangling/phantom last line, leave the LAST inserted line unterminated.
+              linesArr[linesArr.length - 1].eol = loEolForInsert;
+              linesArr.splice(loInsertIdx, 0, ...insertLines.map((t, i) => ({ text: t, eol: i === insertLines.length - 1 ? '' : loEolForInsert })));
+            } else {
+              linesArr.splice(loInsertIdx, 0, ...insertLines.map((t) => ({ text: t, eol: loEolForInsert })));
+            }
             changes_made = insertLines.length;
             
             // 23.09 DRIFT-FIX (CRLF false-positive): removed the phantom "auto-drift" length check — it compared the NEW file
@@ -1446,7 +1555,8 @@ EXAMPLE:
         // ========== P1 FIX: Atomic Write (Bug #4) ==========
         let expectedContentHash: string;
         try {
-          const finalContent = hasCRLF_lo ? linesArr.join('\r\n') : linesArr.join('\n');
+          // 16.12 F1: byte-exact segment join (was a uniform-EOL rejoin that flipped mixed files wholesale)
+          const finalContent = joinLinesWithEol(linesArr);
           expectedContentHash = createHash('md5').update(finalContent).digest('hex');
           await atomicWriteFile(fullPath, finalContent); // Q6 (23.09): module's shared atomic writer (was writeFileAtomic in textProcessingTools)
         } catch (error) {
@@ -1458,14 +1568,14 @@ EXAMPLE:
         try {
           const postWriteBuffer = await fs.readFile(fullPath); // Q6 (23.09): inlined read — file was just written by this tool, no size/binary gate needed
           const postWriteContent = postWriteBuffer.toString('utf-8');
-          // FIX: Use actual CRLF escape sequence, not literal backslash-r-backslash-n
-          const postHasCRLF = postWriteContent.includes('\r\n');
-          const postWriteLines = postHasCRLF ? postWriteContent.split('\r\n') : postWriteContent.split('\n');
+          // 16.12 F1: re-count with the SAME segment model (the old boolean re-split merged bare-LF lines
+          // into CRLF neighbours on mixed files → false POST-WRITE line-count failures).
+          const postWriteLineCount = linesWithEol(postWriteContent).length;
 
-          if (postWriteLines.length !== expectedLineCount) {
+          if (postWriteLineCount !== expectedLineCount) {
             return { 
               success: false, 
-              error: `POST-WRITE VERIFICATION FAILED: Expected ${expectedLineCount} lines but file contains ${postWriteLines.length}. File may have been modified externally or write corrupted. Restore from backup if available.` 
+              error: `POST-WRITE VERIFICATION FAILED: Expected ${expectedLineCount} lines but file contains ${postWriteLineCount}. File may have been modified externally or write corrupted. Restore from backup if available.` 
             };
           }
           // ========== Fix #1 (continued): Hash-based content integrity verification ==========
@@ -1508,7 +1618,7 @@ EXAMPLE:
         } = { 
           operations_performed: operation,
           changes_applied: changes_made,
-          total_lines_before: file_content.split(hasCRLF_lo ? '\r\n' : '\n').length,
+          total_lines_before: totalLinesBefore,
           total_lines_after: linesArr.length,
           ...(operation === 'insert' && insertLines !== undefined && { lines_inserted: insertLines.length }),
           ...(operation === 'delete' && { lines_deleted: changes_made }),
@@ -1634,10 +1744,16 @@ EXAMPLE:
     name: 'delete_files_by_pattern',
     description: 'Delete multiple files whose names match a regex pattern, in the current working directory ONLY (top level — subdirectories are NOT recursed; matching directories are reported as skipped, never deleted).',
     parameters: {
-      pattern: z.string().describe('Regex pattern to match filenames'),
+      // 16.12 LOW-FIX (A1): min(1) — an EMPTY pattern matched EVERY filename; with ReDoS protection off
+      // the empty pattern reached `new RegExp('')` and the tool would delete every top-level file. The
+      // runtime guard below pins the same contract for direct implementation calls (tests, host quirks).
+      pattern: z.string().min(1).describe('Regex pattern to match filenames (must be non-empty)'),
     },
     implementation: async ({ pattern }: DeleteFilesByPatternParams) => { // C5 FIX: typed params
       try {
+        if (!pattern) {
+          return { success: false, error: 'Parameter validation failed: pattern must be non-empty (an empty pattern would match every file)' };
+        }
         if (config.regexReDoSProtection && !isSafeRegex(pattern)) {
           return { success: false, error: 'Unsafe regex pattern detected' };
         }
@@ -1795,13 +1911,24 @@ EXAMPLE:
 
         // 21.09 EOL-FIX: report line-ending style + BOM for FILES so the model knows encoding facts BEFORE
         // editing — kills the "guess LF vs CRLF, edit fails, re-verify" loop and makes mixed-EOL files discoverable upfront.
+        // 16.12 MEDIUM-FIX (F7): never read an uncapped file here (this was the module's only uncapped read —
+        // siblings gate at 10MB). Within a 1MB budget: full read, exact EOL + BOM. Beyond it: BOM from a tiny
+        // head read (it lives in the first bytes), EOL SKIPPED (stats-only) rather than guessed from a partial read.
         let eol: 'crlf' | 'lf' | 'mixed' | null = null;
         let bom: boolean | null = null;
         if (stats.isFile()) {
           try {
-            const buf = await fs.readFile(fullPath);
-            bom = buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF;
-            eol = detectLineEndings(buf.toString('utf-8'));
+            const EOL_SCAN_BUDGET = 1_000_000;
+            if (stats.size > EOL_SCAN_BUDGET) {
+              const head = Buffer.alloc(Math.min(stats.size, 4));
+              const fh = await fs.open(fullPath, 'r');
+              try { await fh.read(head, 0, head.length, 0); } finally { await fh.close(); }
+              bom = head.length >= 3 && head[0] === 0xEF && head[1] === 0xBB && head[2] === 0xBF;
+            } else {
+              const buf = await fs.readFile(fullPath);
+              bom = buf.length >= 3 && buf[0] === 0xEF && buf[1] === 0xBB && buf[2] === 0xBF;
+              eol = detectLineEndings(buf.toString('utf-8'));
+            }
           } catch {
             // Unreadable content (race/permissions): report stats only — never fail the metadata call over it.
           }
@@ -1942,6 +2069,15 @@ EXAMPLE:
             });
 
             const timerId = setTimeout(() => { 
+              // 16.12 MEDIUM-FIX (F6): with shell:true, `proc` is the cmd.exe WRAPPER — proc.kill() killed only
+              // the wrapper, orphaning the tsc/madge/eslint grandchild processes. On Windows, taskkill /T /F kills
+              // the ENTIRE process tree rooted at the wrapper. POSIX: /bin/sh exec-replaces simple commands, so
+              // proc.kill() already reaches the real process — the tree-kill is win32-only.
+              if (process.platform === 'win32' && proc.pid) {
+                try {
+                  spawn('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
+                } catch { /* best-effort tree kill — the wrapper kill below still fires */ }
+              }
               proc.kill(); 
               resolve({ success: false, stderr: `Timeout after ${timeoutMs}ms` }); 
             }, timeoutMs);
@@ -2306,6 +2442,33 @@ EXAMPLE:
         const fullPathA = resolvePath(file_a);
         const fullPathB = resolvePath(file_b);
 
+        // 🔹 REVIEW FIX (2026-12-16, FINDING 1 — OOM guard): stat BOTH files BEFORE reading and reject beyond the
+        // 10MB cap every sibling read tool applies (read_file / read_file_chunked / search_files / append_to_file),
+        // then gate the LCS allocation on a cell budget BEFORE allocating. Pre-fix both files were read whole with
+        // no size check and an (m+1)×(n+1) matrix was allocated unconditionally — two ~1MB text files ≈ 2.5×10^9
+        // cells → tens of GB → plugin-host OOM. Anything passing both gates diffs exactly as before (algorithm and
+        // output shape unchanged); rejections use the standard error envelope.
+        const MAX_DIFF_FILE_BYTES = 10 * 1024 * 1024; // same 10MB cap as the sibling read tools
+        const LCS_CELL_BUDGET = 25_000_000; // (m+1)*(n+1) must stay ≤ this — ~25M cells ≈ ≤200MB worst case, still safe
+
+        try {
+          const statsA = await fs.stat(fullPathA);  // ASYNC stat
+          if (statsA.size > MAX_DIFF_FILE_BYTES) {
+            return { success: false, error: `File too large (${(statsA.size / 1_048_576).toFixed(2)}MB, max 10MB)` };
+          }
+        } catch (e: unknown) {
+          return handleError(e);
+        }
+
+        try {
+          const statsB = await fs.stat(fullPathB);  // ASYNC stat
+          if (statsB.size > MAX_DIFF_FILE_BYTES) {
+            return { success: false, error: `File too large (${(statsB.size / 1_048_576).toFixed(2)}MB, max 10MB)` };
+          }
+        } catch (e: unknown) {
+          return handleError(e);
+        }
+
         let contentA: string;
         let contentB: string;
 
@@ -2327,6 +2490,11 @@ EXAMPLE:
         // Simple LCS-based diff algorithm
         const m = linesA.length;
         const n = linesB.length;
+        // 🔹 REVIEW FIX (FINDING 1): cell-budget gate BEFORE allocating the (m+1)×(n+1) LCS matrix — a 10MB file can
+        // hold ~10M single-character lines, so the size cap alone cannot bound the matrix (10M×10M = 10^14 cells).
+        if ((m + 1) * (n + 1) > LCS_CELL_BUDGET) {
+          return { success: false, error: `Diff too large for full comparison (${m} × ${n} lines ≈ ${(m + 1) * (n + 1)} LCS cells, budget ${(LCS_CELL_BUDGET / 1_000_000).toFixed(0)}M) — diff smaller files or narrower line ranges.` };
+        }
         const lcs: number[][] = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0) as number[]);
 
         for (let i = 1; i <= m; i++) {
@@ -2664,6 +2832,11 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
         const filesProcessed: Array<{ file: string; matches: number }> = [];
         const filesSkipped: Array<{ file: string; reason: string }> = [];
         let totalMatches = 0;
+        // 16.12 MEDIUM-FIX (F5): max_files must bound the SCAN, not just matches. filesProcessed is only pushed
+        // under matchCount > 0, so non-matching files were walked/stat'ed/read in full regardless of max_files.
+        // filesScanned counts EVERY file examined (before the extension/size filters) and gates the walk;
+        // filesProcessed stays purely for reporting.
+        let filesScanned = 0;
 
         // ==================== FIX-DEBLOAT (04.09): shared guard gates for unpreemptible segments ====================
         // A single content.match(regex)/content.replace(...) over a whole file is ONE unpreemptible synchronous
@@ -2687,7 +2860,8 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
           // DEPTH LIMIT ENFORCEMENT — prevent infinite recursion
           if (currentDepth > max_depth) return;
 
-          if (filesProcessed.length >= max_files) return;
+          // 16.12 F5: gate on SCANNED files (every examined file), not just matching ones
+          if (filesScanned >= max_files) return;
 
           // ABORT/CAP CHECK — shared guard (single source of truth for the whole scan, see createGrepGuard above)
           if (guard.signal.aborted) return;
@@ -2700,13 +2874,15 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
           }
 
           for (const entry of entries) {
-            if (filesProcessed.length >= max_files) return;
+            if (filesScanned >= max_files) return;
             
             const fullPath = path.join(dirPath, entry.name);
             
             if (entry.isDirectory()) {
               await walkDir(fullPath, currentDepth + 1);
             } else if (entry.isFile()) {
+              // 16.12 F5: count every examined file BEFORE the extension/size filters consume budget
+              filesScanned++;
               // Extension filter
               const ext = path.extname(entry.name).replace('.', '').toLowerCase();
               if (file_extensions && !file_extensions.map(e => e.toLowerCase()).includes(ext)) {
@@ -2918,6 +3094,8 @@ Directories node_modules/.git/dist/build/out/.next/.nuxt/__pycache__/.venv/cover
               ? { aborted: true, hint: 'Scan aborted mid-run — wall-clock cap (3 s) reached or host signal fired (user cancel / host timeout). Results are PARTIAL; re-run with a narrower scope (root/maxDepth/includeGlobs) to cover the remainder.' }
               : {}),
             ...(result.demotedToLiteral ? { demoted_to_literal: result.demotedToLiteral } : {}),
+            // 16.12: forward the size-ceiling clamp report (patternScan clamps caller-defeatable maxFileSizeBytes)
+            ...(result.clampedParams ? { clamped_params: result.clampedParams } : {}),
           },
         };
       } catch (error) {

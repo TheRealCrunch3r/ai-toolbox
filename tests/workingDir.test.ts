@@ -13,7 +13,7 @@ jest.mock('../src/workingDir', () => {
   return actual;
 });
 
-import { getWorkingDir, setWorkingDir, resetWorkingDir, resolvePath, getAllowedBases, getPluginRoot } from '../src/workingDir';
+import { getWorkingDir, setWorkingDir, resetWorkingDir, resolvePath, getAllowedBases, getPluginRoot, getStateFilePath } from '../src/workingDir';
 
 describe('Working Directory Manager', () => {
   let tempDir: string;
@@ -163,5 +163,56 @@ describe('Working Directory Manager', () => {
       const rootAfter = getPluginRoot();
       expect(rootBefore).toBe(rootAfter);
     });
+  });
+});
+
+// ==================== REVIEW FIX (2026-12-16, FINDING 7) — stale-cache gaps ====================
+// External deletion of the working dir OR of the persisted state file must be revalidated on every read
+// path — pre-fix the module cache kept serving the deleted location indefinitely.
+describe('stale-cache revalidation (external deletion)', () => {
+  let scratch: string;
+
+  beforeEach(() => {
+    resetWorkingDir();
+    scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'atb-wd-stale-'));
+  });
+
+  afterEach(() => {
+    resetWorkingDir();
+    fs.rmSync(scratch, { recursive: true, force: true });
+  });
+
+  test('externally deleted working dir is revalidated — getWorkingDir stops serving the gone path', () => {
+    const goneDir = path.join(scratch, 'gone-project');
+    fs.mkdirSync(goneDir);
+    expect(setWorkingDir(goneDir)).toBe(true);
+    expect(getWorkingDir()).toBe(path.resolve(goneDir));
+
+    fs.rmSync(goneDir, { recursive: true, force: true }); // external deletion between calls
+
+    const resolved = getWorkingDir();
+    expect(resolved).not.toBe(path.resolve(goneDir)); // stale cache must NOT survive the deletion
+    expect(fs.existsSync(resolved)).toBe(true);        // whatever it serves now actually exists
+  });
+
+  test('externally deleted state file is revalidated — cached dir is not served without persisted backing', () => {
+    const dir = path.join(scratch, 'backed-project');
+    fs.mkdirSync(dir);
+    expect(setWorkingDir(dir)).toBe(true);
+    expect(getWorkingDir()).toBe(path.resolve(dir));
+
+    fs.rmSync(getStateFilePath(), { force: true }); // external deletion of the persisted state
+
+    const resolved = getWorkingDir();
+    expect(resolved).not.toBe(path.resolve(dir)); // no persisted state → cache must not keep serving it
+    expect(fs.existsSync(resolved)).toBe(true);
+  });
+
+  test('valid persisted state keeps resolving consistently (no false invalidation)', () => {
+    const dir = path.join(scratch, 'stable-project');
+    fs.mkdirSync(dir);
+    setWorkingDir(dir);
+    expect(getWorkingDir()).toBe(path.resolve(dir));
+    expect(getWorkingDir()).toBe(path.resolve(dir)); // repeated reads — cache still works while state is intact
   });
 });

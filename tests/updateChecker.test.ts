@@ -218,6 +218,50 @@ describe('getUpdateStatus — hermetic (temp dataDir + mocked fetch)', () => {
     globalThis.fetch = jest.fn().mockResolvedValue(fakeVersionResponse('v98.0.0')) as unknown as typeof fetch;
     expect(await getUpdateStatus()).toEqual({ version: '98.0.0', url: expect.any(String) }); // recovered, refetched
   });
+
+  // 🔹 REVIEW FIX (2026-12-16, FINDING 5+6): field-level corruption must degrade to "absent", never throw.
+  // Pre-fix a corrupted `dismissed` (string instead of string[]) made hasBeenDismissed()'s `.some()` throw a
+  // TypeError OUT of getUpdateStatus(), violating the module's never-throws contract.
+  test('corrupted state FIELDS (dismissed not an array, wrong-typed scalars) → defended on read, getUpdateStatus never throws', async () => {
+    fs.writeFileSync(path.join(tmp, 'update-check.json'), JSON.stringify({
+      dismissed: 'not-an-array',       // corrupted: bare string where string[] is required
+      latestVersion: 42,               // corrupted: number where string is required
+      checkedAt: 'yesterday',          // corrupted: string where epoch-ms number is required
+      url: { weird: true },            // corrupted: object where string is required
+      notifiedVersion: true,           // corrupted: boolean
+      toastDispatchedVersion: 7,       // corrupted: number
+    }));
+    globalThis.fetch = jest.fn().mockResolvedValue(fakeVersionResponse('v99.0.0')) as unknown as typeof fetch;
+
+    // checkedAt corrupt → TTL treated as stale → refetch; v99.0.0 strictly newer → status returned.
+    // THE assertion that pins the contract: this call must RESOLVE (pre-fix it threw on .some()).
+    await expect(getUpdateStatus()).resolves.toEqual({ version: '99.0.0', url: expect.any(String) });
+
+    // Every corrupted field degraded to "absent" — the accessors answer deterministically, no throw.
+    expect(hasBeenDismissed('99.0.0')).toBe(false);
+    expect(hasBeenDismissed('anything')).toBe(false);
+    expect(hasBeenNotified('99.0.0')).toBe(false);
+    // The corrupted `url` object degraded to absent — the in-chat layer serves the (fresh, valid) persisted
+    // url from this check instead of propagating the corrupt value; no throw anywhere on the path.
+    const announcement = getPendingUpdateAnnouncement();
+    expect(announcement?.version).toBe('99.0.0');
+    expect(typeof announcement?.url).toBe('string');
+    __resetUpdateAnnouncementForTests();
+  });
+
+  test('dismissed array with non-string elements → non-strings filtered, real dismissals still honored', async () => {
+    fs.writeFileSync(path.join(tmp, 'update-check.json'), JSON.stringify({
+      dismissed: ['98.0.0', 123, null, { v: '97.0.0' }, '96.0.0'],
+    }));
+    globalThis.fetch = jest.fn().mockResolvedValue(fakeVersionResponse('v99.0.0')) as unknown as typeof fetch;
+
+    expect(hasBeenDismissed('98.0.0')).toBe(true);  // valid string entry survives validation
+    expect(hasBeenDismissed('96.0.0')).toBe(true);  // second valid entry survives
+    expect(hasBeenDismissed('97.0.0')).toBe(false); // the object-shaped junk is filtered out, never stringified
+    // never-throws contract on the mixed array too (pre-fix shape class: .some() on a non-array)
+    const status = await getUpdateStatus();
+    expect(status?.version).toBe('99.0.0');
+  });
 });
 
 describe('NOTIF-DEDUPE (19.10 E2E): per-version notify latch — the host re-invokes the provider every model step, exactly ONE toast per release', () => {

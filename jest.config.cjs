@@ -211,6 +211,8 @@ module.exports = {
     '^\\./utils/contextUsageFooter\\.js$': '<rootDir>/src/utils/contextUsageFooter.ts',
     // CTX-ZIPPER DETECTOR (12.12): src/promptPreprocessor.ts + src/toolsProvider.ts statically import './utils/ctxZipperDetector.js' — same RC#4 class as the utils entries above; per-file form only (G9 round-2: generic rule hijacks node_modules requires), real-src target (pure memoized fs probe, no mock exists)
     '^\\./utils/ctxZipperDetector\\.js$': '<rootDir>/src/utils/ctxZipperDetector.ts',
+    // 🔹 REVIEW FIX (2026-12-16, FINDING 3): src/contextGuard.ts statically imports './utils/ctxZipperRelay.js' — contextGuard.ts had NEVER been loaded under jest before (no suite imported it directly), so this RC#4-class entry was missing; per-file form only (G9 round-2), real-src target (pure node:fs/os/path relay module, no mock exists). First suite to load it: tests/contextGuardOverflowMarker.test.ts.
+    '^\\./utils/ctxZipperRelay\\.js$': '<rootDir>/src/utils/ctxZipperRelay.ts',
     // ATTACHMENT-RESOLUTION (13.12): src/promptPreprocessor.ts value-imports './utils/attachmentResolution.js' + src/tools/documentTools.ts value-imports '../utils/attachmentResolution.js' — same RC#4 class as the utils entries above; per-file form only (G9 round-2), real-src target (pure fs ladder module, no mock exists).
     '^\\./utils/attachmentResolution\\.js$': '<rootDir>/src/utils/attachmentResolution.ts',
     '^\\.\\./utils/attachmentResolution\\.js$': '<rootDir>/src/utils/attachmentResolution.ts',
