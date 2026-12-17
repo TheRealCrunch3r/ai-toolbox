@@ -11,7 +11,7 @@
 
 **117 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG; **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.27` · `117 ready-made tools` · `1739 tests green (122 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.28` · `117 ready-made tools` · `1739 tests green (122 suites)` · `5 locales` · `MIT` · `Node 20+`
 🌐 Full README (English): https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.md
 
 <div align="center"><table><tr><td style="border-left:4px solid #d1242f; padding:8px 16px;"><b>⚠️ LM Studio does NOT support automatic updates.</b><br/>If you encounter issues, update manually first: remove the current version and re-download from the plugin website. Note that LM Studio may show an "already installed" tooltip even if your version is outdated.</td></tr></table></div>
@@ -108,7 +108,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 122 suites / 1739 tests green (v1.9.27)
+npm test                        # full suite: 122 suites / 1739 tests green (v1.9.28)
 ```
 
 ---
@@ -182,6 +182,7 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 
 | Version | Headline |
 |---|---|
+| **v1.9.28** | 17.12.2026 | Code-review fix round — 18 High + ~60 Medium + ~35 Low findings resolved · validatePath containment · SSRF redirect re-validation · injection hardening · dead tools revived (background commands, SQLite query, git blame) · scope-aware refactoring · canon 97/1407 → **122 suites / 1739 tests** |
 | **v1.9.27** | 13.12.2026 | 🛡️ Safety sweep (destructive-tool audit option A) · Arc-C SDK-history choke-point fix · attachment cast-blindness sweep — folds the post-v1.9.26 pile (git explicit-staging, dHash compare_images, token fallback chain, ctx-zipper deferral incl. FIX-B gate) — canon 122 suites / 1739 tests |
 | **v1.9.26** | 🗜️ AB-v2 compression layer removed — runtime compaction owned by ctx-zipper · child-stream 10 MB caps (02.12) · ARC-C: model-generated session summaries at all three auto-checkpoint trigger sites · canon 86 suites / 1314 tests · manifest rev 1 |
 | **v1.9.25** | ⚙️ `run_powershell` win32 spawn fix — cmd-intermediated launch via `useShell=true` (direct Electron→pwsh spawn killed native grandchildren) · pwsh 7.x preferred with 5.1 fallback (`resolveShellExe()`) · docs re-stamped |

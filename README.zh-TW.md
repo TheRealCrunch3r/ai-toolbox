@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一體化自主 AI Agent & 工具外掛</h1><hr/>
 <b>117 個工具、一個外掛、無需雲端。</b> 最完整的 LM Studio Hub 外掛——把任意本地模型變成能幹、自管理的 AI 智能體。<br/>自管理上下文讓馬拉松式會話保持存活 · 一個外掛，零膠水程式碼，預設完全離線。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.27-2f80ed?style=plastic" alt="version v1.9.27"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-122%20suites%20%C2%B7%201739%20green-3fb950?style=plastic" alt="tests 122 個套件 · 1739 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.28-2f80ed?style=plastic" alt="version v1.9.28"/></a> <a href="#the-tool-arsenal-117-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-117%20ready--made-7c3aed?style=plastic" alt="tools 117 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-122%20suites%20%C2%B7%201739%20green-3fb950?style=plastic" alt="tests 122 個套件 · 1739 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,7 +16,7 @@
 
 **117 個工具、一個外掛、無需雲端。** LM Studio Hub 上最完整的外掛 —— 把任意本地模型變成一個有能力、自我管理的 AI Agent，具備安全的檔案編輯、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、圖表產生和語意 RAG；**自管理上下文**讓馬拉松式會話保持存活。一個外掛，零膠水程式碼，預設完全離線。
 
-> `v1.9.27` · `117 個即用工具` · `1739 項測試通過（122 個套件）` · `5 種語言本機化` · `MIT` · `Node 20+`
+> `v1.9.28` · `117 個即用工具` · `1739 項測試通過（122 個套件）` · `5 種語言本機化` · `MIT` · `Node 20+`
 
 > ⚠️ **譯文聲明** —— 本檔案為 [README.md](README.md) 的繁體中文版。英文版為準（canonical），如有出入以 README.md 為準；原文變更時請同步更新本檔案。
 
@@ -116,7 +116,7 @@ PDF、Word 文件與試算表 → **本機語意向量搜尋**（資料不出你
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 122 個套件 / 1739 tests green (v1.9.27)
+npm test                        # full suite: 122 個套件 / 1739 tests green (v1.9.28)
 ```
 
 ---
@@ -185,6 +185,7 @@ npm test                        # full suite: 122 個套件 / 1739 tests green (
 
 | 版本 | 頭條 |
 |---|---|
+| **v1.9.28** | 17.12.2026 | 程式碼審查修復輪 — 解決 18 High + ~60 Medium + ~35 Low 項發現 · validatePath 目錄約束 · SSRF 重新導向逐跳複核 · 注入加固 · 復活失效工具（背景命令、SQLite 查詢、git blame）· 作用域感知重構 · canon 97/1407 → **122 個套件 / 1739 項測試** |
 | **v1.9.27** | 13.12.2026 | 🛡️ 破壞性工具安全掃描（方案 A）· Arc-C SDK 歷史瓶頸點修復 · 附件類型盲掃 — 併入 v1.9.26 之後的全部工作（顯式 Git 暫存、dHash 圖像比較、權杖回退鏈、ctx-zipper 延遲含 FIX-B 閘控）— 正典 122 套件 / 1739 測試 |
 | **v1.9.26** | 🗜️ 移除 AB-v2 壓縮層 —— 執行期壓縮由 ctx-zipper 負責 · 子串流 10 MB 上限（02.12）· ARC-C：三個自動檢查點觸發點均生成模型驅動的階段摘要 · 正典 86 套件 / 1314 測試 · 清單 rev 1 |
 | **v1.9.25** | ⚙️ `run_powershell` win32 程序啟動修復 —— 經 cmd 中轉（`useShell=true`）（直接 Electron→pwsh 啟動會殺死原生子程序）· 優先 pwsh 7.x，5.1 回退（`resolveShellExe()`）· 文件重新標註 |
