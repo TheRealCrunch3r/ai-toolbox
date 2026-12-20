@@ -58,9 +58,13 @@ function handleError(error: unknown): { success: false; error: string } {
  * 3. Common temp directories where LM Studio SDK stores attachments
  * 
  * @param inputPath - The raw path string provided by the tool caller
+ * @param emitDiagnostics - Log the registered-attachment diagnostic on a miss. Default false: sync misses are
+ *   EXPECTED for SDK attachments (the async Strategy-2 resolution runs afterwards and typically succeeds),
+ *   so warnings here were pure noise — up to 6× per tool call via the grace loop, and warn→stderr surfaced
+ *   as [ERROR] in the host log (log-noise fix 20.12). Callers pass true only on genuine final failure.
  * @returns Resolved absolute filesystem path, or null if not found
  */
-function resolveImagePath(inputPath: string): string | null {
+function resolveImagePath(inputPath: string, emitDiagnostics = false): string | null {
   // Case-insensitive basename for attachment lookup
   const fileName = path.basename(inputPath);
 
@@ -94,10 +98,13 @@ function resolveImagePath(inputPath: string): string | null {
     }
   }
 
-  // Strategy 3: Provide helpful error context for debugging
-  const availableAttachments = listAttachments();
-  if (availableAttachments.length > 0) {
-    console.warn(`[AI Toolbox] Attachment "${fileName}" not resolved. Available attachments: ${availableAttachments.join(', ')}`);
+  // Strategy 3: Diagnostics ONLY when the caller knows every strategy has failed (emitDiagnostics=true).
+  // console.log (stdout) — not warn: this is informational, and warn→stderr renders as [ERROR] in the host log.
+  if (emitDiagnostics) {
+    const availableAttachments = listAttachments();
+    if (availableAttachments.length > 0) {
+      console.log(`[AI Toolbox] Attachment "${fileName}" not found on disk. Registered attachments: ${availableAttachments.join(', ')}`);
+    }
   }
 
   return null; // Not found via any strategy
@@ -269,6 +276,9 @@ async function validateImageFile(imagePath: string, maxSizeBytes: number = 50 * 
 
   // Strategy 3: Not found — provide helpful error context listing every probed location (08.12 enrichment)
   // 🔹 LOW fix 16.12 (FINDING 2): the relative probe uses the SAME working-dir anchor as resolution.
+  // Log-noise fix 20.12: ONE quiet diagnostic here (genuine failure only) replaces the per-probe warn that
+  // previously fired up to 6× per call (1 initial + 5 grace-loop retries) as stderr [ERROR] lines.
+  resolveImagePath(imagePath, true);
   const probed = [
     path.isAbsolute(imagePath) ? imagePath : resolvePath(imagePath),
     ...[os.tmpdir(), path.join(os.tmpdir(), 'lmstudio'), path.join(os.tmpdir(), 'ai-toolbox')].map((d) => path.join(d, fileName)),
