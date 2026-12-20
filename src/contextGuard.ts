@@ -135,7 +135,10 @@ function withTimeoutCap(external: AbortSignal | undefined, maxMs: number): { sig
   let deadlineId: ReturnType<typeof setTimeout> | undefined;
   if (maxMs > 0) {
     deadlineId = setTimeout(() => {
-      console.warn(`[ContextGuard] compression prediction cap (${maxMs}ms) reached — aborting, using fallback summary`);
+      // 20.12 owner GO: expected-operational cap notice — same class as the 15.10 ARC C2a reroute (empty-history
+      // gate above): the host renders plugin stderr lines at ERROR level, so this by-design notice must go to
+      // stdout. warn→log, ⚠️ marker in-text per module convention.
+      console.log(`[ContextGuard] ⚠️ compression prediction cap (${maxMs}ms) reached — aborting, using fallback summary`);
       controller.abort();
     }, maxMs);
   }
@@ -682,8 +685,17 @@ SUMMARY:`;
           disposePredictionGuard();
         }
       } catch (error) {
-        console.error(`[ContextGuard] Summarization failed: ${(error as Error).message}`);
-        console.error(`[ContextGuard] Stack: ${(error as Error).stack}`);
+        const errMsg = error instanceof Error ? error.message : String(error);
+        // 20.12 owner GO: user cancel / prediction cap is an EXPECTED-OPERATIONAL interruption (host abort or
+        // wall-clock cap) with a documented fallback path below — same 15.10 ARC C2a precedent: keep it off
+        // stderr (host renders stderr at ERROR level). No stack for the by-design path; genuine errors keep
+        // error level + stack exactly as before.
+        if (/stopped by user cancel or prediction cap/i.test(errMsg)) {
+          console.log(`[ContextGuard] ⚠️ Summarization interrupted: ${errMsg} — non-fatal, fallback summary applies`);
+        } else {
+          console.error(`[ContextGuard] Summarization failed: ${errMsg}`);
+          console.error(`[ContextGuard] Stack: ${error instanceof Error ? error.stack : undefined}`);
+        }
       }
     } else {
       debugLog('[COMPRESS]', 'No LM client or summary model configured. Using fallback.');
@@ -852,7 +864,15 @@ ${historyText}`;
       if (/context size has been exceeded/i.test(errMsg)) {
         this._lastContinuityOverflow = true;
       }
-      console.error(`[ContextGuard] Arc C continuity generation failed: ${errMsg}`);
+      // 20.12 owner GO: user cancel / prediction cap is an EXPECTED-OPERATIONAL interruption — same 15.10
+      // ARC C2a precedent: it must not land on stderr (the host renders plugin stderr lines at ERROR level,
+      // so a by-design abort read as a failure in the log file). Rerouted error→log (stdout), ⚠️ marker
+      // in-text per module convention; genuine failures keep console.error exactly as before.
+      if (/stopped by user cancel or prediction cap/i.test(errMsg)) {
+        console.log(`[ContextGuard] ⚠️ Arc C continuity generation interrupted: ${errMsg} — non-fatal by contract, telemetry fallback applies`);
+      } else {
+        console.error(`[ContextGuard] Arc C continuity generation failed: ${errMsg}`);
+      }
       return null; // non-fatal by contract — telemetry fallback is owned by the caller
     }
   }
