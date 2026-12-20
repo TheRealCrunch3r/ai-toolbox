@@ -180,8 +180,12 @@ export async function findFilesAsync(
           );
         }
       }
-    } catch {
-      // Skip inaccessible directories silently
+    } catch (err) {
+      // DISCOVERY-FIX (20.12 audit — same false-green class as find_replace_all-zero-matches.md):
+      // a missing/unreadable ROOT must fail loudly (the tool caller surfaces it as a typed error);
+      // the blanket catch used to return {files:[], count:0} as if the scan had succeeded.
+      // Sub-directory errors stay lenient — one bad folder must never kill the whole search.
+      if (depth === 0) throw err;
     }
   }
 

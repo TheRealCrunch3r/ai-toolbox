@@ -1831,6 +1831,16 @@ EXAMPLE:
         const baseDir = searchPath ? resolvePath(searchPath) : getWorkingDir();
         const maxResults = max_results || 5;
 
+        // DISCOVERY-FIX (20.12 audit — same false-green class as find_replace_all-zero-matches.md):
+        // a missing/unreadable USER-SUPPLIED root must fail loudly. The walk's readdir catch used to
+        // swallow it and the tool returned {success:true, matches:[], count:0} — and then CACHED the
+        // empty result for 60 s, so even a transient FS error stuck. Sub-dir errors stay lenient.
+        try {
+          await fs.stat(baseDir);
+        } catch {
+          return { success: false, error: `Search root not found or unreadable: ${baseDir}` };
+        }
+
         // Check cache first
         const cachedResults = getCachedFuzzyResults(query, baseDir);
         if (cachedResults) {
@@ -2787,7 +2797,7 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
   // find_replace_all tool — Multi-file search & replace with regex, dry-run support, and safety guards
   tools.push(tool({
     name: 'find_replace_all',
-    description: 'Search and replace text across multiple files in a directory using regex. Supports dry-run mode and safety confirmations.',
+    description: 'Search and replace text across multiple files in a directory using regex. Supports dry-run mode and safety confirmations. The walk prunes node_modules/.git/dist and other heavy dirs (same set as ripgrep). When the max_files budget cuts the walk short, the response reports scanTruncated/filesScanned/searchRoot — a budget-cut scan never masquerades as a complete zero-match result.',
     parameters: {
       directory: z.string().optional().describe('The directory to search in (defaults to current working directory)'),
       pattern: z.string().describe('Regex pattern to search for'),
@@ -2795,7 +2805,7 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
       dry_run: z.boolean().optional().default(true).describe('Preview changes without modifying files. Default: true for safety'),
       confirm: z.boolean().optional().default(false).describe('Explicitly confirm file modifications. Required if dry_run is false'),
       backup: z.boolean().optional().default(true).describe('Create .bak backup before modification. Default: true'),
-      file_extensions: z.array(z.string()).optional().describe('Optional file extensions to filter (e.g., ["ts", "js", "md"])'),
+      file_extensions: z.array(z.string()).optional().describe('Optional file extensions to filter (e.g., ["ts", "js", "md"]; a leading dot is accepted and normalized: ".md" ≡ "md")'),
       max_files: z.number().int().min(1).max(1000).optional().default(100).describe('Maximum number of files to process'),
       max_file_size: z.number().int().min(1024).default(100_000).describe('Maximum file size in bytes to process (default: 100KB)'),
       max_depth: z.number().int().min(1).max(50).optional().default(10).describe('Maximum directory depth to search (default: 10, prevents infinite recursion)'),
@@ -2837,6 +2847,17 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
         // filesScanned counts EVERY file examined (before the extension/size filters) and gates the walk;
         // filesProcessed stays purely for reporting.
         let filesScanned = 0;
+        // DISCOVERY-FIX (20.12, bug report find_replace_all-zero-matches.md): the max_files gate used to cut
+        // the walk SILENTLY — a budget-exhausted scan was indistinguishable from a complete zero-match scan
+        // (false green: "Dry run complete" / "Changes applied successfully." with totalMatches: 0). These two
+        // flags make the cut visible in the response envelope instead.
+        let scanCutShort = false;
+        // Array container (not a `let` string): TS control-flow cannot track assignments made inside
+        // the walkDir closure, which would narrow a `string | null` let to `never` at the check site.
+        const rootReadErrors: string[] = [];
+        // DISCOVERY-FIX: normalize extension filters once — ".md" and "md" are the same filter (the bug
+        // report tried both shapes; the param's own documentation shows bare extensions).
+        const wantedExts = file_extensions?.map(e => e.replace(/^\.+/, '').toLowerCase());
 
         // ==================== FIX-DEBLOAT (04.09): shared guard gates for unpreemptible segments ====================
         // A single content.match(regex)/content.replace(...) over a whole file is ONE unpreemptible synchronous
@@ -2861,7 +2882,8 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
           if (currentDepth > max_depth) return;
 
           // 16.12 F5: gate on SCANNED files (every examined file), not just matching ones
-          if (filesScanned >= max_files) return;
+          // DISCOVERY-FIX: flag the cut — silent truncation was half of the report's false-green.
+          if (filesScanned >= max_files) { scanCutShort = true; return; }
 
           // ABORT/CAP CHECK — shared guard (single source of truth for the whole scan, see createGrepGuard above)
           if (guard.signal.aborted) return;
@@ -2870,22 +2892,31 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
           try {
             entries = await fs.readdir(dirPath, { withFileTypes: true });
           } catch {
+            // DISCOVERY-FIX: a missing/unreadable ROOT must fail loudly after the walk — swallowing it
+            // here produced the report's other false-green shape (0 matches reported as success).
+            if (currentDepth === 0) rootReadErrors.push(dirPath);
             return;
           }
 
           for (const entry of entries) {
-            if (filesScanned >= max_files) return;
+            if (filesScanned >= max_files) { scanCutShort = true; return; }
             
             const fullPath = path.join(dirPath, entry.name);
             
             if (entry.isDirectory()) {
+              // DISCOVERY-FIX (bug report find_replace_all-zero-matches.md): prune VCS/dependency/build
+              // directories — same house set as the ripgrep tool (DEFAULT_EXCLUDED_DIRS). Without this,
+              // .git/node_modules internals consumed the ENTIRE max_files budget before any content file
+              // was read (a .git alone holds 100+ objects), so the tool reported 0 matches for content
+              // that provably exists.
+              if (DEFAULT_EXCLUDED_DIRS.has(entry.name.toLowerCase())) continue;
               await walkDir(fullPath, currentDepth + 1);
             } else if (entry.isFile()) {
               // 16.12 F5: count every examined file BEFORE the extension/size filters consume budget
               filesScanned++;
-              // Extension filter
+              // Extension filter (DISCOVERY-FIX: wantedExts pre-normalizes leading dots — ".md" ≡ "md")
               const ext = path.extname(entry.name).replace('.', '').toLowerCase();
-              if (file_extensions && !file_extensions.map(e => e.toLowerCase()).includes(ext)) {
+              if (wantedExts && !wantedExts.includes(ext)) {
                 continue;
               }
 
@@ -2976,6 +3007,12 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
 
         const aborted = guard.signal.aborted;
 
+        // DISCOVERY-FIX: a missing/unreadable scan root is an explicit error — never a false-green
+        // zero-match success (the report's mis-resolved-root failure shape).
+        if (rootReadErrors.length > 0) {
+          return { success: false, error: `Scan root not found or unreadable: ${rootReadErrors[0]}` };
+        }
+
         if (dry_run) {
           return {
             success: true,
@@ -2985,11 +3022,19 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
               filesAffected: filesProcessed.length,
               files: filesProcessed,
               skipped: filesSkipped,
+              // DISCOVERY-FIX (bug report find_replace_all-zero-matches.md): discovery diagnostics —
+              // how many files were examined and from which root, so a mis-resolved root or a
+              // budget-cut walk is visible instead of looking like "nothing there".
+              searchRoot: targetDir,
+              filesScanned,
+              scanTruncated: scanCutShort,
               // FIX-DEBLOAT: surface cooperative aborts on the SUCCESS path too — otherwise a cap-trimmed scan is indistinguishable from a normal completion.
               ...(aborted && { aborted: true }),
               ...(aborted
                 ? { message: `Dry run cut short at ${FIND_REPLACE_ALL_MAX_RUN_MS}ms deadline (partial results). Re-run with narrower scope or higher limits for full coverage.` }
-                : { message: 'Dry run complete. Set dry_run: false and confirm: true to apply changes.' }),
+                : scanCutShort
+                  ? { message: `Dry run PARTIAL — the walk was cut short by the max_files budget (${filesScanned} file(s) examined, cap ${max_files}; VCS/dependency/build dirs pruned). Results are INCOMPLETE: raise max_files or narrow the directory for full coverage.` }
+                  : { message: 'Dry run complete. Set dry_run: false and confirm: true to apply changes.' }),
             },
           };
         }
@@ -3002,12 +3047,18 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
             filesModified: filesProcessed.length,
             files: filesProcessed,
             skipped: filesSkipped,
+            // DISCOVERY-FIX: same discovery diagnostics as the dry-run envelope.
+            searchRoot: targetDir,
+            filesScanned,
+            scanTruncated: scanCutShort,
             // FIX-DEBLOAT: surface cooperative aborts on the SUCCESS path too. In apply mode this doubles as a
             // mid-batch safety report — files listed above were modified; files after the cut point were NOT touched.
             ...(aborted && { aborted: true }),
             ...(aborted
               ? { message: `Changes applied to ${filesProcessed.length} file(s) BEFORE the scan was cut short by the ${FIND_REPLACE_ALL_MAX_RUN_MS}ms deadline (partial results). Remaining files in scope were NOT modified — re-run with narrower scope or higher limits for full coverage.` }
-              : { message: 'Changes applied successfully.' }),
+              : scanCutShort
+                ? { message: `Changes applied to ${filesProcessed.length} file(s), but the walk was cut short by the max_files budget (${filesScanned} file(s) examined, cap ${max_files}) — PARTIAL: files beyond the cut point were NOT searched or modified. Raise max_files or narrow the directory for full coverage.` }
+                : { message: 'Changes applied successfully.' }),
           },
         };
       } catch (error) {

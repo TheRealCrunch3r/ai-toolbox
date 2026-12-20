@@ -508,6 +508,11 @@ const MAX_INDEX_CHUNKS_PER_CALL = 10_000;
 // allow-list → fully backwards-compatible.
 const DEFAULT_ALLOWED_EXTS = ['.ts', '.js', '.tsx', '.jsx', '.md', '.json', '.yaml', '.yml', '.toml', '.txt'];
 
+// DISCOVERY-FIX (20.12 audit): the indexer walk previously pruned ONLY node_modules/.git —
+// dist/build artifacts were walked and INDEXED whenever their extension matched filePattern.
+// House 12-dir heavy/junk set (same as the ripgrep tool's exclusions), lowercase comparison.
+const RAG_INDEX_EXCLUDED_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.nuxt', '__pycache__', '.cache', 'vendor', '.vscode', '.idea', '.vs']);
+
 function allowedExtsFromPattern(filePattern: string | undefined): string[] {
   if (!filePattern || typeof filePattern !== 'string' || filePattern.trim() === '') return DEFAULT_ALLOWED_EXTS;
   const exts = new Set<string>();
@@ -562,8 +567,8 @@ async function ragIndexFiles({
           const fullPath = path.join(dir, entry.name);
           
           if (entry.isDirectory()) {
-            // Skip node_modules and .git directories
-            if (entry.name === 'node_modules' || entry.name === '.git') continue;
+            // DISCOVERY-FIX (20.12 audit): prune the house heavy/junk set, not just node_modules/.git
+            if (RAG_INDEX_EXCLUDED_DIRS.has(entry.name.toLowerCase())) continue;
             results = results.concat(findFiles(fullPath));
           } else if (entry.isFile()) {
             // REVIEW FIX (M2): extension checked against the allow-list derived from filePattern
