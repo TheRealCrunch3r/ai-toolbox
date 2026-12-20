@@ -9,7 +9,7 @@ import { resolveAttachmentBuffer } from './utils/attachmentResolution.js';
 import * as path from 'node:path';
 
 import { type ChatMessage, type FileHandle, type PromptPreprocessorController } from '@lmstudio/sdk';
-import { configSchematics } from './config';
+import { configSchematics, resolveSummaryModel } from './config';
 import pdfParse from 'pdf-parse';
 import type { ContextGuard } from './contextGuard';
 import { setAttachments, listCurrentTurnAttachments } from './attachmentManager';
@@ -999,7 +999,7 @@ export async function preprocess(
             // Update token limit from SDK
             await contextGuard.setTokenLimitFromModel(activeModelId);
           } else {
-            const configuredSummaryModel = pluginConfig.get('contextGuardSummaryModel') || '';
+            const configuredSummaryModel = resolveSummaryModel(pluginConfig.get('contextGuardSummaryModel'));
             if (configuredSummaryModel) {
               activeModelId = configuredSummaryModel;
               await contextGuard.setTokenLimitFromModel(activeModelId);
@@ -1010,7 +1010,7 @@ export async function preprocess(
           }
         }
       } catch {
-        const configuredSummaryModel = pluginConfig.get('contextGuardSummaryModel') || '';
+        const configuredSummaryModel = resolveSummaryModel(pluginConfig.get('contextGuardSummaryModel'));
         if (configuredSummaryModel) {
           activeModelId = configuredSummaryModel;
           console.warn(`[ContextGuard] ⚠️ Auto-detection failed, using summaryModel: ${activeModelId}`);

@@ -10,7 +10,7 @@
 
 import type { Tool, ToolsProviderController } from '@lmstudio/sdk';
 import type { PluginConfig } from './config.js';
-import { configSchematics } from './config.js';
+import { configSchematics, resolveSummaryModel } from './config.js';
 import { StateManager } from './stateManager.js';
 import { BackgroundCommandManager } from './backgroundCommands.js';
 // Tool registration functions — all tools remain available for runtime enable/disable via config toggles.
@@ -277,7 +277,7 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
     contextGuardAgenticDensity: pluginConfig.get('contextGuardAgenticDensity'), // 🔢 15.10: user-editable agentic chars-per-token density — exhaustive-literal completeness after config.ts schema extension; consumed per-turn by promptPreprocessor's reseed (tokenStatsManager live state)
     contextGuardForceSummaryOnCompress: pluginConfig.get('contextGuardForceSummaryOnCompress'), // 💾 07.10 arc C: forced structured session-memory save at the compression trigger (see src/sessionSummaryPersist.ts)
     contextGuardSmartReading: pluginConfig.get('contextGuardSmartReading'),
-    contextGuardSummaryModel: pluginConfig.get('contextGuardSummaryModel'),
+    contextGuardSummaryModel: resolveSummaryModel(pluginConfig.get('contextGuardSummaryModel')),
     contextGuardTerminalFilterEnabled: pluginConfig.get('contextGuardTerminalFilterEnabled'),
     contextGuardTerminalFilterLength: pluginConfig.get('contextGuardTerminalFilterLength'),
     autoTrackingEnabled: pluginConfig.get('autoTrackingEnabled'),

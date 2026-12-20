@@ -368,6 +368,19 @@ export function hasAnyExecutionTool(config: PluginConfig): boolean {
 
 
 
+/** 🤖 Summary-model dropdown sentinel (20.12): the SDK 'select' schema requires non-empty option
+ * values AND a default value that is one of the options, so the legacy '' ("current chat model")
+ * cannot be an option value. The dropdown uses this sentinel for its first option instead;
+ * resolveSummaryModel() maps it back to '' at every consumption site, preserving the legacy
+ * "empty = follow the current chat model" semantics end to end. */
+export const SUMMARY_MODEL_CURRENT_CHAT = '__current__';
+
+/** Normalize a raw contextGuardSummaryModel config value: sentinel -> '' (current chat model). */
+export function resolveSummaryModel(raw: string | undefined | null): string {
+  const v = raw ?? '';
+  return v === SUMMARY_MODEL_CURRENT_CHAT ? '' : v;
+}
+
 /**
  * UNIFIED LANGUAGE v2 (step 5, 27.10): settings-panel schematics builder. When a locale's UiLabels bundle is
  * passed, every panel label (displayName/subtitle/hint + localized select options) comes from it; without one the
@@ -375,8 +388,8 @@ export function hasAnyExecutionTool(config: PluginConfig): boolean {
  * never change between builds: only human-readable strings do. The 'language' row gains the step-5 'auto' option.
  * searchFallbackChain options stay English by design (brand/engine names — see types.ts UiLabels docblock).
  */
-export function buildConfigSchematics(ui?: UiLabels) {
-  return createConfigSchematics()
+export function buildConfigSchematics(ui?: UiLabels, summaryModelOptions?: Array<{ value: string; displayName: string }>) {
+  const schematics = createConfigSchematics()
 
 
 
@@ -809,16 +822,42 @@ export function buildConfigSchematics(ui?: UiLabels) {
     displayName: ui?.contextGuardSmartReading.displayName ?? '🔍 Smart File Reading',
     subtitle: ui?.contextGuardSmartReading.subtitle ?? '⚙️ ContextGuard Setting',
     hint: ui?.contextGuardSmartReading.hint ?? 'Extracts keywords from user queries to read only relevant portions of files. Saves tokens and speeds up responses.',
-  }, DEFAULT_CONFIG.contextGuardSmartReading)
+  }, DEFAULT_CONFIG.contextGuardSmartReading);
 
-  .field('contextGuardSummaryModel', 'string', {
-    displayName: ui?.contextGuardSummaryModel.displayName ?? '🤖 Summary Model Name',
-    subtitle: ui?.contextGuardSummaryModel.subtitle ?? '⚙️ ContextGuard Setting',
-    placeholder: '(leave empty for current chat model)',
-    hint: ui?.contextGuardSummaryModel.hint ?? 'LM Studio model name used for history summarization. Leave empty to use your current chat model.',
-  }, DEFAULT_CONFIG.contextGuardSummaryModel)
+  // 🤖 Summary-model field (20.12, owner GO Option 1): 'select' dropdown populated from the
+  // installed-model list fetched at boot (index.ts async main — the host shim awaits it before
+  // initCompleted; the client is built from the LMS_PLUGIN_* env vars the host provides). When no
+  // options are supplied (fetch failed / server unreachable / timeout) the legacy 'string' field is
+  // kept unchanged — byte-identical fallback. First option = SUMMARY_MODEL_CURRENT_CHAT sentinel
+  // ("(current chat model)") because the SDK select schema forbids empty option values.
+  // 🧩 Type-level normalization (TS2345 fix, 20.12): the valueTypeKey is passed as a ternary
+  // EXPRESSION, so TypeScript infers ONE generic union ('select' | 'string') and BOTH branches
+  // share the identical builder type — buildConfigSchematics() returns a single ConfigSchematics
+  // instead of a union of two. The previous two-branch ternary produced a union return type that
+  // broke every getGlobalPluginConfig(configSchematics) call site ("Two different types with this
+  // name exist"). Runtime behavior is unchanged: with options the field registers real 'select'
+  // params (the dropdown list); without them the byte-identical legacy 'string' field is kept.
+  const summaryModelSelectField = schematics.field(
+    'contextGuardSummaryModel',
+    summaryModelOptions && summaryModelOptions.length > 0 ? 'select' : 'string',
+    summaryModelOptions && summaryModelOptions.length > 0
+      ? {
+          displayName: ui?.contextGuardSummaryModel.displayName ?? '🤖 Summary Model',
+          subtitle: ui?.contextGuardSummaryModel.subtitle ?? '⚙️ ContextGuard Setting',
+          hint: ui?.contextGuardSummaryModel.hint ?? 'Model used for history summarization. "(current chat model)" follows the chat model that is active.',
+          options: [{ value: SUMMARY_MODEL_CURRENT_CHAT, displayName: '(current chat model)' }, ...summaryModelOptions],
+        }
+      : {
+          displayName: ui?.contextGuardSummaryModel.displayName ?? '🤖 Summary Model Name',
+          subtitle: ui?.contextGuardSummaryModel.subtitle ?? '⚙️ ContextGuard Setting',
+          placeholder: '(leave empty for current chat model)',
+          hint: ui?.contextGuardSummaryModel.hint ?? 'LM Studio model name used for history summarization. Leave empty to use your current chat model.',
+        },
+    summaryModelOptions && summaryModelOptions.length > 0 ? SUMMARY_MODEL_CURRENT_CHAT : DEFAULT_CONFIG.contextGuardSummaryModel,
+  );
 
-  .field('contextGuardTerminalFilterEnabled', 'boolean', {
+  return summaryModelSelectField
+    .field('contextGuardTerminalFilterEnabled', 'boolean', {
     displayName: ui?.contextGuardTerminalFilterEnabled.displayName ?? '📌 Terminal Output Filtering',
     subtitle: ui?.contextGuardTerminalFilterEnabled.subtitle ?? '⚙️ ContextGuard Setting',
     hint: ui?.contextGuardTerminalFilterEnabled.hint ?? 'Automatically truncates long terminal outputs to save tokens.',

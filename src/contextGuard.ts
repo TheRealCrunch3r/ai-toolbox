@@ -205,9 +205,28 @@ export class ContextGuard {
     this.lmClient = lmClient;
   }
 
-  /** 🔹 P2 #4: Get or create a cached model reference */
+  /** 🔹 P2 #4: Get or create a cached model reference — WITH double-load guard (20.12):
+   * before the legacy llm.model(modelId) (which LOADS the model when not loaded), scan
+   * llm.listLoaded() first — if the requested model is already resident (e.g. summaryModel
+   * points at the currently active chat model, or was loaded earlier), reuse the existing
+   * handle instead of triggering a redundant load. Any listLoaded/getModelInfo failure
+   * falls through to the byte-identical legacy path. */
   private async getCachedModel(modelId: string): Promise<any> {
     if (this.cachedModelId === modelId && this.cachedModelRef) return this.cachedModelRef;
+    try {
+      const loaded = await this.lmClient!.llm.listLoaded();
+      for (const m of loaded) {
+        try {
+          const info = await m.getModelInfo();
+          if (info && (info.identifier === modelId || info.modelKey === modelId || info.path === modelId)) {
+            debugLog('[CACHE]', `getCachedModel: model ${modelId} already loaded — reusing handle, no reload`);
+            this.cachedModelRef = m;
+            this.cachedModelId = modelId;
+            return m;
+          }
+        } catch { /* per-handle info probe failed — keep scanning */ }
+      }
+    } catch { /* listLoaded unavailable — fall through to legacy load */ }
     const model = await this.lmClient!.llm.model(modelId);
     this.cachedModelRef = model;
     this.cachedModelId = modelId;

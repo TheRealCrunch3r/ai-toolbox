@@ -47,7 +47,7 @@
  *    If multiple valid approaches exist, present them with trade-offs rather than defaulting to one.
  */
 
-import { type PluginContext } from '@lmstudio/sdk';
+import { LMStudioClient, type PluginContext } from '@lmstudio/sdk';
 import { toolsProvider } from './toolsProvider';
 import { buildConfigSchematics, configSchematics } from './config';
 // UNIFIED LANGUAGE v2 step 5 (27.10): boot-time UI-label bake — panel labels follow the resolved language chain
@@ -73,7 +73,7 @@ const logger = {
 /**
  * Main plugin entry point - called by LM Studio
  */
-export function main(context: PluginContext) {
+export async function main(context: PluginContext) {
   logger.info('Initializing...');
   
   // ⚠️ NO AUTO-REGISTRATION ON STARTUP — projects must be registered explicitly via the manage_projects tool (action='register')
@@ -94,15 +94,45 @@ export function main(context: PluginContext) {
   // pre-v2 literals plus the new 'auto' option only. The panel is registered ONCE at boot, so a concrete pick chosen
   // mid-session takes effect on reload (the per-turn state-file sync in promptPreprocessor keeps that pick durable);
   // prompt texts follow configuration immediately via step 4's per-turn wiring — by design.
+  // 🤖 Summary-model dropdown (20.12, owner GO Option K): the host's plugin shim enforces ONE-SHOT
+  // withGlobalConfigSchematics registration ("Global config schematics already registered" on a second
+  // call — verified in .lmstudio/entry.ts and the installed bundle), so the dropdown cannot be added
+  // after the boot registration. Instead main() is ASYNC (the host shim awaits it before initCompleted):
+  // fetch the installed LLM list at boot via a client built from the host env vars (sanctioned baseUrl
+  // pattern — the SDK only forbids the bare local constructor), then register the schematics EXACTLY
+  // ONCE: real 'select' dropdown on success, byte-identical legacy string field on any failure.
   try {
+    const client = new LMStudioClient({
+      clientIdentifier: process.env.LMS_PLUGIN_CLIENT_IDENTIFIER,
+      clientPasskey: process.env.LMS_PLUGIN_CLIENT_PASSKEY,
+      baseUrl: process.env.LMS_PLUGIN_BASE_URL,
+    });
+    const modelsPromise = client.system.listDownloadedModels('llm');
+    modelsPromise.catch(() => { /* loser of the race — swallow to avoid unhandled rejection */ });
+    const models = await Promise.race([
+      modelsPromise,
+      new Promise<never>((_, reject) => {
+        const t = setTimeout(() => reject(new Error('installed-model list timed out after 5s')), 5000);
+        modelsPromise.then(() => clearTimeout(t), () => clearTimeout(t));
+      }),
+    ]);
+    const summaryModelOptions = models.map((m) => ({ value: m.modelKey, displayName: m.displayName }));
     // Option A (02.11): global scope — settings register app-wide so toggles persist across chats and app restarts.
     const bakedLang = resolvePanelUiLanguage(readPersistedUiLanguageCode());
-    context.withGlobalConfigSchematics(buildConfigSchematics(getUiLabels(bakedLang)));
+    context.withGlobalConfigSchematics(buildConfigSchematics(getUiLabels(bakedLang), summaryModelOptions));
     logger.info(`[UL-v2] Panel UI labels baked for '${bakedLang}' (chain: persisted pick → host locale → OS first tag → en)`);
+    logger.info(`[SummaryModel] ${models.length} installed LLM(s) listed — Summary Model dropdown registered`);
   } catch (e) {
-    // i18n must never block plugin boot — fall back to the pre-v2 EN-literal schematics.
-    logger.warn(`[UL-v2] UI-label bake failed (falling back to EN literals): ${e instanceof Error ? e.message : String(e)}`);
-    context.withGlobalConfigSchematics(configSchematics); // Option A (02.11): global scope — fallback keeps one registration mode with the primary path above
+    // The dropdown fetch must never block plugin boot — fall back to the string field with the baked
+    // panel labels; if the label bake itself fails, fall back further to the EN-literal schematics.
+    logger.warn(`[SummaryModel] Dropdown unavailable (${e instanceof Error ? e.message : String(e)}) — falling back to the string field`);
+    try {
+      const bakedLang = resolvePanelUiLanguage(readPersistedUiLanguageCode());
+      context.withGlobalConfigSchematics(buildConfigSchematics(getUiLabels(bakedLang))); // Option A (02.11): global scope — keeps one registration mode with the primary path above
+    } catch (e2) {
+      logger.warn(`[UL-v2] UI-label bake failed (falling back to EN literals): ${e2 instanceof Error ? e2.message : String(e2)}`);
+      context.withGlobalConfigSchematics(configSchematics); // Option A (02.11): global scope — last-resort EN-literal fallback
+    }
   }
   
   // Initialize ContextGuard with default settings
