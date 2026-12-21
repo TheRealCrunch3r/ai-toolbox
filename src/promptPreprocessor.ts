@@ -267,6 +267,32 @@ function generateNameVariants(name: string): string[] {
   return Array.from(variants);
 }
 
+/** Quoted / log lines are DATA, not a user instruction (21.12 live repro: a plain
+ * server-log paste quoting C:\Source triggered a directory-change banner, even
+ * though nothing was fenced/quoted in Markdown). Drop fenced code blocks, blockquote
+ * and indented lines, timestamped lines, [Plugin(...)] stdout:/stderr: continuations,
+ * and [level]/level-prefixed log lines. Direct prose mentions are untouched. */
+function isQuotedOrLogLine(line: string): boolean {
+  if (/^\s*>/.test(line) || /^(?: {4}|\t)/.test(line)) return true;
+  const t = line.trim();
+  return (
+    /^\d{4}-\d{2}-\d{2}[T ]\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d+)?\b/.test(t)
+    || /^\d{1,2}:\d{2}:\d{2}\b/.test(t)
+    || /^\[[^\]]+\]\s*(?:stdout|stderr):/i.test(t)
+    || /^\[[^\]]+\]\s*\[(?:INFO|WARN|WARNING|ERROR|DEBUG|TRACE)\]/i.test(t)
+    || /^(?:INFO|WARN|WARNING|ERROR|DEBUG|TRACE|EPERM|Error|Traceback)\b[:\s]/i.test(t)
+  );
+}
+
+function stripQuotedAndLogContent(text: string): string {
+  return text
+    .replace(/```[\s\S]*?(?:```|$)/g, '')
+    .replace(/~~~[\s\S]*?(?:~~~|$)/g, '')
+    .split('\n')
+    .filter(line => !isQuotedOrLogLine(line))
+    .join('\n');
+}
+
 /** Detect if a user message contains a registered project keyword.
  * Registry resolution chain: <pluginRoot>/.session_context/project_registry.json (primary)
  * → <pluginRoot>/.session_index.json (legacy fallback).
@@ -285,7 +311,7 @@ export function detectProjectKeyword(
   // FIX: length >= 2 (was > 2) — short name components like 'my' in "my cool project" were dropped,
 // so multi-word names containing 2-letter parts could never match. Digits excluded to avoid
 // matching version numbers / years against numeric name variants; stopword list still filters the rest.
-const words = text.toLowerCase().split(/\s+/).filter(w => w.length >= 2 && !stopWords.has(w) && !/^\d+$/.test(w));
+const words = stripQuotedAndLogContent(text).toLowerCase().split(/\s+/).filter(w => w.length >= 2 && !stopWords.has(w) && !/^\d+$/.test(w));
 
   if (words.length === 0) return null;
 
@@ -314,8 +340,11 @@ const words = text.toLowerCase().split(/\s+/).filter(w => w.length >= 2 && !stop
 
 // 16.12: exported as a test seam for the path-regex fixes (findings 1–2) — hermetic unit tests, no SDK mocks.
 export function detectDirectoryPath(text: string): string | null {
+  // Quoted/log contexts are DATA, not a user instruction (see stripQuotedAndLogContent).
+  const withoutQuoted = stripQuotedAndLogContent(text);
+
   // Remove URLs first to avoid false positives like /medium.com from https://medium.com/...
-  const withoutUrls = text.replace(/https?:\/\/[^\s]+|www\.[^\s]+|file:\/\/[^\s]+/g, '');
+  const withoutUrls = withoutQuoted.replace(/https?:\/\/[^\s]+|www\.[^\s]+|file:\/\/[^\s]+/g, '');
 
   // Windows paths: C:\path or D:\folder (must start with drive letter)
   // 16.12 MEDIUM fix (finding 1): the class contained a space, so trailing prose was swallowed —

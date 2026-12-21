@@ -294,3 +294,32 @@ describe('16.12 findings 6–7 — detectDirectoryPath relative-path regexes', (
     expect(detectDirectoryPath('look at /tmp')).toBe('/tmp'); // absolute branch untouched by the relative fixes
   });
 });
+
+describe('21.12 quoted/log contexts — detectDirectoryPath must not treat a quoted path as a switch request', () => {
+  it('fenced log quoting a Windows path returns null', () => {
+    expect(detectDirectoryPath('here is the log:\n```\nEPERM: rmSync C:\\\\Source Code\\\\LM Studio Plugins\\\\ai_toolbox\n```\nwhat does this mean?')).toBeNull();
+    expect(detectDirectoryPath('```\ncd /var/log\n```')).toBeNull();
+    expect(detectDirectoryPath('unclosed fence:\n```\nC:\\\\dev')).toBeNull();
+  });
+  it('blockquote and indented code return null; prose path still detects', () => {
+    expect(detectDirectoryPath('> error in C:\\\\Source Code\\\\app')).toBeNull();
+    expect(detectDirectoryPath('    C:\\\\dev')).toBeNull();
+    expect(detectDirectoryPath('work in C:\\\\projects\\\\app now\n```\nC:\\\\Source\n```')).toBe('C:\\\\projects\\\\app');
+  });
+});
+
+describe('21.12 plain server-log paste — timestamped [Plugin] stdout: lines are data, not a switch request', () => {
+  it('exact 20:07:44 log quoting C:\\\\Source Code path returns null', () => {
+    const log = [
+      '2026-12-21 20:07:44  [INFO]',
+      " [Plugin(crunch3r/ai-toolbox)] stdout: [StateManager] Resolved memory file for 'ai_toolbox': C:\\\\Source Code\\\\LM Studio Plugins\\\\ai_toolbox\\\\.session_context\\\\.ai_toolbox_memory.msgpack",
+      '',
+      '2026-12-21 20:07:44  [INFO]',
+      ' [Plugin(crunch3r/ai-toolbox)] stdout: [SchemaMinifier] Minified 108 tool schemas',
+    ].join('\n');
+    expect(detectDirectoryPath(log)).toBeNull();
+  });
+  it('a prose path in the same message still detects (log lines filtered, prose kept)', () => {
+    expect(detectDirectoryPath('work in C:\\\\projects\\\\app — see this log:\n2026-12-21 20:07:44  [INFO]\n [Plugin(x)] stdout: C:\\\\Source')).toBe('C:\\\\projects\\\\app');
+  });
+});
