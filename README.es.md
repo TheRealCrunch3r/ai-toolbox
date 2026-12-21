@@ -16,7 +16,7 @@
 
 **120 herramientas. Un plugin. Sin nube.** El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente IA capaz y auto-gestionado con edición segura de archivos, búsqueda a prueba de cuelgues, builds en segundo plano, automatización de navegador headless, flujos de Git & GitHub, OCR, gráficos y RAG semántico; el **contexto auto-gestionado** mantiene vivas las sesiones maraton. Un plugin, cero código pegajoso, totalmente offline por defecto.
 
-> `v1.9.29` · `120 herramientas listas` · `1776 tests en verde (125 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
+> `v1.9.29` · `120 herramientas listas` · `1779 tests en verde (125 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
 
 > ⚠️ **Traducción** — Versión española de [README.md](README.md). El inglés es la versión canónica; en caso de divergencia prevalece README.md. Mantener esta archivo sincronizado cuando el original cambie.
 
@@ -61,7 +61,7 @@ El competidor directo más cercano en el Hub: mismo oficio (herramientas para LL
 | ✅ **Refactorización a nivel AST** (renombrar, mover funciones, limpiar imports muertos) — transformaciones seguras sintácticamente con rollback automático, no ediciones de cadena |
 | ✅ **RAG real:** índice vectorial local sobre PDF / DOCX / XLSX con procedencia por página — no solo búsqueda por palabras clave |
 | ✅ **Imagen y data-viz:** OCR en capturas y tomas, metadatos + comparación de imágenes, generación de gráficos |
-| ✅ **120 herramientas** vs ~49 — respaldadas por 1776 tests superados en 125 suites |
+| ✅ **120 herramientas** vs ~49 — respaldadas por 1779 tests superados en 125 suites |
 | ✅ **Escrituras resistentes a crash + rollback ante fallo:** una edición fallida nunca puede corromper tu archivo |
 
 Nuestra brecha de i18n anterior está cerrada: **ahora publicamos 5 localizaciones** (en · de · es · zh-CN · zh-TW), cada una un conjunto de traducción completo — y tests anti-stub custodian la suite para que los idiomas alias/fallback nunca regredan en silencio. Preferimos decírtelo a fingir que no existe.
@@ -116,7 +116,7 @@ Gráficos renderizados a archivos de imagen desde datos crudos (barras/líneas/c
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 125 suites / 1776 tests green (v1.9.29)
+npm test                        # full suite: 125 suites / 1779 tests green (v1.9.29)
 ```
 
 ---
