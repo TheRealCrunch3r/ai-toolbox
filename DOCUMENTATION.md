@@ -351,6 +351,7 @@ All dangerous tool categories are **disabled by default**:
 | `README.md` | Rewritten 05.09.2026 (v1.9.15): SEO restructure + code-verified figures — test counts since superseded by the current canon (**122 suites / 1739 tests**, 16.12 re-stamp); Security Hardening bullet corrected for current `isSafeRegex` behavior; **130+ tools**; unverified "24 modules" convention dropped; `utilityTools` (~27 incl. secret_scan) footnoted as not yet registered |
 | `ARCHITECTURE.md` | Gateway Pattern marked as ABANDONED; tool counts corrected to 20 modules |
 | `TOOLS_REFERENCE.md` | Up-to-date (~132 tools documented) |
+| `SKILLS.md` | End-user skills guide — added 21.12 (Skills feature arc: global `SKILL.md` packs, 3 tools, 16-folder starter library under `Skills/`) |
 | `DOCUMENTATION.md` | Deprecated features clearly marked; tool count corrections applied |
 | `CHANGELOG.md` | Up-to-date (v1.8.0–v1.8.2 entries complete) |
 | `CONTRIBUTING.md` | Updated to show declarative registry pattern for adding new tools (v1.8.2+) |

@@ -1,6 +1,6 @@
 # 🛠️ AI Toolbox — Complete Tool Reference
 
-> **Current state:** v1.9.28 · manifest rev 1 · canon **122 suites / 1739 tests** · **117 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
+> **Current state:** v1.9.28 · manifest rev 1 · canon **125 suites / 1776 tests** · **120 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
 > Audited against live code (`src/tools/*.ts` + `toolsProvider.ts`): 115 tool definitions across 23 module files, declarative registry pattern; per-module tables last fully re-audited 28.09 and kept current through v1.9.24.
 > Version history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (older volumes).
 
@@ -613,6 +613,33 @@ Since 19.10 the plugin performs a quiet ≤1/day update check (`src/updateChecke
 |------|-------------|
 | `get_update_info` | Read-only update-status surface for the LLM: installed version, whether a strictly-newer published version is known (24h-cached check), and the hub marketplace page URL (`releaseUrl`) when available — render it as a clickable Markdown link in chat. Never throws; zero NEW state writes (the TTL-stamped `getUpdateStatus()` read is quiet on fresh cache) |
 | `dismiss_update_reminder` | Record "not now" for an update-reminder version → `<dataDir>/update-check.json` `dismissed[]`; that version stays silent forever, strictly-newer releases still notify. State-only write; non-fatal by construction |
+
+---
+
+## 🧩 Skills (3)
+
+*Requires the `skills` toggle in settings (default ON) or God Mode.*
+
+Global reusable instruction sets stored as `<dataDir>/skills/<name>/SKILL.md` — a Markdown file with optional YAML frontmatter (`name`, `description`) and an instructions body. The folder slug is the canonical skill name (lowercase letters, digits, hyphens, underscores; max 64 chars). When the toggle is ON and at least one skill exists, a compact skill catalog (name + one-line description) is injected into the system prompt each turn; the model pulls full instructions on demand via `load_skill` — progressive disclosure keeps prompt overhead near zero when no skill matches.
+
+| Tool | Description |
+|------|-------------|
+| `list_skills` | Catalog of all saved global skills (name, description, last-update time + ready-made catalog line). No parameters. |
+| `load_skill` | Fetch the full SKILL.md instructions of one skill by slug (see `list_skills`). Follow the returned instructions whenever the current task matches the skill. Skills are global and persist across projects. |
+| `manage_skills` | Create / update / delete skills — the only write surface. `create` requires `description` + `instructions` and fails if the skill exists (unless `overwrite=true`); `update` merges the provided fields into the existing SKILL.md; `delete` is confirm-gated (`confirm=true` mandatory). Path-traversal and malformed-slug inputs are rejected at validation. |
+
+**Skill-used indicator:** when a skill is loaded for the first time in a turn, `load_skill` attaches a `skillUsedNotice` field to the result; the model then adds one short in-chat line listing ALL skills used this turn comma-separated (e.g. `🧩 Skill used: debugging, testing`) — at most once per skill per turn, no settings toggle.
+
+**Starter library:** 16 ready-made skill folders ship under [`Skills/`](Skills/); copy a folder into the `skills\` data directory to install it — end-user guide: [SKILLS.md](SKILLS.md).
+
+**Example:**
+```typescript
+// Save a reusable skill (e.g. when the user says "remember this workflow")
+manage_skills({ action: "create", name: "weekly-report", description: "Format weekly status reports", instructions: "# Weekly report\n\n1. Summarize wins\n2. List blockers\n3. Next steps" })
+
+// On a matching later turn, load and follow it
+load_skill({ name: "weekly-report" })
+```
 
 ---
 

@@ -1,6 +1,8 @@
 # Release Notes — ai_toolbox
 
-Current: **v1.9.28** (17.12.2026; ships the code-review fix round of 16.12.2026) · 117 tools · MIT · Node 20+
+Current: **v1.9.28** (17.12.2026; ships the code-review fix round of 16.12.2026) · 120 tools · MIT · Node 20+
+
+> **Unreleased since v1.9.28:** Skills feature (3 tools — `list_skills` · `load_skill` · `manage_skills`, config toggle `skills` default ON) + skill-used indicator; no version bump yet. Details: [CHANGELOG_v5.md](CHANGELOG_v5.md) entry 21.12.2026 · guide: [SKILLS.md](SKILLS.md).
 
 Full history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (v1–v4)
 

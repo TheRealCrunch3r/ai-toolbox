@@ -104,6 +104,13 @@ The store behind the tools (all under `.session_context/`):
 - **dossier** — see Process & workflow (`restore_session_context` output).
 - **`.bak` rotation** — every editing tool drops a `.bak` that ROTATES per edit (the newest .bak is one edit old, not the arc baseline) — which is why self-audits diff against git refs when an arc spans many edits.
 
+## Skills & instruction packs
+
+| Term | Meaning |
+|---|---|
+| **skill** | A reusable instruction set the agent follows for a class of tasks, stored globally as `<dataDir>/skills/<name>/SKILL.md` (folder slug is canonical; optional frontmatter `name`/`description`). Progressive disclosure: a compact per-turn catalog goes into the system prompt; full instructions load on demand via `load_skill`. Three tools: `list_skills`, `load_skill`, `manage_skills` (config toggle `skills`, default ON). |
+| **skill-used indicator** | The one in-chat line the model adds when it first loads a skill in a turn (`🧩 Skill used: <name>`), deduplicated once per skill per turn via `skillUsageTracker`; several skills used in one turn share a single comma-separated line. |
+
 ## Shipping & wire
 
 | Term | Meaning |

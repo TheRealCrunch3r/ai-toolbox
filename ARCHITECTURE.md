@@ -1201,6 +1201,7 @@ src/
 │   ├── cleanupBackupsTool.ts   # Cleanup backups utility (1 tool — REGISTERED under 'utility' toggle)
 │   ├── # lineOperations.ts — REMOVED 23.09 (NEXT-REV: deprecated `delete_lines` alias stub, registered under the `utility` key since Q5=A; module + registration deleted, see docs/tool-consolidation-draft.md §9a)
 │   ├── taskPlanningTools.ts    # Task planning & execution tracking (3 tools — REGISTERED)
+│   ├── skillTools.ts           # Skills tools (3 tools — REGISTERED under 'skills' toggle: list_skills / load_skill / manage_skills)
 │   ├── markdownPreviewTools.ts # Markdown preview generation (1 tool — REGISTERED under 'utility' toggle)
 │   ├── fileModTracker.ts       # File modification tracker (REGISTERED)
 │   ├── # networkToolsRegistry.ts — REMOVED 24.08 (was an orphan file with zero imports; deletion was tracked backlog since v1.9.3 and completed in the rag_web_content fix suite)
@@ -1212,6 +1213,8 @@ src/
 │   ├── findLMStudioHome.ts     # ⚠️ lives in src/ — LM Studio home directory detection
 │   ├── lmStudioApi.ts          # ⚠️ lives in src/ — LM Studio REST API integration layer
 │   ├── budgetGuard.ts              # Budget-Guard-Arc decision core (M1/M2/M3 pure gates; lives in src/ — see § Data Flow → Budget-Guard Payload Protection)
+│   ├── skillsManager.ts        # Skills storage core (lives in src/ — slug-validated CRUD over <dataDir>/skills/<name>/SKILL.md + catalog formatting)
+│   ├── skillUsageTracker.ts    # Per-turn skill-use dedup for the skill-used indicator (lives in src/ — pure in-memory, cannot throw)
     └── tokenStatsManager.ts    # ⚠️ lives in src/ — token statistics tracking (manager, not a tool); C family 24.09: active-turn tracking + bounded drain (`drainActiveToolTurns`, poll 250 ms / cap 15 s)
 └── types/                      # Type definitions
     ├── dom-augment.d.ts        # DOM type augmentations for browser automation
