@@ -4,6 +4,7 @@ Supersedes `CHANGELOG_v4.md`. Active changelog for version 1.9.29.
 Style per owner order (06.11): concise entries only — facts, no process narrative.
 Canon: **125 suites / 1779 tests** · v1.9.29 · manifest rev 1.
 
+| 21.12.2026 | **Starter-library auto-seed (no version bump) — bundled `Skills/` (16 packs) is shipped by `pack_hub` and copied into `<dataDir>/skills` on first `listSkills()` use (`seedStarterSkills`, marker-guarded `.starter-seeded.json`, never overwrites, user deletions stay deleted). Docs: SKILLS.md + TOOLS_REFERENCE. Tests: new `tests/skillsStarterSeed.test.ts` (+6); skills suites 32/32, full canon green. |
 | 21.12.2026 | **Log-channel fix (no version bump) — expected-operational events no longer render as host `[ERROR]`.** Session-summary 2 KB truncation notices (`sessionSummaryPersist`, `save_session_summary`) and ContextGuard Arc C peg-native rejections rerouted `console.warn`/`console.error` → `console.log` (stdout → `[INFO]`); genuine failures keep `console.error`. Plain-text predicts (`generateSessionContinuity`, `compressHistory`) declare `rawTools: { type: 'none' }`. Owner-run `typecheck`/`lint`/`test`/`build` green. |
 | 21.12.2026 | **v1.9.29 version move — ships the Skills feature.** Global `SKILL.md` instruction packs: 3 new tools (`list_skills`, `load_skill`, `manage_skills`) behind the `skills` toggle (default ON), per-turn catalog injection, per-turn-deduped `🧩 Skill used:` indicator, 16 starter packs + `SKILLS.md` guide. Canon **125 suites / 1776 tests** · 120 tools; manifest rev 1. |
 
