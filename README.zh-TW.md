@@ -186,8 +186,9 @@ npm test                        # full suite: 125 個套件 / 1776 tests green (
 
 | 版本 | 頭條 |
 |---|---|
-| **v1.9.29** | 21.12.2026 | Skills 功能 — 3 個新工具（`list_skills` · `load_skill` · `manage_skills`）+ 每輪 `🧩 Skill used:` 指示 · 16 個入門 SKILL.md 包 + SKILLS.md 指南 · `skills` 開關預設開啟 · 正典 **125 個套件 / 1776 項測試** · 120 個工具 | 程式碼審查修復輪 — 解決 18 High + ~60 Medium + ~35 Low 項發現 · validatePath 目錄約束 · SSRF 重新導向逐跳複核 · 注入加固 · 復活失效工具（背景命令、SQLite 查詢、git blame）· 作用域感知重構 · canon 97/1407 → **122 個套件 / 1739 項測試** |
-| **v1.9.27** | 13.12.2026 | 🛡️ 破壞性工具安全掃描（方案 A）· Arc-C SDK 歷史瓶頸點修復 · 附件類型盲掃 — 併入 v1.9.26 之後的全部工作（顯式 Git 暫存、dHash 圖像比較、權杖回退鏈、ctx-zipper 延遲含 FIX-B 閘控）— 正典 122 套件 / 1739 測試 |
+| **v1.9.29** | 21.12.2026 · Skills 功能 — 3 個新工具（`list_skills` · `load_skill` · `manage_skills`）+ 每輪 `🧩 Skill used:` 指示 · 16 個入門 SKILL.md 包 + SKILLS.md 指南 · `skills` 開關預設開啟 · 正典 **125 個套件 / 1776 項測試** · 120 個工具 |
+| **v1.9.28** | 17.12.2026 · 程式碼審查修復輪 — 解決 18 High + ~60 Medium + ~35 Low 項發現 · validatePath 目錄約束 · SSRF 重新導向逐跳複核 · 注入加固 · 復活失效工具（背景命令、SQLite 查詢、git blame）· 作用域感知重構 · canon 97/1407 → **122 個套件 / 1739 項測試**  |
+| **v1.9.27** | 13.12.2026 · 🛡️ 破壞性工具安全掃描（方案 A）· Arc-C SDK 歷史瓶頸點修復 · 附件類型盲掃 — 併入 v1.9.26 之後的全部工作（顯式 Git 暫存、dHash 圖像比較、權杖回退鏈、ctx-zipper 延遲含 FIX-B 閘控）— 正典 122 套件 / 1739 測試  |
 | **v1.9.26** | 🗜️ 移除 AB-v2 壓縮層 —— 執行期壓縮由 ctx-zipper 負責 · 子串流 10 MB 上限（02.12）· ARC-C：三個自動檢查點觸發點均生成模型驅動的階段摘要 · 正典 86 套件 / 1314 測試 · 清單 rev 1 |
 | **v1.9.25** | ⚙️ `run_powershell` win32 程序啟動修復 —— 經 cmd 中轉（`useShell=true`）（直接 Electron→pwsh 啟動會殺死原生子程序）· 優先 pwsh 7.x，5.1 回退（`resolveShellExe()`）· 文件重新標註 |
 | **v1.9.24** | 💰 Budget-Guard 上下文限制保護已交付並發布 —— M1 預讀諮詢閘（`read_file` / `read_document`：當預測用量將超過 80 % 時，回傳自描述的預算諮詢而非完整轉儲）、M2 感知預算的溢出上限（溢出邊緣 92 %，安全邊際 8 %）、M3 保險式工作階段記憶自動持久化於 85 % —— 主開關預設開啟，顯式關閉可恢復位元組級相同的舊行為；五個設定行在所有語言中均已本地化 · 🧪 新測試套件 `tests/budgetGuard.test.ts`（+1 套件 / +18 測試 → 基準 **83 個套件 / 1234 項測試**，固定密度 1.307–1.670 c/tok） |
