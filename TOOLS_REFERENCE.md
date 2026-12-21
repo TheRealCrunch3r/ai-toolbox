@@ -630,7 +630,7 @@ Global reusable instruction sets stored as `<dataDir>/skills/<name>/SKILL.md` �
 
 **Skill-used indicator:** when a skill is loaded for the first time in a turn, `load_skill` attaches a `skillUsedNotice` field to the result; the model then adds one short in-chat line listing ALL skills used this turn comma-separated (e.g. `🧩 Skill used: debugging, testing`) — at most once per skill per turn, no settings toggle.
 
-**Starter library:** 16 ready-made skill folders ship under [`Skills/`](Skills/); copy a folder into the `skills\` data directory to install it — end-user guide: [SKILLS.md](SKILLS.md).
+**Starter library:** 16 ready-made skill folders ship under [`Skills/`](Skills/) and are auto-seeded into the `skills\` data directory on first use (missing packs only, never overwriting an existing SKILL.md) — end-user guide: [SKILLS.md](SKILLS.md).
 
 **Example:**
 ```typescript

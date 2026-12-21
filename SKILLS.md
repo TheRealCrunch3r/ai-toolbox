@@ -128,8 +128,11 @@ This repository ships a ready-made library under [`Skills/`](Skills/):
 | `error-handling` | Fail fast/loud/recoverably, one error shape, tested failure paths |
 | `accessibility` | Keyboard access, focus, WCAG contrast, semantics over ARIA |
 
-To install one, copy its folder into the `skills\` data directory (or ask the agent to create it
-from the file's contents).
+These are auto-seeded on first use: the first `list_skills` (or prompt-preprocessor catalog build)
+copies any starter pack that is not already present into the `skills\` data directory — an existing
+SKILL.md is never overwritten, and a pack you delete stays deleted. The seed runs once per data
+directory (recorded in `.starter-seeded.json`); manual copying as described above still works for
+custom or newer versions.
 
 ## Related tools
 
