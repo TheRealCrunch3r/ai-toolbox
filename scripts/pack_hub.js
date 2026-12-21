@@ -66,6 +66,15 @@ for (const r of README_LOCALES) { if (fs.existsSync(path.join(root, r))) fs.copy
 // src/ komplett (plattform-seitiger Build benötigt es)
 copyTree(path.join(root, 'src'), path.join(outDir, 'src'));
 
+// Skills/ — Starter-Bibliothek (21.12 auto-seed): im installierten Paket unter <ext-root>/Skills,
+// damit seedStarterSkills() beim ersten listSkills()-Aufruf in <dataDir>/skills kopieren kann.
+// Fehlend = ABORT (wie referenzierte Doku).
+if (!fs.existsSync(path.join(root, 'Skills'))) {
+  console.error('[pack_hub] ABORT – Skills/ (Starter-Bibliothek) fehlt im Repo');
+  process.exit(1);
+}
+copyTree(path.join(root, 'Skills'), path.join(outDir, 'Skills'));
+
 // Paket-README: Remote-Badge-Zeile (img.shields.io) entfernen — Hub rendert externe Bilder nicht
 // zuverlässig; Versions-/Tools-Infos bleiben in der Quote-Zeile darunter. EOL byte-exakt erhalten.
 // GitHub-Kanone (Repo README.md) bleibt unangetastet.

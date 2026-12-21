@@ -16,6 +16,10 @@
  * informational only and never overrides it. The catalog (name + description) is injected
  * into every turn by the prompt preprocessor; the full instructions are loaded on demand
  * via the load_skill tool.
+ *
+ * The bundled starter library (<extension root>/Skills) is auto-seeded into this dir on
+ * first use (see seedStarterSkills()/maybeSeedStarterSkills()) — never overwriting an
+ * existing SKILL.md.
  */
 
 import * as fs from 'fs';
@@ -115,10 +119,102 @@ function serializeSkillMarkdown(name: string, description: string, instructions:
 }
 
 /**
+ * Marker file recording that the bundled starter library was seeded into this skills dir.
+ * Its presence makes seeding a once-per-data-dir event: user deletions afterwards stay deleted.
+ */
+const STARTER_SEED_MARKER = '.starter-seeded.json';
+
+export interface StarterSeedResult {
+  /** Starter slugs copied into the skills dir by this call. */
+  seeded: string[];
+  /** Starter slugs skipped because a SKILL.md already exists there (never overwritten). */
+  skipped: string[];
+  /** True when a seed marker already existed — nothing was attempted. */
+  alreadySeeded: boolean;
+}
+
+/** Bundled starter-library root: <extension root>/Skills (repo root in dev, installed extension root after `lms push`). */
+function getBundledStarterSkillsDir(): string {
+  return path.resolve(__dirname, '..', 'Skills');
+}
+
+/**
+ * Copy the bundled starter library into the global skills dir, once per data dir.
+ * Only missing SKILL.md files are copied — an existing target is never overwritten.
+ * Missing/unreadable source or per-file errors leave the seed marker absent so a later
+ * listing retries; this function never throws into the catalog.
+ */
+export function seedStarterSkills(sourceDir?: string): StarterSeedResult {
+  const source = sourceDir ?? getBundledStarterSkillsDir();
+  const skillsDir = getSkillsDir();
+  if (fs.existsSync(path.join(skillsDir, STARTER_SEED_MARKER))) {
+    return { seeded: [], skipped: [], alreadySeeded: true };
+  }
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(source, { withFileTypes: true });
+  } catch {
+    return { seeded: [], skipped: [], alreadySeeded: false }; // bundled dir missing/unreadable -> retry next listing
+  }
+  const seeded: string[] = [];
+  const skipped: string[] = [];
+  let failed = false;
+  try {
+    fs.mkdirSync(skillsDir, { recursive: true });
+  } catch {
+    return { seeded, skipped, alreadySeeded: false };
+  }
+  for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
+    if (!entry.isDirectory() || !isValidSkillName(entry.name)) continue;
+    const sourceFile = path.join(source, entry.name, 'SKILL.md');
+    const targetFile = path.join(skillsDir, entry.name, 'SKILL.md');
+    if (!fs.existsSync(sourceFile)) continue;
+    if (fs.existsSync(targetFile)) {
+      skipped.push(entry.name);
+      continue;
+    }
+    try {
+      fs.mkdirSync(path.dirname(targetFile), { recursive: true });
+      fs.copyFileSync(sourceFile, targetFile);
+      seeded.push(entry.name);
+    } catch {
+      failed = true; // leave the marker absent so a later listing retries the rest
+    }
+  }
+  if (!failed) {
+    try {
+      fs.writeFileSync(
+        path.join(skillsDir, STARTER_SEED_MARKER),
+        JSON.stringify({ seededAt: new Date().toISOString(), source, seeded, skipped }, null, 2) + '\n',
+        'utf-8',
+      );
+    } catch {
+      /* marker failure is non-fatal — existence checks keep re-seeding idempotent */
+    }
+  }
+  return { seeded, skipped, alreadySeeded: false };
+}
+
+/**
+ * Auto-seed hook for listSkills(). Disabled under jest (hermetic suites use explicit
+ * seedStarterSkills() calls against fixture sources) and by AI_TOOLBOX_SEED_STARTER_SKILLS=0.
+ */
+function maybeSeedStarterSkills(): void {
+  if (process.env.JEST_WORKER_ID !== undefined) return;
+  if (process.env.AI_TOOLBOX_SEED_STARTER_SKILLS === '0') return;
+  try {
+    seedStarterSkills();
+  } catch {
+    /* seeding must never break the catalog */
+  }
+}
+
+/**
  * List all skills in the global skills directory. Missing directory or unreadable entries
  * are skipped silently; results are sorted by name.
  */
 export function listSkills(): SkillInfo[] {
+  maybeSeedStarterSkills();
   const skillsDir = getSkillsDir();
   let entries: fs.Dirent[];
   try {
