@@ -94,3 +94,47 @@ describe('ContextGuard.generateSessionContinuity overflow marker (FINDING 3)', (
     expect(guard.wasLastContinuityOverflow()).toBe(false);
   });
 });
+describe('ContextGuard.generateSessionContinuity expected-operational classification (21.12 peg-native fix)', () => {
+  let logSpy: jest.SpyInstance;
+  let errSpy: jest.SpyInstance;
+
+  beforeEach(() => {
+    logSpy = jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    errSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+    errSpy.mockRestore();
+  });
+
+  it('peg-native rejection: resolves null, logs via console.log, never console.error', async () => {
+    const guard = makeGuardThrowing(
+      'Engine protocol predict stream returned an error: {"code":500,"message":"The model produced output that does not match the expected peg-native format","type":"server_error"}',
+    );
+
+    const result = await guard.generateSessionContinuity(MSGS);
+    expect(result).toBeNull();
+    expect(errSpy).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Arc C continuity generation rejected by engine'));
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('peg-native'));
+  });
+
+  it('cancel/cap interruption: resolves null via console.log, never console.error', async () => {
+    const guard = makeGuardThrowing('Continuity generation stopped by user cancel or prediction cap');
+
+    const result = await guard.generateSessionContinuity(MSGS);
+    expect(result).toBeNull();
+    expect(errSpy).not.toHaveBeenCalled();
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('Arc C continuity generation interrupted'));
+  });
+
+  it('genuine failure: resolves null via console.error, no expected-operational console.log', async () => {
+    const guard = makeGuardThrowing('socket hang up (transient)');
+
+    const result = await guard.generateSessionContinuity(MSGS);
+    expect(result).toBeNull();
+    expect(errSpy).toHaveBeenCalledWith(expect.stringContaining('Arc C continuity generation failed'));
+    expect(logSpy).not.toHaveBeenCalled();
+  });
+});

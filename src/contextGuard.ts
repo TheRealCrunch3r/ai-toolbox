@@ -626,6 +626,7 @@ INSTRUCTIONS:
 4. Remove terminal noise, progress indicators, and repetitive output
 5. Maintain chronological flow of the conversation
 6. Be precise but brief (max 500 words)
+7. Output PLAIN TEXT ONLY — do NOT emit tool calls or tool-call syntax (no to=... lines, no function-call blocks).
 
 CONVERSATION HISTORY TO SUMMARIZE:
 ${historyText}
@@ -830,7 +831,7 @@ DECISIONS MADE:
 CONTEXT FOR NEXT SESSION:
 - exact file paths, anchors and next steps only — pointers, never transcripts
 
-RULES: Preserve ALL file paths, function names, class names, and variable names exactly as written. Be precise but brief (max ~80 words per section). Do not invent work that did not happen in the history below.
+RULES: Preserve ALL file paths, function names, class names, and variable names exactly as written. Be precise but brief (max ~80 words per section). Do not invent work that did not happen in the history below. PLAIN TEXT ONLY: do NOT emit tool calls or tool-call syntax (no to=... lines, no function-call blocks).
 
 CONVERSATION HISTORY TO SUMMARIZE:
 ${historyText}`;
