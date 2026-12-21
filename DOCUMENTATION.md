@@ -1,6 +1,6 @@
 # Documentation Update Summary — AI Toolbox Plugin
 
-> `v1.9.28` · manifest revision 1 · canon **125 suites / 1776 tests** (16.12 code-review fix round + 21.12 Skills round: 18 High + ~60 Medium + ~35 Low resolved)
+> `v1.9.29` · manifest revision 1 · canon **125 suites / 1776 tests** (16.12 code-review fix round + 21.12 Skills round: 18 High + ~60 Medium + ~35 Low resolved)
 
 ---
 
