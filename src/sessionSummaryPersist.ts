@@ -43,10 +43,11 @@ const MAX_FIELD_LENGTH = 2048;
 const TRUNCATION_SUFFIX = '\n… (truncated for size)'; // 23 UTF-16 units ('\n' + '…' + space + '(truncated for size)') — measured, never re-hardcode
 const SAFE_SLICE_LEN = MAX_FIELD_LENGTH - TRUNCATION_SUFFIX.length; // runtime: 2048 − 23 = 2025 (derived at load, so a future suffix edit stays cap-exact)
 
-/** Mirrors the save_session_summary truncate() helper: cap + suffix + warn. Exported for hermetic unit tests. */
+/** Mirrors the save_session_summary truncate() helper: cap + suffix + info notice. Exported for hermetic unit tests. */
 export function truncateSessionSummaryField(text?: string): { content: string; truncated: boolean } {
   if (!text || text.length <= MAX_FIELD_LENGTH) return { content: text ?? '', truncated: false };
-  console.warn(`[sessionSummaryPersist] Truncated field from ${text.length} to ${MAX_FIELD_LENGTH} chars.`);
+  // Expected-operational notice (by-design 2 KB cap): console.log (stdout → host [INFO]), not console.warn — Node routes warn to stderr and the LM Studio host renders plugin stderr lines at [ERROR] level (same reroute as ContextGuard's Arc C skip notice).
+  console.log(`[sessionSummaryPersist] Truncated field from ${text.length} to ${MAX_FIELD_LENGTH} chars.`);
   return {
     content: text.slice(0, SAFE_SLICE_LEN) + TRUNCATION_SUFFIX,
     truncated: true,

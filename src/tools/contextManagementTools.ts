@@ -1996,7 +1996,8 @@ WHEN TO USE:
         
         const truncate = (text?: string): { content: string; truncated: boolean } => {
           if (!text || text.length <= MAX_FIELD_LENGTH) return { content: text ?? '', truncated: false };
-          console.warn(`[save_session_summary] Truncated field from ${text.length} to ${MAX_FIELD_LENGTH} chars.`);
+          // Expected-operational notice (by-design 2 KB cap): console.log (stdout → host [INFO]), not console.warn — warn lands on stderr and the LM Studio host renders plugin stderr lines at [ERROR] level.
+          console.log(`[save_session_summary] Truncated field from ${text.length} to ${MAX_FIELD_LENGTH} chars.`);
           return { 
             content: text.slice(0, SAFE_SLICE_LEN) + TRUNCATION_SUFFIX, 
             truncated: true 

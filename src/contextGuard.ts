@@ -641,7 +641,8 @@ SUMMARY:`;
         try {
         const response = model.respond(
           [{ role: 'user', content: summaryPrompt }],
-          { maxTokens: 1024, temperature: 0.1, signal: predictionSignal }
+          // Plain-text summary only — no tools (same rawTools guard as generateSessionContinuity).
+          { maxTokens: 1024, temperature: 0.1, signal: predictionSignal, rawTools: { type: 'none' } }
         );
 
         // Wait for the result — prediction runs here; host cancel or cap aborts it in-flight.
@@ -843,7 +844,9 @@ ${historyText}`;
       try {
         const response = model.respond(
           [{ role: 'user', content: continuityPrompt }],
-          { maxTokens: 1024, temperature: 0.1, signal: predictionSignal },
+          // Plain-text sections only — no tools: forbid raw tool-call output so a history-primed
+          // `to=...` answer is not peg-parsed (21.12 owner report: engine 500 peg-native rejection).
+          { maxTokens: 1024, temperature: 0.1, signal: predictionSignal, rawTools: { type: 'none' } },
         );
 
         // Wait for the result — host cancel or cap aborts it in-flight (stopReason 'userStopped').
@@ -889,6 +892,12 @@ ${historyText}`;
       // in-text per module convention; genuine failures keep console.error exactly as before.
       if (/stopped by user cancel or prediction cap/i.test(errMsg)) {
         console.log(`[ContextGuard] ⚠️ Arc C continuity generation interrupted: ${errMsg} — non-fatal by contract, telemetry fallback applies`);
+      } else if (/does not match the expected peg-native format/i.test(errMsg)) {
+        // 21.12 owner report: the model answered with peg-native tool-call syntax (e.g. `to=load_skill`)
+        // instead of plain-text sections — primed by the tool-call turns in the history it was asked to
+        // summarize — and the engine peg-parser rejected the whole predict. Same expected-operational
+        // class as cancel/cap: must not land on stderr (host renders plugin stderr at [ERROR]).
+        console.log(`[ContextGuard] ⚠️ Arc C continuity generation rejected by engine: model emitted tool-call syntax instead of plain-text sections (${errMsg}) — non-fatal by contract, telemetry fallback applies`);
       } else {
         console.error(`[ContextGuard] Arc C continuity generation failed: ${errMsg}`);
       }
