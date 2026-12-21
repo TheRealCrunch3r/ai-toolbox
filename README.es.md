@@ -59,7 +59,7 @@ El competidor directo más cercano en el Hub: mismo oficio (herramientas para LL
 | Lo que AI Toolbox tiene y ellos no |
 |---|
 | ✅ **Refactorización a nivel AST** (renombrar, mover funciones, limpiar imports muertos) — transformaciones seguras sintácticamente con rollback automático, no ediciones de cadena |
-| ✅ **RAG real:** índice vectorial local sobre PDF / DOCX / XLSX con procedencia por página — no solo búsqueda por palabras clave |
+| ✅ **RAG real de documentos:** índice vectorial local sobre PDF / DOCX / XLSX con procedencia por página — su `rag_local_files` cubre archivos del workspace, no ingestión de documentos |
 | ✅ **Imagen y data-viz:** OCR en capturas y tomas, metadatos + comparación de imágenes, generación de gráficos |
 | ✅ **120 herramientas** vs las ~30 de su lista actual de la README — respaldadas por 1788 tests superados en 126 suites |
 | ✅ **Escrituras resistentes a crash + rollback ante fallo:** una edición fallida nunca puede corromper tu archivo |
