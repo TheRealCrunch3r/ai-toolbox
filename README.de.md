@@ -54,15 +54,20 @@
 
 ## Direktvergleich vs Beledarians LM Studio Tools
 
-Der nächstliegende direkte Wettbewerber im Hub: gleiche Aufgabe (Tools für lokale LLMs), sehr unterschiedlicher Aufbau. Wo AI Toolbox vorn liegt:
+Der nächstliegende direkte Wettbewerber im Hub: gleiche Aufgabe (Tools für lokale LLMs), sehr unterschiedlicher Aufbau. Ehrliche Bilanz — wo wir gewinnen, wo es unentschieden steht und wo sie gewinnen:
 
-| Was AI Toolbox hat und sie nicht |
-|---|
-| ✅ **AST-level Refactoring** (Rename, Funktionsverschiebung, Dead-Import-Cleanup) — syntaksichere Transformationen mit Auto-Rollback, keine String-Bearbeitungen |
-| ✅ **Echtes Dokument-RAG:** lokaler Vektorindex über PDF / DOCX / XLSX mit Seitenebenen-Provenienz — sein `rag_local_files` deckt Workspace-Dateien ab, keine Dokument-Ingestion |
-| ✅ **Bilder & Data-Viz:** OCR auf Screenshots und Aufnahmen, Bild-Metadaten + Vergleich, Chart-Erstellung |
-| ✅ **120 Tools** vs die ~30 in seiner aktuellen README-Tool-Liste — gestützt durch 1788 bestandene Tests in 126 Suiten |
-| ✅ **Crash-resiliente Schreibvorgänge + Rollback bei Fehlschlag:** eine missglückte Bearbeitung kann Ihre Datei nie korrupt machen |
+| Bereich | AI Toolbox | Beledarians Tools | Urteil |
+|---|---|---|---|
+| **AST-Level-Refactoring** | ✅ Rename, Funktionsverschiebung, Extrahieren, Dead-Import-Cleanup — syntaksicher, Auto-Rollback | ⚠️ Nur Forks (z. B. `puppytucker/lm-studio-toolbox` `rename_symbol`) | 🟢 **Sieg** |
+| **Dokument-RAG** | ✅ Lokaler Vektorindex über PDF / DOCX / XLSX, Seitenebenen-Provenienz | ⚠️ `rag_local_files` deckt Workspace-Dateien ab, keine Dokument-Ingestion | 🟢 **Sieg** |
+| **Bilder & Data-Viz** | ✅ OCR, Bild-Metadaten + Vergleich, Chart-Erstellung | ❌ Kein unabhängiges Data-Viz-Plugin gefunden | 🟢 **Sieg** |
+| **Sichere Schreibvorgänge** | ✅ `.bak` bei jeder Bearbeitung, Rollback bei Fehlschlag | ⚠️ Kein `.bak`-Guardrail in ihren Listings gefunden | 🟢 **Sieg** |
+| **Tool-Breite** | ✅ 120 Tools, gestützt durch 1788 bestandene Tests in 126 Suiten | ⚠️ ~30 Tools in seiner aktuellen README-Tool-Liste | 🟢 **Sieg** in Breite — eine kleinere Oberfläche kann aber besser zu Ihnen passen |
+| **Hintergrundbefehle** | ✅ Dediziertes Start-/Monitor-/Cancel-Trio | ✅ `execute_command (Background)` nativ | 🟡 **Unentschieden** — ihres ist für Einmalaufgaben einfacher |
+| **Browser-Automatisierung** | ✅ Persistente Puppeteer-Sessions | ✅ Persistente Puppeteer-Sessions (`browser_session_open` / `control` / `close`) | 🟡 **Unentschieden** |
+| **Workspace-File-RAG** | ⚠️ Dokumentfokussiert (PDF / DOCX / XLSX) + Web | ✅ `rag_local_files` für Workspace-Dateien | 🔴 **Verlust** — ihre Nische |
+
+Wählen Sie AI Toolbox für Breite und Tiefe; wählen Sie ihres, wenn Sie ein kleineres, fokussierteres Set wollen — oder nur Workspace-File-RAG.
 
 Unsere frühere i18n-Lücke ist geschlossen: **wir liefern jetzt 5 Lokalisationen** (en · de · es · zh-CN · zh-TW), jeweils ein vollständiger Übersetzungssatz — und Anti-Stub-Tests bewachen die Suite, damit Alias-/Fallback-Sprachen nie stillschweigend regressieren. Wir sagen Ihnen das lieber, als zu behaupten, es gäbe sie nicht.
 

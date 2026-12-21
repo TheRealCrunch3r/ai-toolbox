@@ -46,15 +46,20 @@
 
 ## Head-to-Head Comparison vs Beledarian's LM Studio Tools
 
-The closest direct competitor on the Hub: same job (tools for local LLMs), very different build. Where AI Toolbox pulls ahead:
+The closest direct competitor on the Hub: same job (tools for local LLMs), very different build. Honest scorecard — where we win, where they tie, and where they win:
 
-| What AI Toolbox has that they don't |
-|---|
-| ✅ **AST-level refactoring** (rename, move functions, dead-import cleanup) — syntax-safe transforms with auto-rollback, not string edits |
-| ✅ **Real document RAG:** local vector index over PDF / DOCX / XLSX with page-level provenance — its `rag_local_files` covers workspace files, not document ingestion |
-| ✅ **Image & data viz:** OCR on screenshots and captures, image metadata + comparison, chart generation |
-| ✅ **120 tools** vs the ~30 in its current README tool list — backed by 1788 passing tests across 126 suites |
-| ✅ **Crash-resilient writes + rollback on failure:** a botched edit can never corrupt your file |
+| Area | AI Toolbox | Beledarian's tools | Verdict |
+|---|---|---|---|
+| **AST-level refactoring** | ✅ Rename, move functions, extract, dead-import cleanup — syntax-safe, auto-rollback | ⚠️ Forks only (e.g. `puppytucker/lm-studio-toolbox` `rename_symbol`) | 🟢 **Win** |
+| **Document RAG** | ✅ Local vector index over PDF / DOCX / XLSX, page-level provenance | ⚠️ `rag_local_files` covers workspace files, not document ingestion | 🟢 **Win** |
+| **Image & data viz** | ✅ OCR, image metadata + comparison, chart generation | ❌ No independent data-viz plugin found | 🟢 **Win** |
+| **Safe writes** | ✅ `.bak` on every edit, rollback on failure | ⚠️ No `.bak` guardrail found in their listings | 🟢 **Win** |
+| **Tool breadth** | ✅ 120 tools, backed by 1788 passing tests across 126 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
+| **Background commands** | ✅ Dedicated start / monitor / cancel trio | ✅ `execute_command (Background)` natively | 🟡 **Tie** — theirs is simpler for one-off jobs |
+| **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
+| **Workspace-file RAG** | ⚠️ Document-focused (PDF / DOCX / XLSX) + web | ✅ `rag_local_files` for workspace files | 🔴 **Loss** — their niche |
+
+Pick AI Toolbox for breadth and depth; pick theirs if you want a smaller, focused set — or just workspace-file RAG.
 
 Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh-CN · zh-TW), each a full translation set — and anti-stub tests guard the suite so alias/fallback languages can never silently regress. We'd rather tell you than pretend it doesn't exist.
 

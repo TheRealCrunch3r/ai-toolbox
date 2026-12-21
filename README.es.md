@@ -54,15 +54,20 @@
 
 ## Comparación directa vs las herramientas LM Studio de Beledarian
 
-El competidor directo más cercano en el Hub: mismo oficio (herramientas para LLMs locales), construcción muy distinta. Donde AI Toolbox se adelanta:
+El competidor directo más cercano en el Hub: mismo oficio (herramientas para LLMs locales), construcción muy distinta. Balance honesto — dónde ganamos, dónde empatamos y dónde ganan ellos:
 
-| Lo que AI Toolbox tiene y ellos no |
-|---|
-| ✅ **Refactorización a nivel AST** (renombrar, mover funciones, limpiar imports muertos) — transformaciones seguras sintácticamente con rollback automático, no ediciones de cadena |
-| ✅ **RAG real de documentos:** índice vectorial local sobre PDF / DOCX / XLSX con procedencia por página — su `rag_local_files` cubre archivos del workspace, no ingestión de documentos |
-| ✅ **Imagen y data-viz:** OCR en capturas y tomas, metadatos + comparación de imágenes, generación de gráficos |
-| ✅ **120 herramientas** vs las ~30 de su lista actual de la README — respaldadas por 1788 tests superados en 126 suites |
-| ✅ **Escrituras resistentes a crash + rollback ante fallo:** una edición fallida nunca puede corromper tu archivo |
+| Área | AI Toolbox | Herramientas de Beledarian | Veredicto |
+|---|---|---|---|
+| **Refactorización a nivel AST** | ✅ Renombrar, mover funciones, extraer, limpiar imports muertos — seguro sintácticamente, rollback automático | ⚠️ Solo forks (p. ej. `puppytucker/lm-studio-toolbox` `rename_symbol`) | 🟢 **Victoria** |
+| **RAG de documentos** | ✅ Índice vectorial local sobre PDF / DOCX / XLSX, procedencia por página | ⚠️ `rag_local_files` cubre archivos del workspace, no ingestión de documentos | 🟢 **Victoria** |
+| **Imagen y data-viz** | ✅ OCR, metadatos + comparación de imágenes, generación de gráficos | ❌ Ningún plugin de data-viz independiente encontrado | 🟢 **Victoria** |
+| **Escrituras seguras** | ✅ `.bak` en cada edición, rollback ante fallo | ⚠️ Ningún guardrail `.bak` encontrado en sus listados | 🟢 **Victoria** |
+| **Amplitud de herramientas** | ✅ 120 herramientas, respaldadas por 1788 tests superados en 126 suites | ⚠️ ~30 herramientas en su lista actual de la README | 🟢 **Victoria** en amplitud — pero una superficie más pequeña puede convenirte más |
+| **Comandos en segundo plano** | ✅ Trío dedicado de inicio / monitorización / cancelación | ✅ `execute_command (Background)` de forma nativa | 🟡 **Empate** — la suya es más simple para trabajos puntuales |
+| **Automatización del navegador** | ✅ Sesiones persistentes de Puppeteer | ✅ Sesiones persistentes de Puppeteer (`browser_session_open` / `control` / `close`) | 🟡 **Empate** |
+| **RAG de archivos del workspace** | ⚠️ Centrado en documentos (PDF / DOCX / XLSX) + web | ✅ `rag_local_files` para archivos del workspace | 🔴 **Derrota** — su nicho |
+
+Elige AI Toolbox por amplitud y profundidad; elige la suya si quieres un conjunto más pequeño y enfocado — o solo RAG de archivos del workspace.
 
 Nuestra brecha de i18n anterior está cerrada: **ahora publicamos 5 localizaciones** (en · de · es · zh-CN · zh-TW), cada una un conjunto de traducción completo — y tests anti-stub custodian la suite para que los idiomas alias/fallback nunca regredan en silencio. Preferimos decírtelo a fingir que no existe.
 
