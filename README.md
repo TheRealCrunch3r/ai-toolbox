@@ -28,23 +28,23 @@
 
 ## Why AI Toolbox (vs Other LM Studio Plugins)
 
-*Compared against an Aug 2026 survey of ~115 LM Studio Hub plugins (~40 toolboxes, only 9 with real file tools).*
-**Legend:** 🥇 unique across the entire field · ⭐ rare (≤ a handful) · 🛡️ standout safety engineering
+*Re-surveyed 21 Dec 2026 from indexed LM Studio Hub pages (capability searches + the closest rivals' pages). The Hub's browse UI is login-gated and there is no public catalogue API, so the Aug 2026 census counts (~115 / ~40 / 9) are **not** restated. Rival counts below exclude forks of AI Toolbox and of Beledarian's tools; forks are named where they matter.*
+**Legend:** 🥇 no independent (non-fork) rival found in this check · ⭐ rare among independent plugins checked · 🛡️ standout safety engineering
 
 | Capability | What it does for you | Field position |
 |---|---|---|
-| 🧠 **Self-managing context** (`AutoTracker` + `ContextGuard`) | Token thresholds fire *mid-tool-chain* (75% / 90%), auto-summarizing and compressing the conversation before overflow — long agent sessions keep working instead of dying. Project-keyword detection in the prompt pipeline. | ⭐ **No surveyed rival has any context/token management** — every other "memory" tool is bare save/list/search CRUD |
-| 🌐 **Cross-project memory** (`switch_context`, project registry) | Recall what *another* registered project decided last week. Recency×frequency scoring, TTL pruning, confirm-first switching (Step 0.7). | ⭐ **Absent from every surveyed plugin** |
-| 🏷️ **Confidence-tagged results + cluster-aware tool selection** (`confidenceTypes`, `toolPriority`) | Every auto-tracked fact is labeled EXTRACTED vs INFERRED vs AMBIGUOUS — so you can separate what the agent *knows* from what it's guessing; and when 120 tools compete for a turn, cluster-aware priority keeps the right ones in reach under grammar limits. | 🥇 **No surveyed rival tags result confidence** — and none fits this many tools without dropping them at context limits |
-| 🧬 **AST-based code refactoring** (`refactor_code`) | Rename / move-function / extract-function / dead-import cleanup — syntax-safe AST transforms with **auto-rollback on failure**, not regex text hacking. | 🥇 **The only AST-based refactoring across ~115 surveyed plugins** |
-| 🔍 **Search that cannot hang** (`ripgrep`, `find_replace_all`) | Native ripgrep in an isolated worker off the host thread with a 3 s wall-clock watchdog; Rust-dialect regexes auto-demote to fixed strings and say so via `pattern_mode`; dry-run multi-file replace. | 🛡️ Rivals ship unbounded grep loops — this one physically can't spin forever |
-| 💾 **Safe file editing** (`replace_text_in_file`, `line_operations`) | `.bak` backup on every edit, pattern-anchored inserts, line-fingerprint verification, MD5 post-write integrity check. Restore any file in one call (`restore_from_bak`). | 🛡️ **3-layer guardrails** against stale-line-number corruption — rivals offer at best rename-backup shims |
-| ⏸️ **Non-blocking background commands** (`run_background_command` + monitor/cancel) | Kick off long builds & jobs, keep chatting, check status anytime, cancel when needed. No Docker required. | ⭐ Nearest rivals **require Docker**; this runs natively in the plugin host |
-| 🌍 **Real browser automation** (Puppeteer suite) | Headless Chromium with persistent sessions and UI interaction — not a one-shot "fetch page" call. | Rival "visit-website" plugins are ⚠️ *static scrapers only* |
-| 📊 **Local semantic RAG, any format** (`rag_index_pdf/docx/xlsx`, `rag_query_vector`, `rag_web_content`) | Index PDFs, Word docs and spreadsheets for vector search — plus query-relevant web extraction. One toolset replaces rivals' 2–4 separate plugins. Nothing leaves your machine. | 🛡️ Bounded chunking: **no OOM on poison-length documents** (verified vs a 1690-page PDF) |
-| 🧪 **Runs your test suite for you** (`run_tests`) | Auto-detects Jest / Mocha / Vitest from `package.json` and executes it, results back in chat. | ⭐ No other toolbox in the field does this |
-| 📈 **Data visualization as a tool call** (`generate_chart`) | Bar / line / pie / doughnut / scatter / radar → image file, with HTML fallback when the renderer is unavailable. | 🥇 **Zero data-viz plugins existed in the entire field** at survey time |
-| 🗺️ **Structured planning with live progress** (`create_plan`, `get_plan`, `update_plan_step`) | Multi-step plans tracked through a real state machine (pending → in_progress → done, blocked-retry) with completion metrics. | ⭐ Rare — most toolboxes have no planning primitive at all |
+| 🧠 **Self-managing context** (`AutoTracker` + `ContextGuard`) | Token thresholds fire *mid-tool-chain* (75% / 90%), auto-summarizing and compressing the conversation before overflow — long agent sessions keep working instead of dying. Project-keyword detection in the prompt pipeline. | ⭐ Dedicated context compressors now exist (e.g. `rootmonster/context-compressor`: threshold-driven, mid-task) — this one is built into the same plugin as the memory tracker, firing mid-tool-chain |
+| 🌐 **Cross-project memory** (`switch_context`, project registry) | Recall what *another* registered project decided last week. Recency×frequency scoring, TTL pruning, confirm-first switching (Step 0.7). | ⭐ **Absent from every independent plugin checked** |
+| 🏷️ **Confidence-tagged results + cluster-aware tool selection** (`confidenceTypes`, `toolPriority`) | Every auto-tracked fact is labeled EXTRACTED vs INFERRED vs AMBIGUOUS — so you can separate what the agent *knows* from what it's guessing; and when 120 tools compete for a turn, cluster-aware priority keeps the right ones in reach under grammar limits. | ⭐ Numeric confidence exists elsewhere (e.g. the `persistent-memory` lineage) — the categorical EXTRACTED/INFERRED/AMBIGUOUS tagging plus cluster-aware selection was not found in independent listings |
+| 🧬 **AST-based code refactoring** (`refactor_code`) | Rename / move-function / extract-function / dead-import cleanup — syntax-safe AST transforms with **auto-rollback on failure**, not regex text hacking. | ⭐ No independent AST-refactoring plugin found — every AST result in the check was a fork of AI Toolbox or of Beledarian's tools (e.g. `puppytucker/lm-studio-toolbox` `rename_symbol`) |
+| 🔍 **Search that cannot hang** (`ripgrep`, `find_replace_all`) | Native ripgrep in an isolated worker off the host thread with a 3 s wall-clock watchdog; Rust-dialect regexes auto-demote to fixed strings and say so via `pattern_mode`; dry-run multi-file replace. | 🛡️ Worker-isolated + watchdog — no independent rival with an equivalent hang-proof watchdog found |
+| 💾 **Safe file editing** (`replace_text_in_file`, `line_operations`) | `.bak` backup on every edit, pattern-anchored inserts, line-fingerprint verification, MD5 post-write integrity check. Restore any file in one call (`restore_from_bak`). | 🛡️ **3-layer guardrails** against stale-line-number corruption — the `.bak` system was only found on AI Toolbox listings |
+| ⏸️ **Non-blocking background commands** (`run_background_command` + monitor/cancel) | Kick off long builds & jobs, keep chatting, check status anytime, cancel when needed. No Docker required. | ⭐ Background execution is no longer exotic — Beledarian's tools ship `execute_command (Background)` natively; this one exposes a dedicated start / monitor / cancel trio |
+| 🌍 **Real browser automation** (Puppeteer suite) | Headless Chromium with persistent sessions and UI interaction — not a one-shot "fetch page" call. | Table stakes now — Beledarian's tools also ship persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) |
+| 📊 **Local semantic RAG, any format** (`rag_index_pdf/docx/xlsx`, `rag_query_vector`, `rag_web_content`) | Index PDFs, Word docs and spreadsheets for vector search — plus query-relevant web extraction. Nothing leaves your machine. | 🛡️ Standalone local RAG plugins exist (`altra/rag` covers PDF / DOCX / XLSX + HTML / PPTX / EPUB) — the differentiator here is bounded chunking: **no OOM on poison-length documents** (verified vs a 1690-page PDF) |
+| 🧪 **Runs your test suite for you** (`run_tests`) | Jest, pytest, or Go test — pick the runner explicitly, timeout-protected, results back in chat. | ⭐ Generic test runners exist (e.g. a Beledarian fork's `run_test_command`); a dedicated first-class Jest/pytest/Go runner was not found in independent listings |
+| 📈 **Data visualization as a tool call** (`generate_chart`) | Bar / line / pie / doughnut / scatter / radar → image file, with HTML fallback when the renderer is unavailable. | 🥇 No independent data-viz plugin found — every chart hit in the check was an AI Toolbox fork |
+| 🗺️ **Structured planning with live progress** (`create_plan`, `get_plan`, `update_plan_step`) | Multi-step plans tracked through a real state machine (pending → in_progress → done, blocked-retry) with completion metrics. | ⭐ Planning primitives now exist elsewhere (e.g. `vibe-lm`) — still rare among toolboxes checked |
 
 ---
 
@@ -55,9 +55,9 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | What AI Toolbox has that they don't |
 |---|
 | ✅ **AST-level refactoring** (rename, move functions, dead-import cleanup) — syntax-safe transforms with auto-rollback, not string edits |
-| ✅ **Real RAG:** local vector index over PDF / DOCX / XLSX with page-level provenance — not just keyword search |
+| ✅ **Real document RAG:** local vector index over PDF / DOCX / XLSX with page-level provenance — its `rag_local_files` covers workspace files, not document ingestion |
 | ✅ **Image & data viz:** OCR on screenshots and captures, image metadata + comparison, chart generation |
-| ✅ **120 tools** vs ~49 — backed by 1788 passing tests across 126 suites |
+| ✅ **120 tools** vs the ~30 in its current README tool list — backed by 1788 passing tests across 126 suites |
 | ✅ **Crash-resilient writes + rollback on failure:** a botched edit can never corrupt your file |
 
 Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh-CN · zh-TW), each a full translation set — and anti-stub tests guard the suite so alias/fallback languages can never silently regress. We'd rather tell you than pretend it doesn't exist.
@@ -68,7 +68,7 @@ Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh
 
 > **You:** *"Refactor `auth.ts` — extract the token-refresh logic into its own module, move the helper next to it, run our test suite, and open a PR if it's green."*
 >
-> → `refactor_code` (AST extract + function move, auto-rollback armed) → `run_tests` (auto-detected **Jest**: all ✅) → `gh_create_pr` — **one turn. Zero copy-paste. Zero hand-holding.**
+> → `refactor_code` (AST extract + function move, auto-rollback armed) → `run_tests` (**Jest**, selected explicitly: all ✅) → `gh_create_pr` — **one turn. Zero copy-paste. Zero hand-holding.**
 
 ---
 
@@ -81,7 +81,7 @@ In-place replace · line-anchored inserts · chunked reads on huge files · diff
 AST-driven renames, function moves & extractions with auto-rollback — the agent refactors like a developer, not like `sed`.
 
 ### Long Jobs Without Losing the Thread
-Kicks off builds and watchers in the **background**, keeps chatting, polls or cancels on demand. JS/Python for quick logic (source-text blocklist — not a security sandbox); full shell (pipes, redirects, env vars) when needed — but *off by default*. Your test suite runs itself: auto-detected runner, results back in chat.
+Kicks off builds and watchers in the **background**, keeps chatting, polls or cancels on demand. JS/Python for quick logic (source-text blocklist — not a security sandbox); full shell (pipes, redirects, env vars) when needed — but *off by default*. Your test suite runs itself: pick Jest, pytest, or Go test explicitly, timeout-protected, results back in chat.
 
 ### Web Research & Browser Automation
 Multi-engine search with automatic fallback · clean page-text extraction · a **real headless browser** with persistent sessions (not a one-shot scraper) · HTTP client for any GET/POST JSON call — SSRF-guarded.
@@ -156,7 +156,7 @@ One plugin replaces an entire shelf. Here's every family, what it covers, and it
 | 🧬 **Refactoring & Recode engine** | `refactor_code` + rules | AST rename · move-function · extract · dead-import cleanup — plus a pluggable rule engine (dead-code hints, type inference, async modernizer) with dry-run diffs | ✅ |
 | 🔍 **Text Processing** | 3 | Regex transforms (`sed`-class), structured extraction (`awk`-class), instant Markdown tables (line surgery moved to File System, 23.09 Q6) | ✅ |
 | 📋 **Task Planning** | 4 | Goal + step plans through a real state machine with live completion metrics — blocked steps retry cleanly · confirm-gated `remove_plan` + natural-completion auto-removal (05.10) | ✅ |
-| ⚡ **Execution** | 5 | JS & Python with a source-text blocklist (eval/require/child_process patterns blocked; not a security sandbox) · full shell & native terminal (opt-in) · **auto-runs your project's test suite** (Jest/Mocha/Vitest detected) | mixed |
+| ⚡ **Execution** | 5 | JS & Python with a source-text blocklist (eval/require/child_process patterns blocked; not a security sandbox) · full shell & native terminal (opt-in) · **runs your project's test suite** (explicit `jest` / `pytest` / `go-test` runner, timeout-protected) | mixed |
 | 🧠 **Context & Memory** | 23 | Auto-summarization, typed memory with TTL pruning & heuristic recall, event tracking — **plus cross-project**: register/search/switch between projects, session index browser + one-call read-only resume bootstrap (`restore_session_context`, 25.09) | ✅ |
 | 📊 **Vector RAG** | 7 | Semantic search over your codebase *and* PDFs · Word docs · spreadsheets + query-relevant web extraction — local, bounded, OOM-proof | ✅ |
 | 💾 **Backup & Restore** | 5 | Full-directory ZIP snapshots (`create_backup`/`restore_backup`), listing, cleanup — plus the per-edit `.bak` system underneath everything | ✅ |

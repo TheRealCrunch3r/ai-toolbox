@@ -358,7 +358,7 @@ The file may be plain `gho_…` on one line, with optional `#` comments and blan
 | `execute_command` | Run shell commands with multi-layer sanitization: dangerous pattern blocking and pipe limits; on Windows prefer run_powershell (see below) |
 | `run_powershell` | PREFERRED shell tool on Windows — run PowerShell scripts via the resolved shell binary (pwsh 7.x preferred when installed, Windows PowerShell 5.1 fallback; result data carries the resolved `shell` path); win32 runs through cmd /s as ONE double-quoted -Command argument whose inner double quotes are escaped and reach PowerShell byte-exact (measured fix for silent grandchild death under direct Electron→pwsh spawn — cmd metacharacters `& | < > ^` inert in it, only `%VAR%` pairs expand; single-quoted literals or $env:-style syntax avoid accidental expansion); -NoProfile/-NonInteractive, PS 5.1 syntax; win32 child env additively enriched — `APPDATA`/`LOCALAPPDATA` derived from `USERPROFILE` when absent (reduced-host-env fix 24.11; existing values never overwritten); ALWAYS use over execute_command for shell/CLI tasks on Windows |
 | `run_in_terminal` | Launch OS-native terminal window (cmd/PowerShell/zsh/bash) with env vars and visibility options |
-| `run_tests` | Auto-detect test framework from package.json scripts; supports Jest, Mocha, Vitest runners |
+| `run_tests` | Run a test suite with an explicitly selected runner — Jest, pytest, or Go test; runs in the current working directory with timeout protection |
 
 ---
 

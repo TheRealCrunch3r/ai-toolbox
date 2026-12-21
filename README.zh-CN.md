@@ -32,23 +32,23 @@
 
 ## 为什么选 AI Toolbox（对比其他 LM Studio 插件）
 
-*基于 2026 年 8 月对约 115 个 LM Studio Hub 插件的调研（约 40 个工具箱，仅 9 个具备真正的文件工具）。*
+*2026 年 12 月 21 日重新调研（索引的 LM Studio Hub 页面）。Hub 浏览界面需登录且无公开目录 API，故不再沿用 2026 年 8 月的统计（约 115 / 约 40 / 9）。下表排除 AI Toolbox 与 Beledarian 工具的 fork；相关 fork 在有需要时点名。*
 **图例：** 🥇 整个领域唯一 · ⭐ 罕见（≤ 少数几个） · 🛡️ 突出的安全工程
 
 | 能力 | 对你有什么用 | 领域地位 |
 |---|---|---|
-| 🧠 **自管理上下文**（`AutoTracker` + `ContextGuard`） | Token 阈值在*工具链中途*触发（75% / 90%），自动摘要并压缩对话，先于溢出 —— 长 Agent 会话持续工作而不是死掉。Prompt 流水线内置项目关键词检测。 | ⭐ **没有一家被调研的竞品有任何上下文/token 管理** —— 其他所有"记忆"工具都只是裸的存/列/查 CRUD |
+| 🧠 **自管理上下文**（`AutoTracker` + `ContextGuard`） | Token 阈值在*工具链中途*触发（75% / 90%），自动摘要并压缩对话，先于溢出 —— 长 Agent 会话持续工作而不是死掉。Prompt 流水线内置项目关键词检测。 | ⭐ 专用上下文压缩器已出现（如 `rootmonster/context-compressor`：阈值驱动、中途压缩）—— 这里内置在同一插件内，并在工具链中途触发 |
 | 🌐 **跨项目记忆**（`switch_context`、项目注册表） | 回忆*另一个*已注册项目上周做了什么决定。新近度×频率评分、TTL 剪枝、切换前先确认（Step 0.7）。 | ⭐ **所有被调研插件中均不存在** |
-| 🏷️ **带置信度标签的结果 + 聚类感知的工具选择**（`confidenceTypes`、`toolPriority`） | 每条自动追踪的事实都标注 EXTRACTED / INFERRED / AMBIGUOUS —— 让你能区分 Agent *知道*的和它在猜的；当 120 个工具竞争一个回合时，聚类感知优先级保证正确的工具在语法限制下依然可用。 | 🥇 **没有一家被调研竞品对结果置信度做标签** —— 也没有其他插件能在不丢弃工具的情况下塞进这么多 |
-| 🧬 **基于 AST 的代码重构**（`refactor_code`） | 重命名 / 移动函数 / 提取函数 / 清理无用 import —— 语法安全的 AST 变换，失败时**自动回滚**，不是正则文本瞎改。 | 🥇 **约 115 个被调研插件中唯一基于 AST 的重构工具** |
+| 🏷️ **带置信度标签的结果 + 聚类感知的工具选择**（`confidenceTypes`、`toolPriority`） | 每条自动追踪的事实都标注 EXTRACTED / INFERRED / AMBIGUOUS —— 让你能区分 Agent *知道*的和它在猜的；当 120 个工具竞争一个回合时，聚类感知优先级保证正确的工具在语法限制下依然可用。 | ⭐ 数值置信度已存在于别处（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 类别标签 + 聚类感知选择未在独立插件中找到 |
+| 🧬 **基于 AST 的代码重构**（`refactor_code`） | 重命名 / 移动函数 / 提取函数 / 清理无用 import —— 语法安全的 AST 变换，失败时**自动回滚**，不是正则文本瞎改。 | ⭐ 未发现独立的 AST 重构插件——所有 AST 结果均为 AI Toolbox 或 Beledarian 工具的 fork（如 `puppytucker/lm-studio-toolbox` 的 `rename_symbol`） |
 | 🔍 **不可能挂起的搜索**（`ripgrep`、`find_replace_all`） | 原生 ripgrep 跑在与宿主线程隔离的 worker 里，带 3 秒墙钟看门狗；Rust 方言正则自动降级为固定字符串并通过 `pattern_mode` 说明；多文件替换支持 dry-run。 | 🛡️ 竞品提供的是无界 grep 循环 —— 这个在物理上不可能无限转圈 |
-| 💾 **安全文件编辑**（`replace_text_in_file`、`line_operations`） | 每次编辑都先写 `.bak` 备份，模式锚定插入，行指纹校验，写入后 MD5 完整性检查。一次调用即可恢复任意文件（`restore_from_bak`）。 | 🛡️ **三层护栏**防旧行号损坏 —— 竞品最多提供重命名式备份外壳 |
-| ⏸️ **非阻塞后台命令**（`run_background_command` + monitor/cancel） | 启动长时间构建和任务，继续聊天，随时查状态，需要时取消。无需 Docker。 | ⭐ 最接近的竞品**要求 Docker**；这个在插件宿主中原生运行 |
-| 🌍 **真正的浏览器自动化**（Puppeteer 套件） | 无头 Chromium，带持久会话和 UI 交互 —— 不是一锤子"抓个页面"调用。 | 竞品的"访问网站"插件 ⚠️ *只是静态爬虫* |
-| 📊 **本地语义 RAG，任意格式**（`rag_index_pdf/docx/xlsx`、`rag_query_vector`、`rag_web_content`） | 对 PDF、Word 文档和电子表格建立向量索引 —— 外加按查询相关的网页抽取。一套工具替代竞品的 2–4 个独立插件。数据不出你的机器。 | 🛡️ 有界分块：**毒长度文档不会 OOM**（已对一个 1690 页的 PDF 验证） |
-| 🧪 **替你跑测试套件**（`run_tests`） | 从 `package.json` 自动识别 Jest / Mocha / Vitest 并执行，结果回到聊天里。 | ⭐ 领域中没有任何其他工具箱做到这一点 |
-| 📈 **数据可视化作为工具调用**（`generate_chart`） | 柱状 / 折线 / 饼图 / 环形 / 散点 / 雷达 → 图片文件，渲染器不可用时回退 HTML。 | 🥇 **调研时整个领域没有任何数据可视化插件** |
-| 🗺️ **结构化规划与实时进度**（`create_plan`、`get_plan`、`update_plan_step`） | 多步计划经由真实状态机跟踪（pending → in_progress → done，blocked 重试），带完成度指标。 | ⭐ 罕见 —— 大多数工具箱根本没有规划原语 |
+| 💾 **安全文件编辑**（`replace_text_in_file`、`line_operations`） | 每次编辑都先写 `.bak` 备份，模式锚定插入，行指纹校验，写入后 MD5 完整性检查。一次调用即可恢复任意文件（`restore_from_bak`）。 | 🛡️ **三层护栏**防旧行号损坏 —— `.bak` 系统仅在 AI Toolbox 的列表中发现 |
+| ⏸️ **非阻塞后台命令**（`run_background_command` + monitor/cancel） | 启动长时间构建和任务，继续聊天，随时查状态，需要时取消。无需 Docker。 | ⭐ 后台执行不再稀有 —— Beledarian 的工具原生提供 `execute_command (Background)`；这个则提供专用的启动 / 监控 / 取消三件套 |
+| 🌍 **真正的浏览器自动化**（Puppeteer 套件） | 无头 Chromium，带持久会话和 UI 交互 —— 不是一锤子"抓个页面"调用。 | 已成标配 —— Beledarian 的工具同样提供持久 Puppeteer 会话（`browser_session_open` / `control` / `close`） |
+| 📊 **本地语义 RAG，任意格式**（`rag_index_pdf/docx/xlsx`、`rag_query_vector`、`rag_web_content`） | 对 PDF、Word 文档和电子表格建立向量索引 —— 外加按查询相关的网页抽取。数据不出你的机器。 | 🛡️ 已有独立本地 RAG 插件（`altra/rag` 覆盖 PDF / DOCX / XLSX + HTML / PPTX / EPUB）—— 这里的差异是有界分块：**毒长度文档不会 OOM**（已对一个 1690 页的 PDF 验证） |
+| 🧪 **替你跑测试套件**（`run_tests`） | Jest、pytest 或 Go test —— 显式选 runner 执行，带超时保护，结果回到聊天里。 | ⭐ 已有通用测试运行器（如 Beledarian fork 的 `run_test_command`）；未在独立列表中找到专用的 Jest/pytest/Go 工具 |
+| 📈 **数据可视化作为工具调用**（`generate_chart`） | 柱状 / 折线 / 饼图 / 环形 / 散点 / 雷达 → 图片文件，渲染器不可用时回退 HTML。 | 🥇 未发现独立的数据可视化插件——所有图表命中均为 AI Toolbox 的 fork |
+| 🗺️ **结构化规划与实时进度**（`create_plan`、`get_plan`、`update_plan_step`） | 多步计划经由真实状态机跟踪（pending → in_progress → done，blocked 重试），带完成度指标。 | ⭐ 规划原语已在别处出现（如 `vibe-lm`）—— 在所查工具箱中仍属罕见 |
 
 ---
 
@@ -61,7 +61,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 | ✅ **AST 级重构**（重命名、移动函数、清理无用 import）—— 语法安全变换带自动回滚，不是字符串编辑 |
 | ✅ **真正的 RAG：** 基于 PDF / DOCX / XLSX 的本地向量索引，带页级溯源 —— 不只是关键词搜索 |
 | ✅ **图像与数据可视化：** 对截图和屏幕捕捉做 OCR、图片元数据 + 对比、图表生成 |
-| ✅ **120 个工具** vs ~49 —— 由 126 个套件共 1788 项通过的测试支撑 |
+| ✅ **120 个工具** vs 其当前 README 工具列表中的 ~30 —— 由 126 个套件共 1788 项通过的测试支撑 |
 | ✅ **崩溃 resilient 的写入 + 失败回滚：** 一次失败的编辑永远不会损坏你的文件 |
 
 我们此前的 i18n 缺口已关闭：**现在提供 5 种语言**（en · de · es · zh-CN · zh-TW），每种都是完整翻译集 —— 并且有反 stub 测试守护套件，保证别名/回退语言不会静默退化。我们宁可直接告诉你，也不假装它不存在。
@@ -72,7 +72,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 
 > **你：** *"重构 `auth.ts` —— 把 token 刷新逻辑提取成独立模块，把辅助函数挪过去，跑一遍我们的测试套件，如果全绿就开个 PR。"*
 >
-> → `refactor_code`（AST 提取 + 移动函数，自动回滚已就位）→ `run_tests`（自动识别 **Jest**：全部 ✅）→ `gh_create_pr` —— **一个回合。零复制粘贴。零手把手。**
+> → `refactor_code`（AST 提取 + 移动函数，自动回滚已就位）→ `run_tests`（显式选择 **Jest**：全部 ✅）→ `gh_create_pr` —— **一个回合。零复制粘贴。零手把手。**
 
 ---
 
@@ -85,7 +85,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 AST 驱动的重命名、函数移动与提取，带自动回滚 —— Agent 像开发者一样重构，而不是像 `sed`。
 
 ### 长任务不丢线索
-在**后台**启动构建和 watcher，继续聊天，按需轮询或取消。JS/Python 处理快速逻辑（文本黑名单——非安全沙箱）；需要时上完整 shell（管道、重定向、环境变量）—— 但*默认关闭*。测试套件自己跑：自动识别 runner，结果回到聊天里。
+在**后台**启动构建和 watcher，继续聊天，按需轮询或取消。JS/Python 处理快速逻辑（文本黑名单——非安全沙箱）；需要时上完整 shell（管道、重定向、环境变量）—— 但*默认关闭*。测试套件自己跑：显式选 runner（Jest、pytest 或 Go test），带超时保护，结果回到聊天里。
 
 ### 网页研究与浏览器自动化
 多引擎搜索带自动回退 · 干净的页面文本抽取 · **真正的无头浏览器**带持久会话（不是一锤子爬虫）· 任意 GET/POST JSON 调用的 HTTP 客户端 —— SSRF 防护。
@@ -160,7 +160,7 @@ npm test                        # full suite: 126 个套件 / 1788 tests green (
 | 🧬 **重构与 Recode 引擎** | `refactor_code` + 规则 | AST 重命名 · 移动函数 · 提取 · 清理无用 import —— 外加可插拔规则引擎（死代码提示、类型推断、异步现代化）带 dry-run diff | ✅ |
 | 🔍 **文本处理** | 3 | 正则变换（`sed` 类）、结构化抽取（`awk` 类）、即时 Markdown 表格（行级手术已移入文件系统，2023.09 Q6） | ✅ |
 | 📋 **任务规划** | 4 | 目标 + 步骤计划，经由真实状态机带实时完成度指标 —— blocked 步骤干净重试 · `remove_plan` 确认门控 + 自然完成自动移除（05.10） | ✅ |
-| ⚡ **执行** | 5 | JS & Python（文本黑名单拦截 eval/require/child_process 模式；非安全沙箱）· 完整 shell 与原生终端（opt-in）· **自动运行你项目的测试套件**（识别 Jest/Mocha/Vitest） | 混合 |
+| ⚡ **执行** | 5 | JS & Python（文本黑名单拦截 eval/require/child_process 模式；非安全沙箱）· 完整 shell 与原生终端（opt-in）· **运行你项目的测试套件**（显式 runner：`jest` / `pytest` / `go-test`，带超时保护） | 混合 |
 | 🧠 **上下文与记忆** | 22 | 自动摘要、带 TTL 剪枝与启发式召回的类型化记忆、事件追踪 —— **外加跨项目**：注册/搜索/切换项目，会话索引浏览器 + 一次调用的只读恢复引导（`restore_session_context`，25.09） | ✅ |
 | 📊 **向量 RAG** | 7 | 对你的代码库*以及* PDF · Word 文档 · 电子表格做语义搜索 + 按查询相关的网页抽取 —— 本地、有界、OOM 免疫 | ✅ |
 | 💾 **备份与恢复** | 5 | 全目录 ZIP 快照（`create_backup`/`restore_backup`）、列表、清理 —— 外加底层支撑一切的逐编辑 `.bak` 系统 | ✅ |

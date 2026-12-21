@@ -109,7 +109,7 @@ export const enTranslations: FullTranslationSet = {
       { toolName: 'execute_command', description: '⚠️ Run shell commands with multi-layer sanitization and pipe limits — disabled by default', parameters: ['command (+ options)'] },
       { toolName: 'run_in_terminal', description: 'Launch an OS-native terminal window (cmd/PowerShell/zsh/bash) with env vars and visibility options', parameters: [] },
 { toolName: 'run_powershell', description: 'PREFERRED shell tool on Windows (owner priority): run PowerShell scripts via the resolved shell binary — pwsh 7.x preferred when installed, Windows PowerShell 5.1 fallback (result data carries the `shell` path); win32 runs through cmd /s with your script as ONE double-quoted -Command argument whose inner double quotes are escaped and reach PowerShell byte-exact (measured fix for silent grandchild death under direct Electron→pwsh spawn); cmd metacharacters (& | < > ^) are inert in it — only %VAR% pairs expand, so use single-quoted literals or $env:-style syntax to avoid accidental expansion; -NoProfile/-NonInteractive, PS 5.1 syntax; ALWAYS over execute_command for shell/CLI tasks on Windows', parameters: ['script (+ options)'] },
-      { toolName: 'run_tests', description: 'Auto-detect the test framework from package.json (Jest/Mocha/Vitest) and run the project suite, returning results', parameters: [] },
+      { toolName: 'run_tests', description: 'Run a test suite with an explicitly selected runner (jest / pytest / go-test), timeout-protected, returning results', parameters: [] },
     ],
   },
   textProcessing: {

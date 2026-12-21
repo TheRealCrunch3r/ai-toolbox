@@ -109,7 +109,7 @@ export const esTranslations: FullTranslationSet = {
       { toolName: 'execute_command', description: '⚠️ Ejecuta comandos de shell con sanitización multinivel y límites de pipe — deshabilitado por defecto', parameters: ['command (+ options)'] },
       { toolName: 'run_in_terminal', description: 'Lanza una ventana de terminal nativa del SO (cmd/PowerShell/zsh/bash) con variables de entorno y opciones de visibilidad', parameters: [] },
 { toolName: 'run_powershell', description: 'Herramienta de shell PREFERIDA en Windows (prioridad del owner): ejecuta scripts de PowerShell usando el binary de shell resuelto (preferencia pwsh 7.x si está instalado; fallback Windows PowerShell 5.1; el resultado incluye la ruta `shell`); win32 se ejecuta a través de cmd /s con tu script como UN argumento -Command entre comillas dobles cuyas comillas internas se escapan y llegan a PowerShell byte-exactas (fix medido para la muerte silenciosa de procesos hijos bajo spawn directo Electron→pwsh); los metacaracteres de cmd (& | < > ^) son inertes en él — solo se expanden pares %VAR%, usa literales con comillas simples o sintaxis $env: para evitar expansión accidental; -NoProfile/-NonInteractive, sintaxis PS 5.1; SIEMPRE sobre execute_command para tareas de shell/CLI en Windows', parameters: ['script (+ options)'] },
-      { toolName: 'run_tests', description: 'Detecta automáticamente el framework de pruebas desde package.json (Jest/Mocha/Vitest) y ejecuta la suite del proyecto, devolviendo resultados', parameters: [] },
+      { toolName: 'run_tests', description: 'Ejecutar una suite de tests con un runner seleccionado explícitamente (jest / pytest / go-test), con protección de timeout, devolviendo resultados', parameters: [] },
     ],
   },
   textProcessing: {
