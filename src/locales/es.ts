@@ -129,6 +129,14 @@ export const esTranslations: FullTranslationSet = {
       { toolName: 'remove_plan', description: 'Elimina un plan persistido del almacén de estado de trabajo; vista previa dry-run salvo confirm=true — solo para planes INCONCLUIDOS, los completados se eliminan solos vía update_plan_step en el último done', parameters: ['planId, confirm (required to remove)'] },
     ],
   },
+  skills: {
+    categoryTitle: '🧩 Herramientas de Skills',
+    tools: [
+      { toolName: 'list_skills', description: 'Lista todas las skills globales disponibles (nombre, descripción, última actualización); usa load_skill para obtener las instrucciones completas de una skill coincidente', parameters: [] },
+      { toolName: 'load_skill', description: 'Carga las instrucciones completas de una skill mediante su nombre de slug (divulgación progresiva — llámala antes de seguir una skill)', parameters: ['name'] },
+      { toolName: 'manage_skills', description: 'Crea, actualiza o elimina una skill global (SKILL.md); eliminar requiere confirm=true — solo ante solicitud explícita del usuario', parameters: ['action, name, description (opcional), instructions (opcional), overwrite (opcional), confirm (obligatorio para eliminar)'] },
+    ],
+  },
   contextManagement: {
     categoryTitle: '🧠 Herramientas de contexto y memoria',
     tools: [
@@ -261,6 +269,11 @@ export const esTranslations: FullTranslationSet = {
     ragContextHeader: '--- CONTEXTO DE DOCUMENTOS RELEVANTES ---',
 
     answerLanguageLine: 'Responde al usuario en {language}.',
+
+    // Catálogo de skills (lo añade el wrapper de preprocess por turno cuando el interruptor skills
+    // está activo y existe al menos una skill global; las líneas por skill son contenido del usuario).
+    skillsCatalogHeader: '--- SKILLS DISPONIBLES ---',
+    skillsCatalogLead: 'Si la tarea actual coincide con una de las skills siguientes, llama primero a load_skill con su nombre y sigue sus instrucciones:',
   },
 
   // ── UNIFIED LANGUAGE v2 (26.10): etiquetas del panel de configuración — horneadas en el arranque. ──
@@ -289,6 +302,7 @@ export const esTranslations: FullTranslationSet = {
     refactorCode: { displayName: '🔧 Herramientas de Refactorización AST de Código', subtitle: 'Renombrar, mover, extraer funciones y limpiar imports no usados', hint: 'Activar herramientas de refactorización de código basadas en AST (rename_identifier, move_function, extract_function, unused_import_cleanup).' },
     utility: { displayName: '🛠️ Herramientas de Utilidad y Mantenimiento', subtitle: 'Copias de seguridad, generación de gráficos, vista previa de markdown, operaciones de líneas', hint: 'Activar herramientas utilitarias (create_backup, list_backups, restore_backup, delete_backup, cleanup_backups, generate_chart, markdown_preview).' },
     taskPlanning: { displayName: '📋 Herramientas de Planificación de Tareas', subtitle: 'Herramientas de flujo de trabajo multinivel estructuradas', hint: 'Activar create_plan, update_plan_step y get_plan para la ejecución estructurada de tareas.' },
+    skills: { displayName: '🧩 Skills', subtitle: 'Conjuntos de instrucciones reutilizables (SKILL.md)', hint: 'Activa las skills globales: se inyecta un catálogo compacto por turno y las instrucciones completas se cargan a demanda (list_skills, load_skill, manage_skills).' },
     clusterAwareToolOrder: { displayName: '🧭 Orden de Herramientas con Conciencia de Clústeres', subtitle: 'Ordena las herramientas expuestas por nivel de prioridad + centralidad del módulo en lugar de alfabéticamente.', hint: 'Usa el grafo de dependencias estático de ARCHITECTURE.md (sin E/S de fs). Desactívalo para restaurar el orden alfabético legacy.' },
     retrievalLimit: { displayName: '🔢 Límite de Recuperación', subtitle: 'Máx. de chunks por consulta', hint: 'Número máximo de chunks relevantes de documentos que se recuperarán por cada consulta.' },
     retrievalAffinityThreshold: { displayName: '🎯 Umbral de Afinidad de Recuperación', subtitle: 'Puntuación mínima de relevancia (0-1)', hint: 'Los chunks por debajo de esta puntuación de similitud se filtrarán. Más bajo = más resultados, pero potencialmente menos relevantes.' },

@@ -32,6 +32,8 @@ import { registerMarkdownPreviewTools } from './tools/markdownPreviewTools.js';
 import { registerRefactorCodeTools } from './tools/refactorCodeTools.js';
 import { registerRagTools } from './tools/vectorRagTools.js';
 import { registerTaskPlanningTools } from './tools/taskPlanningTools.js';
+// 🧩 SKILLS: global SKILL.md skill folders with progressive disclosure (catalog per turn via promptPreprocessor; tools here are list/load/manage).
+import { registerSkillTools } from './tools/skillTools.js';
 import { registerTextProcessingTools } from './tools/textProcessingTools.js';
 import { registerUiGenerationTools } from './tools/uiGenerationTools.js';
 import { registerWebResearchTools } from './tools/webResearchTools.js';
@@ -287,6 +289,7 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
     autoTrackErrors: pluginConfig.get('autoTrackErrors'),
     autoSummaryInterval: pluginConfig.get('autoSummaryInterval'),
     taskPlanning: pluginConfig.get('taskPlanning'),
+    skills: pluginConfig.get('skills'), // 🧩 SKILLS (21.12): global SKILL.md skill folders — gates list_skills/load_skill/manage_skills registration AND the per-turn catalog suffix in promptPreprocessor
     clusterAwareToolOrder: pluginConfig.get('clusterAwareToolOrder'),
     compactionEnabled: pluginConfig.get('compactionEnabled'), // C compaction family (24.09) — exhaustive-literal completeness after config.ts schema extension
     compactionMaxResultBytes: pluginConfig.get('compactionMaxResultBytes'),
@@ -357,6 +360,9 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
 
     // Task Planning Tools (structured multi-step workflows)
     { key: 'taskPlanning', register: () => registerTaskPlanningTools(config) },
+
+    // 🧩 Skills (global SKILL.md folders — list/load/manage)
+    { key: 'skills', register: () => registerSkillTools(config) },
 
     // File System (takes extra args)
     { key: 'fileSystem', register: () => registerFileSystemTools(config, stateManager) },

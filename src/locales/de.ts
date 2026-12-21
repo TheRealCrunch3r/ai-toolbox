@@ -129,6 +129,14 @@ export const deTranslations: FullTranslationSet = {
       { toolName: 'remove_plan', description: 'Entfernt einen persistierten Plan aus dem Arbeitszustand-Speicher; Dry-Run-Vorschau außer bei confirm=true — nur für UNABGESCHLOSSENE Pläne, abgeschlossene entfernt update_plan_step automatisch beim letzten done', parameters: ['planId, confirm (required to remove)'] },
     ],
   },
+  skills: {
+    categoryTitle: '🧩 Skills-Tools',
+    tools: [
+      { toolName: 'list_skills', description: 'Alle verfügbaren globalen Skills auflisten (Name, Beschreibung, letzte Änderung); mit load_skill die vollständigen Anweisungen eines passenden Skills laden', parameters: [] },
+      { toolName: 'load_skill', description: 'Die vollständigen Anweisungen eines Skills anhand seines Slug-Namens laden (progressive Offenlegung — vor dem Befolgen eines Skills aufrufen)', parameters: ['name'] },
+      { toolName: 'manage_skills', description: 'Einen globalen Skill erstellen, aktualisieren oder löschen (SKILL.md); Löschen erfordert confirm=true — nur auf ausdrückliche Nutzeranweisung', parameters: ['action, name, description (optional), instructions (optional), overwrite (optional), confirm (für delete erforderlich)'] },
+    ],
+  },
   contextManagement: {
     categoryTitle: '🧠 Kontext- & Memory-Tools',
     tools: [
@@ -261,6 +269,11 @@ export const deTranslations: FullTranslationSet = {
     ragContextHeader: '--- RELEVANTER DOKUMENTKONTEXT ---',
 
     answerLanguageLine: 'Beantworte dem Benutzer auf {language}.',
+
+    // Skills-Katalog (pro Turn vom preprocess-Wrapper angehängt, wenn der skills-Schalter aktiv
+    // und mindestens ein globaler Skill vorhanden ist; die Skills-Zeilen selbst sind Nutzerinhalt).
+    skillsCatalogHeader: '--- VERFÜGBARE SKILLS ---',
+    skillsCatalogLead: 'Wenn die aktuelle Aufgabe einem der folgenden Skills entspricht, rufe zuerst load_skill mit dessen Namen auf und befolge dessen Anweisungen:',
   },
 
   // ── UNIFIED LANGUAGE v2 (26.10): Settings-Panel-Labels — baked at boot from the resolved language. ──
@@ -289,6 +302,7 @@ export const deTranslations: FullTranslationSet = {
     refactorCode: { displayName: '🔧 AST-Code-Refactoring-Tools', subtitle: 'Umbenennen, Verschieben, Extrahieren & Dead-Import-Cleanup', hint: 'AST-basierte Code-Refactoring-Tools aktivieren (rename_identifier, move_function, extract_function, unused_import_cleanup).' },
     utility: { displayName: '🛠️ Utility- & Wartungs-Tools', subtitle: 'Backup, Chart-Erzeugung, Markdown-Vorschau, Zeilenoperationen', hint: 'Utility-Tools aktivieren (create_backup, list_backups, restore_backup, delete_backup, cleanup_backups, generate_chart, markdown_preview).' },
     taskPlanning: { displayName: '📋 Task-Planungs-Tools', subtitle: 'Strukturierte Multi-Step-Arbeitsfluss-Tools', hint: 'create_plan, update_plan_step und get_plan für strukturierte Task-Ausführung aktivieren.' },
+    skills: { displayName: '🧩 Skills', subtitle: 'Wiederverwendbare Anweisungssets (SKILL.md)', hint: 'Aktiviert globale Skills: Eine kompakte Katalogübersicht wird pro Turn injiziert, vollständige Anweisungen werden bei Bedarf geladen (list_skills, load_skill, manage_skills).' },
     clusterAwareToolOrder: { displayName: '🧭 Cluster-bewusste Tool-Sortierung', subtitle: 'Exponierte Tools nach Priority-Tier + Modul-Zentralität statt alphabetisch sortieren.', hint: 'Nutzt den statischen ARCHITECTURE.md-Abhängigkeitsgraphen (kein fs-I/O). Deaktivieren stellt die legacy-alphabetische Reihenfolge wieder her.' },
     retrievalLimit: { displayName: '🔢 Abruf-Limit', subtitle: 'Max. Chunks pro Abfrage', hint: 'Maximale Anzahl relevanter Dokument-Chunks, die pro Abfrage abgerufen werden.' },
     retrievalAffinityThreshold: { displayName: '🎯 Retrieval-Affinitäts-Schwelle', subtitle: 'Mindest-Relevanzwert (0–1)', hint: 'Chunks unter diesem Ähnlichkeitswert werden gefiltert. Niedriger = mehr Ergebnisse, aber ggf. weniger relevant.' },

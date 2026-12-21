@@ -129,6 +129,14 @@ export const zhTWTranslations: FullTranslationSet = {
       { toolName: 'remove_plan', description: '從工作狀態儲存中移除已持久化的計畫；除非 confirm=true 否則僅傳回 dry-run 預覽 — 仅限未完成的計畫，已完成計畫會在最後一個 done 時由 update_plan_step 自動移除', parameters: ['planId, confirm (required to remove)'] },
     ],
   },
+  skills: {
+    categoryTitle: '🧩 技能工具',
+    tools: [
+      { toolName: 'list_skills', description: '列出所有可用的全域技能（名稱、描述、最後更新）；用 load_skill 載入相符技能的完整指示', parameters: [] },
+      { toolName: 'load_skill', description: '依 slug 名稱載入技能的完整指示（漸進式揭露 — 遵循技能前請先呼叫）', parameters: ['name'] },
+      { toolName: 'manage_skills', description: '建立、更新或刪除全域技能（SKILL.md）；刪除需要 confirm=true — 僅在使用者明確要求時使用', parameters: ['action, name, description（選填）, instructions（選填）, overwrite（選填）, confirm（刪除時必填）'] },
+    ],
+  },
   contextManagement: {
     categoryTitle: '🧠 上下文與記憶工具',
     tools: [
@@ -260,6 +268,11 @@ export const zhTWTranslations: FullTranslationSet = {
     ragContextHeader: '--- 相關文件上下文 ---',
 
     answerLanguageLine: '請用{language}回覆使用者。',
+
+    // 技能目錄（當 skills 開關啟用且至少存在一個全域技能時，由 preprocess 包裝器按回合附加；
+    // 每條技能行是使用者內容，不参与翻譯）。
+    skillsCatalogHeader: '--- 可用技能 ---',
+    skillsCatalogLead: '若目前任務符合以下某個技能，請先以其名稱呼叫 load_skill 並遵循其指示：',
   },
 
   // ── UNIFIED LANGUAGE v2 (26.10): 設定面板標籤 —— 啟動時依解析出的語言固化（烘焙）。──
@@ -288,6 +301,7 @@ export const zhTWTranslations: FullTranslationSet = {
     refactorCode: { displayName: '🔧 AST 程式碼重構工具', subtitle: '重新命名、移動、抽取函式並清理未使用的匯入', hint: '啟用基於 AST 的程式碼重構工具（rename_identifier、move_function、extract_function、unused_import_cleanup）。' },
     utility: { displayName: '🛠️ 實用與維護工具', subtitle: '備份、圖表產生、Markdown 預覽、行操作', hint: '啟用實用工具（create_backup、list_backups、restore_backup、delete_backup、cleanup_backups、generate_chart、markdown_preview）。' },
     taskPlanning: { displayName: '📋 任務規劃工具', subtitle: '結構化的多步驟工作流工具', hint: '啟用 create_plan、update_plan_step 與 get_plan，用於結構化任務執行。' },
+    skills: { displayName: '🧩 技能', subtitle: '可重用的指示集合（SKILL.md）', hint: '啟用全域技能：每回合注入簡潔的技能目錄，完整指示按需載入（list_skills、load_skill、manage_skills）。' },
     clusterAwareToolOrder: { displayName: '🧭 叢集感知的工具排序', subtitle: '依優先級分層 + 模組中心性對公開的工具排序，而非依字母順序。', hint: '使用靜態的 ARCHITECTURE.md 相依圖（無 fs I/O）。停用可恢復舊版字母順序。' },
     retrievalLimit: { displayName: '🔢 檢索上限', subtitle: '每次查詢回傳的最大區塊數', hint: '為每個查詢要檢索之相關文件區塊的最大數量。' },
     retrievalAffinityThreshold: { displayName: '🎯 檢索親和閾值', subtitle: '最低相關性得分（0-1）', hint: '低於該相似度分數的區塊會被過濾掉。值越低 = 結果越多，但相關性可能較低。' },

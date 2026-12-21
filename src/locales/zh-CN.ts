@@ -129,6 +129,14 @@ export const zhCNTranslations: FullTranslationSet = {
       { toolName: 'remove_plan', description: '从工作状态存储中移除已持久化的计划；除非 confirm=true 否则仅返回 dry-run 预览 — 仅限未完成的计划，已完成计划会在最后一个 done 时由 update_plan_step 自动移除', parameters: ['planId, confirm (required to remove)'] },
     ],
   },
+  skills: {
+    categoryTitle: '🧩 技能工具',
+    tools: [
+      { toolName: 'list_skills', description: '列出所有可用的全局技能（名称、描述、最后更新）；用 load_skill 获取匹配技能的完整说明', parameters: [] },
+      { toolName: 'load_skill', description: '按 slug 名称加载某个技能的完整说明（渐进式披露 — 遵循技能前请先调用）', parameters: ['name'] },
+      { toolName: 'manage_skills', description: '创建、更新或删除全局技能（SKILL.md）；删除需要 confirm=true — 仅在用户明确要求时使用', parameters: ['action, name, description（可选）, instructions（可选）, overwrite（可选）, confirm（删除时必需）'] },
+    ],
+  },
   contextManagement: {
     categoryTitle: '🧠 上下文与记忆工具',
     tools: [
@@ -260,6 +268,11 @@ export const zhCNTranslations: FullTranslationSet = {
     ragContextHeader: '--- 相关文档上下文 ---',
 
     answerLanguageLine: '请用{language}回复用户。',
+
+    // 技能目录（当 skills 开关启用且至少存在一个全局技能时，由 preprocess 包装器按回合追加；
+    // 每条技能行是用户内容，不参与翻译）。
+    skillsCatalogHeader: '--- 可用技能 ---',
+    skillsCatalogLead: '如果当前任务匹配以下某个技能，请先用其名称调用 load_skill 并遵循其说明：',
   },
 
   // ── UNIFIED LANGUAGE v2 (26.10): 设置面板标签 —— 启动时按解析出的语言固化（烘焙）。──
@@ -288,6 +301,7 @@ export const zhCNTranslations: FullTranslationSet = {
     refactorCode: { displayName: '🔧 AST 代码重构工具', subtitle: '重命名、移动、提取函数并清理未使用的导入', hint: '启用基于 AST 的代码重构工具（rename_identifier、move_function、extract_function、unused_import_cleanup）。' },
     utility: { displayName: '🛠️ 实用与维护工具', subtitle: '备份、图表生成、Markdown 预览、行操作', hint: '启用实用工具（create_backup、list_backups、restore_backup、delete_backup、cleanup_backups、generate_chart、markdown_preview）。' },
     taskPlanning: { displayName: '📋 任务规划工具', subtitle: '结构化的多步骤工作流工具', hint: '启用 create_plan、update_plan_step 和 get_plan，用于结构化任务执行。' },
+    skills: { displayName: '🧩 技能', subtitle: '可复用的说明集合（SKILL.md）', hint: '启用全局技能：每回合注入紧凑的技能目录，完整说明按需加载（list_skills、load_skill、manage_skills）。' },
     clusterAwareToolOrder: { displayName: '🧭 集群感知的工具排序', subtitle: '按优先级层级 + 模块中心性对暴露的工具排序，而非按字母顺序。', hint: '使用静态的 ARCHITECTURE.md 依赖图（无 fs I/O）。禁用可恢复旧版字母顺序。' },
     retrievalLimit: { displayName: '🔢 检索上限', subtitle: '每次查询返回的最大块数', hint: '为每个查询要检索的相关文档块的最大数量。' },
     retrievalAffinityThreshold: { displayName: '🎯 检索亲和阈值', subtitle: '最低相关度得分（0-1）', hint: '低于该相似度得分的块将被过滤掉。值越低 = 结果越多，但相关性可能更低。' },

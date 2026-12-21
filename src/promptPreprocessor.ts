@@ -24,6 +24,10 @@ import { getHostLocale, getOsLocale } from './hostLanguage.js';
 import { persistConcretePick } from './uiLabelBake';
 // CTX-ZIPPER DETECTOR (11.12, owner directive): companion plugin ai-toolbox-ctx-zipper hooks the prediction loop and compresses IN PLACE — when installed it is the single compression authority; PART B's boundary compression/recount/latch machinery defers to it. NOT installed ⇒ native behavior unchanged (solo operation stays fully supported).
 import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
+// 🧩 SKILLS (global SKILL.md folders): per-turn compact catalog injection — the wrapper preprocess() below appends
+// the catalog suffix AFTER the inner pipeline finishes (progressive disclosure: names + one-line descriptions only;
+// full instructions are loaded on demand via load_skill).
+import { listSkills, formatSkillCatalogLine } from './skillsManager.js';
 import type { LanguageCode, RuntimeTexts } from './locales/types.js'; // type-only — erased at runtime, never jest-resolved (RC#4 class avoided)
 
 /** Shipped locale IDs keyed by their lowercase config form — the concrete values resolveTurnLanguage() accepts. */
@@ -67,6 +71,9 @@ import { getStateManager } from './toolsProvider.js';
 // UPDATE-ANNOUNCE (19.10, owner GO): one-shot in-chat update announcement accessor — direct import of the pure state+fetch module is safe here
 // (no cycle; toolsProvider already imports it). Jest resolution: this specifier matches the existing '^\.\/updateChecker\.js$' mapper entry (Phase-1), so no new config.
 import { getPendingUpdateAnnouncement, LOCAL_VERSION } from './updateChecker.js';
+// 🧩 SKILL-USE (21.12, owner GO): per-turn skill-usage dedup for the load_skill "skill used" in-chat
+// indicator — pure in-memory module; reset once per turn in preprocessInner() next to resetMidLoopDelta().
+import { resetSkillUsageForTurn } from './skillUsageTracker.js';
 // Arc C (07.10): forced structured session-memory save at the compression trigger — persists via the canonical
 // save_session_summary writer path (see src/sessionSummaryPersist.ts); cycle-free edge set (only index.ts imports both sides).
 import { persistGeneratedSessionSummary } from './sessionSummaryPersist.js';
@@ -811,7 +818,7 @@ export function applyProjectCwdSwitch(newCwd: string): boolean {
   return true;
 }
 
-export async function preprocess(
+async function preprocessInner(
   ctl: PromptPreprocessorController,
   userMessage: ChatMessage
 ): Promise<string | ChatMessage> {
@@ -866,6 +873,10 @@ export async function preprocess(
   // results are part of pullHistory() and get counted natively below — keeping them in the delta
   // would double-count them on the next mid-loop guard evaluation.
   TokenStatsManager.resetMidLoopDelta();
+
+  // 🧩 SKILL-USE (21.12, owner GO): new turn → clear the per-skill dedup set so the load_skill
+  // "skill used" notice can fire again for this turn's first load of each skill.
+  resetSkillUsageForTurn();
 
   // 🔹 Declare variables at top scope so they're accessible across all steps
   let pendingWarning: string | undefined;
@@ -1718,4 +1729,43 @@ export async function preprocess(
   console.log('[RAG] No relevant results found');
   const base = finalMessage;
   return base + getTemporalSuffix(ctl);
+}
+
+// ─────────────────────────────── 🧩 SKILLS catalog injection ───────────────────────────────
+
+/**
+ * Builds the per-turn skills catalog suffix (progressive disclosure, layer 1 of 2).
+ * Gated by the 'skills' config toggle (default true); returns '' when disabled, when the
+ * skills directory is empty/missing, or on ANY fs/parse error — skills must never break a turn.
+ * Per-skill lines are user content and are NEVER translated; only the header/lead come from
+ * the per-turn RuntimeTexts (same locale resolution as the rest of the message layer).
+ */
+function getSkillsCatalogSuffix(ctl: PromptPreprocessorController): string {
+  try {
+    const config = ctl.getGlobalPluginConfig(configSchematics);
+    if (config.get('skills') === false) return '';
+    const skills = listSkills();
+    if (skills.length === 0) return '';
+    const turnLang = resolveTurnLanguage(config.get('language'));
+    const rt = getRuntimeTexts(turnLang);
+    const lines = skills.map((skill) => formatSkillCatalogLine(skill));
+    return `\n\n${rt.skillsCatalogHeader}\n${rt.skillsCatalogLead}\n${lines.join('\n')}`;
+  } catch (err) {
+    console.warn(`[Skills] Catalog injection skipped (non-fatal): ${err instanceof Error ? err.message : String(err)}`);
+    return '';
+  }
+}
+
+/**
+ * 🧩 SKILLS wrapper around preprocessInner: runs the full existing pipeline unchanged, then
+ * appends the skills catalog suffix to STRING results. ChatMessage results pass through
+ * untouched (defensive — the inner pipeline only ever returns strings on the shipped path).
+ */
+export async function preprocess(
+  ctl: PromptPreprocessorController,
+  userMessage: ChatMessage
+): Promise<string | ChatMessage> {
+  const result = await preprocessInner(ctl, userMessage);
+  if (typeof result !== 'string') return result;
+  return result + getSkillsCatalogSuffix(ctl);
 }

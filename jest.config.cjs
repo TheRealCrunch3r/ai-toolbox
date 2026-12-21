@@ -84,6 +84,9 @@ module.exports = {
 '^\\.\\/tools\\/updateReminderTools\\.js$': '<rootDir>/src/tools/updateReminderTools.ts',
 // PHASE-2 FOLLOW-UP (19.10 17:0x): mapper matches RAW REQUEST strings, not resolved paths — updateReminderTools.ts lives in src/tools/, so its own `../updateChecker.js` request needs THIS second entry; the Phase-1 one only matched toolsProvider's './' form.
 '^\\.\\./updateChecker\\.js$': '<rootDir>/src/updateChecker.ts',
+// SKILL-USE (21.12, owner GO): src/promptPreprocessor.ts imports './skillUsageTracker.js' (single-dot form) and src/tools/skillTools.ts imports '../skillUsageTracker.js' (two-dot form emitted from src/tools/) — both RC#4 per-file class; real-src target (pure in-memory dedup module, no mock needed).
+'^\\.\\/skillUsageTracker\\.js$': '<rootDir>/src/skillUsageTracker.ts',
+'^\\.\\./skillUsageTracker\\.js$': '<rootDir>/src/skillUsageTracker.ts',
     // ── FIX #20 (23.08.2026): tokenStatsManager imports './lmStudioApi.js' — first test suite to load this chain
     // (fix20_midloop_token_counting.test.ts); same RC#4 class as the entries above ──
     '^\\.\\/lmStudioApi\\.js$': '<rootDir>/src/lmStudioApi.ts',
@@ -216,6 +219,15 @@ module.exports = {
     // ATTACHMENT-RESOLUTION (13.12): src/promptPreprocessor.ts value-imports './utils/attachmentResolution.js' + src/tools/documentTools.ts value-imports '../utils/attachmentResolution.js' — same RC#4 class as the utils entries above; per-file form only (G9 round-2), real-src target (pure fs ladder module, no mock exists).
     '^\\./utils/attachmentResolution\\.js$': '<rootDir>/src/utils/attachmentResolution.ts',
     '^\\.\\./utils/attachmentResolution\\.js$': '<rootDir>/src/utils/attachmentResolution.ts',
+    // SKILLS (21.12): src/promptPreprocessor.ts value-imports './skillsManager.js' for the per-turn skills catalog
+    // (getSkillsCatalogSuffix) — same RC#4 class as every entry above; per-file form only (G9 round-2), real-src target
+    // (pure fs module reading <dataDir>/skills, no mock needed). First emitter is promptPreprocessor itself.
+    '^\\./skillsManager\\.js$': '<rootDir>/src/skillsManager.ts',
+    // SKILLS (21.12): src/tools/skillTools.ts imports '../skillsManager.js' — two-dot form emitted from src/tools/
+    // (the single-dot entry above only matches src/-root importers); docsConsistency loads the REAL skillTools via
+    // extensionless import, so this needs a real-src target too — same RC#4 per-file class as the budgetGuard pair.
+    '^\\.\\./skillsManager\\.js$': '<rootDir>/src/skillsManager.ts',
+
     // ── Package-level mock redirects (ESM-only deps) ──
     '^archiver$': '<rootDir>/tests/__mocks__/archiver.ts',
     '^unzipper$': '<rootDir>/tests/__mocks__/unzipper.ts',

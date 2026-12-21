@@ -67,6 +67,11 @@ export interface RuntimeTexts {
 
   // Answer-language instruction (v2 NEW — appended once per turn by the message layer, step 3)
   answerLanguageLine: string;            // "Respond to the user in {language}." ({language} = human-readable locale name)
+
+  // Skills — per-turn catalog section (appended by the preprocess wrapper when the skills toggle is on
+  // and at least one global skill exists; per-skill lines are user content and stay untranslated)
+  skillsCatalogHeader: string;           // '--- AVAILABLE SKILLS ---' header
+  skillsCatalogLead: string;             // instruction line above the per-skill list
 }
 
 /** One config-panel row's translatable strings (displayName/subtitle/hint as present on that field). */
@@ -115,6 +120,7 @@ export interface UiLabels {
   refactorCode: UiFieldLabels;
   utility: UiFieldLabels;
   taskPlanning: UiFieldLabels;
+  skills: UiFieldLabels;
   clusterAwareToolOrder: UiFieldLabels;
   retrievalLimit: UiFieldLabels;
   retrievalAffinityThreshold: UiFieldLabels;
@@ -190,6 +196,7 @@ export interface FullTranslationSet {
   dataVisualization: ToolCategoryTranslations;
   httpClient: ToolCategoryTranslations;
   taskPlanning: ToolCategoryTranslations;
+  skills: ToolCategoryTranslations;
   general: {
     pluginName: string;
     enabledTools: string;

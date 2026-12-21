@@ -59,6 +59,7 @@ import { registerRepeatToolReminderTools } from '../src/tools/repeatToolReminder
 import { registerRestoreFromBakTools } from '../src/tools/restoreFromBak';
 import { registerMemoryRecallTool } from '../src/tools/memoryRecallTool'; // MEMORY-RECALL (03.11) — rides the contextManagementTools pin below
 import { registerRestoreSessionContextTool } from '../src/tools/restoreSessionContextTool';
+import { registerSkillTools } from '../src/tools/skillTools';
 import { registerTaskPlanningTools } from '../src/tools/taskPlanningTools';
 import { registerTextProcessingTools } from '../src/tools/textProcessingTools';
 import { registerUiGenerationTools } from '../src/tools/uiGenerationTools';
@@ -91,6 +92,7 @@ const MODULES: ModulePin[] = [
   { id: 'markdownPreviewTools', register: () => registerMarkdownPreviewTools(PIN_CONFIG) },
   { id: 'repeatToolReminderTools', register: () => registerRepeatToolReminderTools(PIN_CONFIG) },
   { id: 'taskPlanningTools', register: () => registerTaskPlanningTools(PIN_CONFIG) },
+  { id: 'skillTools', register: () => registerSkillTools(PIN_CONFIG) },
   { id: 'fileSystemTools', register: () => registerFileSystemTools(PIN_CONFIG, sm()) },
   { id: 'gitGithubTools', register: () => registerGitTools(PIN_CONFIG) },
   { id: 'httpClientTools', register: () => registerHttpClientTools(PIN_CONFIG) },
@@ -130,6 +132,7 @@ const TR_BOUNDARIES: Array<{ label: string; names: string[] }> = [
   { label: 'Document Parsing', names: ['read_document'] },
   { label: 'HTTP Client', names: ['http_request','http_get_json','http_post_json'] },
   { label: 'Task Planning', names: ['create_plan','get_plan','update_plan_step','remove_plan'] },
+  { label: 'Skills', names: ['list_skills','load_skill','manage_skills'] },
 ];
 
 /** README.md "The Tool Arsenal" table rows. Same name-level attribution; boundaries differ from TOOLS_REFERENCE by design (see file header). */
@@ -155,6 +158,7 @@ const RM_BOUNDARIES: Array<{ label: string; names: string[] }> = [
   { label: 'HTTP Client', names: ['http_request','http_get_json','http_post_json'] },
   { label: 'UI Generation', names: ['generate_ui_component','render_and_preview_ui','extract_ui_data'] },
   { label: 'Database', names: ['query_database'] },
+  { label: 'Skills', names: ['list_skills','load_skill','manage_skills'] },
 ];
 
 // ── Doc access (repo root = one level up from tests/) ─────────────────────────────────────────────

@@ -129,6 +129,14 @@ export const enTranslations: FullTranslationSet = {
       { toolName: 'remove_plan', description: 'Remove a persisted plan from the working-state store; dry-run preview unless confirm=true — for UNFINISHED plans only, completed ones are auto-removed by update_plan_step at final done', parameters: ['planId, confirm (required to remove)'] },
     ],
   },
+  skills: {
+    categoryTitle: '🧩 Skills Tools',
+    tools: [
+      { toolName: 'list_skills', description: 'List all available global skills (name, description, last update); call load_skill to fetch the full instructions of a matching skill', parameters: [] },
+      { toolName: 'load_skill', description: 'Load the full instructions of one skill by its slug name (progressive disclosure — call before following a skill)', parameters: ['name'] },
+      { toolName: 'manage_skills', description: 'Create, update or delete a global skill (SKILL.md); delete requires confirm=true — only on explicit user request', parameters: ['action, name, description (optional), instructions (optional), overwrite (optional), confirm (required for delete)'] },
+    ],
+  },
   contextManagement: {
     categoryTitle: '🧠 Context & Memory Tools',
     tools: [
@@ -260,6 +268,11 @@ export const enTranslations: FullTranslationSet = {
 
     // v2 NEW (not present pre-v2): one-line per-turn answer-language instruction.
     answerLanguageLine: 'Respond to the user in {language}.',
+
+    // Skills catalog (appended per turn by the preprocess wrapper when the skills toggle is on
+    // and at least one global skill exists; per-skill lines are user content, never translated).
+    skillsCatalogHeader: '--- AVAILABLE SKILLS ---',
+    skillsCatalogLead: 'If the current task matches one of the skills below, call load_skill with its name first and follow its instructions:',
   },
 
   // ── UNIFIED LANGUAGE v2 (26.10): settings-panel labels — values copied from config.ts schematics;
@@ -289,6 +302,7 @@ export const enTranslations: FullTranslationSet = {
     refactorCode: { displayName: '🔧 AST Code Refactoring Tools', subtitle: 'Rename, move, extract functions & clean unused imports', hint: 'Enable AST-based code refactoring tools (rename_identifier, move_function, extract_function, unused_import_cleanup).' },
     utility: { displayName: '🛠️ Utility & Maintenance Tools', subtitle: 'Backup, chart generation, markdown preview, line operations', hint: 'Enable utility tools (create_backup, list_backups, restore_backup, delete_backup, cleanup_backups, generate_chart, markdown_preview).' },
     taskPlanning: { displayName: '📋 Task Planning Tools', subtitle: 'Structured multi-step workflow tools', hint: 'Enable create_plan, update_plan_step, and get_plan tools for structured task execution.' },
+    skills: { displayName: '🧩 Skills', subtitle: 'Reusable instruction sets (SKILL.md)', hint: 'Enable global skills: a compact catalog is injected per turn and full instructions are loaded on demand (list_skills, load_skill, manage_skills).' },
     clusterAwareToolOrder: { displayName: '🧭 Cluster-Aware Tool Ordering', subtitle: 'Sort exposed tools by priority tier + module centrality instead of alphabetically.', hint: 'Uses the static ARCHITECTURE.md dependency graph (no fs I/O). Disable to restore legacy alphabetical order.' },
     retrievalLimit: { displayName: '🔢 Retrieval Limit', subtitle: 'Max chunks to return per query', hint: 'Maximum number of relevant document chunks to retrieve for each query.' },
     retrievalAffinityThreshold: { displayName: '🎯 Retrieval Affinity Threshold', subtitle: 'Minimum relevance score (0-1)', hint: 'Chunks below this similarity score will be filtered out. Lower = more results but potentially less relevant.' },

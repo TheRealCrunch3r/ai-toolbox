@@ -108,6 +108,7 @@ const EXPECTED_FIELD_KEYS = [
   'refactorCode',
   'utility',
   'taskPlanning',
+  'skills',
   'clusterAwareToolOrder',
   'retrievalLimit',
   'retrievalAffinityThreshold',
@@ -182,6 +183,7 @@ const EXPECTED_UI_LABEL_KEYS = [
   'refactorCode',
   'utility',
   'taskPlanning',
+  'skills',
   'clusterAwareToolOrder',
   'retrievalLimit',
   'retrievalAffinityThreshold',
@@ -257,6 +259,8 @@ const EXPECTED_RUNTIME_TEXT_KEYS = [
   'attachmentErrorCrossRef',
   'ragContextHeader',
   'answerLanguageLine',
+  'skillsCatalogHeader',
+  'skillsCatalogLead',
 ] as const;
 
 const LOCALE_SETS: Readonly<Record<string, FullTranslationSet>> = {
@@ -352,8 +356,8 @@ describe('UL-v2 step 6 — EN full-schematics byte pin (plain literals vs en-bun
   const fieldsPlain = builtFields(builtPlain);
   const fieldsBaked = builtFields(builtBaked);
 
-  test('field-surface pin: exactly the canonical 67 keys, builder order preserved, no extensions registered', () => {
-    expect(EXPECTED_FIELD_KEYS).toHaveLength(67); // literal pin on THIS list (drift guard, cf. EXPECTED_UI_LABEL_KEYS 59-pin) — Budget-Guard-Arc grew the surface 62→67
+  test('field-surface pin: exactly the canonical 68 keys, builder order preserved, no extensions registered', () => {
+    expect(EXPECTED_FIELD_KEYS).toHaveLength(68); // literal pin on THIS list (drift guard, cf. EXPECTED_UI_LABEL_KEYS 59-pin) — Budget-Guard-Arc grew the surface 62→67; skills added 68 (26.x)
     expect(fieldsPlain.size).toBe(EXPECTED_FIELD_KEYS.length); // Map(67) — size itself is a drift guard
     const plainKeys = [...fieldsPlain.keys()];
     expect(plainKeys).toEqual([...EXPECTED_FIELD_KEYS]);
@@ -553,8 +557,8 @@ describe('UL-v2 step 6 — RuntimeTexts pins (S1–S6 + RAG + answerLanguageLine
 // ─────────────────────────────── uiLabels key-set + parity pins ───────────────────────────────
 
 describe('UL-v2 step 6 — UiLabels key sets & cross-locale structure', () => {
-  test('every locale bundle carries exactly the canonical uiLabels key set (64 fields incl. languageRow — 59 + five budgetGuard keys since 06.11 i18n wiring)', () => {
-    expect(EXPECTED_UI_LABEL_KEYS).toHaveLength(64); // drift guard on THIS list as much as on the bundles
+  test('every locale bundle carries exactly the canonical uiLabels key set (65 fields incl. languageRow — 59 + five budgetGuard keys since 06.11 i18n wiring)', () => {
+    expect(EXPECTED_UI_LABEL_KEYS).toHaveLength(65); // drift guard on THIS list as much as on the bundles
     for (const set of Object.values(LOCALE_SETS)) {
       const keys = Object.keys(set.uiLabels).sort();
       expect(keys).toEqual([...EXPECTED_UI_LABEL_KEYS].sort());

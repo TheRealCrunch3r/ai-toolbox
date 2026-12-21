@@ -50,6 +50,9 @@ export const ConfigSchema = z.object({
   // ── 📋 TASK PLANNING TOOLS ───────────────────────────────────────
   taskPlanning: z.boolean().default(true).describe('Enable structured multi-step workflow tools (create_plan, update_plan_step, get_plan)'),
 
+  // ── 🧩 SKILLS (global SKILL.md folders, progressive disclosure) ─────────
+  skills: z.boolean().default(true).describe('Enable global skills (SKILL.md folders): per-turn catalog injection plus list_skills, load_skill, manage_skills tools'),
+
   // ── 🧭 TOOL ORDERING (cluster-aware, wired 18.09) ───────────────────────
 
   clusterAwareToolOrder: z.boolean().default(true).describe('Sort exposed tools by priority tier + module centrality instead of alphabetically'),
@@ -340,6 +343,8 @@ stateMaxSize: 262144,
 
   taskPlanning: true,
 
+  skills: true,
+
   clusterAwareToolOrder: true,
 
 };
@@ -572,6 +577,19 @@ export function buildConfigSchematics(ui?: UiLabels, summaryModelOptions?: Array
     hint: ui?.taskPlanning.hint ?? 'Enable create_plan, update_plan_step, and get_plan tools for structured task execution.',
 
   }, DEFAULT_CONFIG.taskPlanning)
+
+
+  // ── 🧩 SKILLS (global SKILL.md folders) ───────────────────────────
+
+  .field('skills', 'boolean', {
+
+    displayName: ui?.skills.displayName ?? '🧩 Skills',
+
+    subtitle: ui?.skills.subtitle ?? 'Reusable instruction sets (SKILL.md)',
+
+    hint: ui?.skills.hint ?? 'Enable global skills: a compact catalog is injected per turn and full instructions are loaded on demand (list_skills, load_skill, manage_skills).',
+
+  }, DEFAULT_CONFIG.skills)
 
   // ── 🧭 CLUSTER-AWARE TOOL ORDERING (18.09) ───────────────────────
 
