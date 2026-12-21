@@ -44,6 +44,7 @@ interface FRAResult {
     aborted?: boolean;
     scanTruncated?: boolean;
     filesScanned?: number;
+    unexaminedCandidateCount?: number;
     searchRoot?: string;
     message: string;
   };
@@ -188,5 +189,63 @@ describe('find_replace_all discovery (bug report: zero matches for content that 
     expect(result.data!.scanTruncated).toBe(false);
     expect(result.data!.filesScanned).toBe(3);
     expect(result.data!.message).toContain('Dry run complete');
+  });
+
+  // ---- Bug report: find_replace_all-truncated-20-file-cap.md (21.12.2026) ----
+  // max_files must bound CANDIDATE files (extension-matching, within
+  // max_file_size) — extension-mismatched / oversized files never consume budget.
+  test('extension-mismatched files do not consume the max_files budget', async () => {
+    const budgetDir = path.join(testDir, 'budget');
+    await fs.mkdir(budgetDir, { recursive: true });
+    for (let i = 0; i < 30; i++) {
+      await fs.writeFile(path.join(budgetDir, `noise${String(i).padStart(2, '0')}.txt`), 'noise\n');
+    }
+    await fs.writeFile(path.join(budgetDir, 'target.md'), 'needle BUDGET_NEEDLE here\n');
+    const result = await getTool().implementation({
+      directory: budgetDir,
+      pattern: 'BUDGET_NEEDLE',
+      dry_run: true,
+      file_extensions: ['md'],
+      max_files: 2,
+    }) as unknown as FRAResult;
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data!.totalMatches).toBe(1);
+    expect(result.data!.filesScanned).toBe(1);
+    expect(result.data!.scanTruncated).toBe(false);
+  });
+
+  test('default max_file_size covers a >100KB file (ARCHITECTURE.md shape)', async () => {
+    const bigDir = path.join(testDir, 'bigfile');
+    await fs.mkdir(bigDir, { recursive: true });
+    await fs.writeFile(path.join(bigDir, 'ARCHITECTURE.md'), 'x'.repeat(120_000) + '\nBIGFILE_NEEDLE\n');
+    const result = await getTool().implementation({
+      directory: bigDir,
+      pattern: 'BIGFILE_NEEDLE',
+      dry_run: true,
+    }) as unknown as FRAResult;
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data!.totalMatches).toBe(1);
+    expect(result.data!.files.map(f => f.file.replace(/\\/g, '/'))).toContain('ARCHITECTURE.md');
+    expect(result.data!.skipped.some(s => s.file.endsWith('ARCHITECTURE.md'))).toBe(false);
+  });
+
+  test('truncated run reports unexaminedCandidateCount (filesScanned vs cap + unexamined)', async () => {
+    const truncDir = path.join(testDir, 'trunc');
+    const result = await getTool().implementation({
+      directory: truncDir,
+      pattern: 'COMPACT_NEEDLE',
+      dry_run: true,
+      max_files: 10,
+    }) as unknown as FRAResult;
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data!.scanTruncated).toBe(true);
+    expect(result.data!.filesScanned).toBe(10);
+    expect(result.data!.unexaminedCandidateCount).toBe(20);
   });
 });

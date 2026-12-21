@@ -2797,7 +2797,7 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
   // find_replace_all tool — Multi-file search & replace with regex, dry-run support, and safety guards
   tools.push(tool({
     name: 'find_replace_all',
-    description: 'Search and replace text across multiple files in a directory using regex. Supports dry-run mode and safety confirmations. The walk prunes node_modules/.git/dist and other heavy dirs (same set as ripgrep). When the max_files budget cuts the walk short, the response reports scanTruncated/filesScanned/searchRoot — a budget-cut scan never masquerades as a complete zero-match result.',
+    description: 'Search and replace text across multiple files in a directory using regex. Supports dry-run mode and safety confirmations. The walk prunes node_modules/.git/dist and other heavy dirs (same set as ripgrep). max_files bounds candidate files only (extension-matching and within max_file_size); non-candidates spend no budget. When the max_files budget cuts the walk short, the response reports scanTruncated/filesScanned/unexaminedCandidateCount/searchRoot — a budget-cut scan never masquerades as a complete zero-match result.',
     parameters: {
       directory: z.string().optional().describe('The directory to search in (defaults to current working directory)'),
       pattern: z.string().describe('Regex pattern to search for'),
@@ -2806,12 +2806,12 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
       confirm: z.boolean().optional().default(false).describe('Explicitly confirm file modifications. Required if dry_run is false'),
       backup: z.boolean().optional().default(true).describe('Create .bak backup before modification. Default: true'),
       file_extensions: z.array(z.string()).optional().describe('Optional file extensions to filter (e.g., ["ts", "js", "md"]; a leading dot is accepted and normalized: ".md" ≡ "md")'),
-      max_files: z.number().int().min(1).max(1000).optional().default(100).describe('Maximum number of files to process'),
-      max_file_size: z.number().int().min(1024).default(100_000).describe('Maximum file size in bytes to process (default: 100KB)'),
+      max_files: z.number().int().min(1).max(1000).optional().default(100).describe('Maximum number of candidate files (matching file_extensions and within max_file_size) to process. Extension-mismatched and oversized files do not consume this budget.'),
+      max_file_size: z.number().int().min(1024).default(1_000_000).describe('Maximum file size in bytes to process (default: 1MB)'),
       max_depth: z.number().int().min(1).max(50).optional().default(10).describe('Maximum directory depth to search (default: 10, prevents infinite recursion)'),
       max_lines: z.number().int().min(100).optional().default(MAX_LINES_PER_FILE).describe(`Max lines per file to process (default ${MAX_LINES_PER_FILE}). Files with more lines are reported in "skipped", not processed silently.`),
     },
-    implementation: async ({ directory, pattern, replacement, dry_run = true, confirm = false, backup = true, file_extensions, max_files = 100, max_file_size = 100_000, max_depth = 10, max_lines = MAX_LINES_PER_FILE }) => {
+    implementation: async ({ directory, pattern, replacement, dry_run = true, confirm = false, backup = true, file_extensions, max_files = 100, max_file_size = 1_000_000, max_depth = 10, max_lines = MAX_LINES_PER_FILE }) => {
       try {
         // Safety: dry_run defaults to true. Modifications require explicit confirm: true.
         if (!dry_run && !confirm) {
@@ -2844,9 +2844,12 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
         let totalMatches = 0;
         // 16.12 MEDIUM-FIX (F5): max_files must bound the SCAN, not just matches. filesProcessed is only pushed
         // under matchCount > 0, so non-matching files were walked/stat'ed/read in full regardless of max_files.
-        // filesScanned counts EVERY file examined (before the extension/size filters) and gates the walk;
-        // filesProcessed stays purely for reporting.
+        // 21.12 FIX: max_files now bounds CANDIDATE files (extension-matching, within max_file_size);
+        // extension-mismatched / oversized files are enumerated in phase 1 but spend no budget.
+        // filesScanned counts candidates actually read; filesProcessed stays purely for reporting.
         let filesScanned = 0;
+        const candidateFiles: string[] = [];
+        let unexaminedCandidateCount = 0;
         // DISCOVERY-FIX (20.12, bug report find_replace_all-zero-matches.md): the max_files gate used to cut
         // the walk SILENTLY — a budget-exhausted scan was indistinguishable from a complete zero-match scan
         // (false green: "Dry run complete" / "Changes applied successfully." with totalMatches: 0). These two
@@ -2877,133 +2880,118 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
           return false;
         }
 
-        async function walkDir(dirPath: string, currentDepth: number = 0): Promise<void> {
-          // DEPTH LIMIT ENFORCEMENT — prevent infinite recursion
+        // 21.12 FIX (bug report find_replace_all-truncated-20-file-cap.md): TWO-PHASE walk.
+        // Phase 1 enumerates CANDIDATE files only — extension-matching and within
+        // max_file_size — and spends NO max_files budget. Phase 2 then processes at
+        // most max_files candidates. Extension-mismatched / oversized files used to
+        // consume the budget (filesScanned++ ran before the filters), so a first-N
+        // readdir-order walk silently missed real targets. Non-matching candidates
+        // still count against the budget — max_files bounds the scan, not just matches.
+        async function collectCandidates(dirPath: string, currentDepth: number = 0): Promise<void> {
           if (currentDepth > max_depth) return;
-
-          // 16.12 F5: gate on SCANNED files (every examined file), not just matching ones
-          // DISCOVERY-FIX: flag the cut — silent truncation was half of the report's false-green.
-          if (filesScanned >= max_files) { scanCutShort = true; return; }
-
-          // ABORT/CAP CHECK — shared guard (single source of truth for the whole scan, see createGrepGuard above)
           if (guard.signal.aborted) return;
 
           let entries: _fs.Dirent[];
           try {
             entries = await fs.readdir(dirPath, { withFileTypes: true });
           } catch {
-            // DISCOVERY-FIX: a missing/unreadable ROOT must fail loudly after the walk — swallowing it
-            // here produced the report's other false-green shape (0 matches reported as success).
             if (currentDepth === 0) rootReadErrors.push(dirPath);
             return;
           }
 
           for (const entry of entries) {
-            if (filesScanned >= max_files) { scanCutShort = true; return; }
-            
+            if (guard.signal.aborted) return;
             const fullPath = path.join(dirPath, entry.name);
-            
-            if (entry.isDirectory()) {
-              // DISCOVERY-FIX (bug report find_replace_all-zero-matches.md): prune VCS/dependency/build
-              // directories — same house set as the ripgrep tool (DEFAULT_EXCLUDED_DIRS). Without this,
-              // .git/node_modules internals consumed the ENTIRE max_files budget before any content file
-              // was read (a .git alone holds 100+ objects), so the tool reported 0 matches for content
-              // that provably exists.
-              if (DEFAULT_EXCLUDED_DIRS.has(entry.name.toLowerCase())) continue;
-              await walkDir(fullPath, currentDepth + 1);
-            } else if (entry.isFile()) {
-              // 16.12 F5: count every examined file BEFORE the extension/size filters consume budget
-              filesScanned++;
-              // Extension filter (DISCOVERY-FIX: wantedExts pre-normalizes leading dots — ".md" ≡ "md")
-              const ext = path.extname(entry.name).replace('.', '').toLowerCase();
-              if (wantedExts && !wantedExts.includes(ext)) {
-                continue;
-              }
 
-              // Size limit
+            if (entry.isDirectory()) {
+              if (DEFAULT_EXCLUDED_DIRS.has(entry.name.toLowerCase())) continue;
+              await collectCandidates(fullPath, currentDepth + 1);
+            } else if (entry.isFile()) {
+              const ext = path.extname(entry.name).replace('.', '').toLowerCase();
+              if (wantedExts && !wantedExts.includes(ext)) continue;
               let stats: _fs.Stats;
-              try {
-                stats = await fs.stat(fullPath);
-              } catch {
-                continue;
-              }
+              try { stats = await fs.stat(fullPath); } catch { continue; }
               if (stats.size > max_file_size) {
                 filesSkipped.push({ file: path.relative(targetDir, fullPath), reason: `exceeds max_file_size (${stats.size} bytes > ${max_file_size} bytes) — re-run with a higher max_file_size to include it` });
                 continue;
               }
-
-              // Binary check
-              const buffer = await fs.readFile(fullPath);
-              const checkBuffer = buffer.subarray(0, Math.min(buffer.length, 8192));
-              if (checkBuffer.includes(0)) {
-                filesSkipped.push({ file: path.relative(targetDir, fullPath), reason: 'binary file — search skipped to prevent corruption or hangs' });
-                continue;
-              }
-
-              const content = buffer.toString('utf-8');
-
-              // CRITICAL FIX: Limit per-file processing to prevent catastrophic backtracking.
-              // FIX-G3b (22.08.2026): cap is now configurable via max_lines (default MAX_LINES_PER_FILE) — same contract as grep_files
-              const fileLines = content.split('\n');
-              if (fileLines.length > max_lines) {
-                filesSkipped.push({ file: path.relative(targetDir, fullPath), reason: `exceeds ${max_lines} line limit (${fileLines.length} lines — per-file safety cap to prevent catastrophic regex backtracking)` });
-                continue;
-              }
-
-              // FIX-HANG-F2: gate BEFORE the whole-file .match() — a single spinning call can block the event
-              // loop (and with it every timer) for minutes. The pre-call wall-clock check is the binding defense.
-              if (abortIfDeadlineExceeded(`before .match() on ${path.relative(targetDir, fullPath)}`)) return;
-
-              // Count matches
-              const matches = content.match(regex);
-              const matchCount = matches ? matches.length : 0;
-              
-              if (matchCount > 0) {
-                totalMatches += matchCount;
-                filesProcessed.push({ file: path.relative(targetDir, fullPath), matches: matchCount });
-                
-                // If not dry run, perform replacement
-                if (!dry_run) {
-                  // FIX-HANG-F2: gate BEFORE the whole-file .replace() (same unpreemptible-segment hazard as .match()).
-                  if (abortIfDeadlineExceeded(`before .replace() on ${path.relative(targetDir, fullPath)}`)) return;
-                  const newContent = content.replace(regex, replacement);
-                  
-                  // Backup
-                  let backupPath: string | null = null;
-                  if (backup) {
-                    backupPath = fullPath + '.bak';
-                    try { await fs.copyFile(fullPath, backupPath); } catch (e: unknown) {
-                      throw new Error(`Failed to create backup at ${backupPath}: ${(e as Error).message}`);
-                    }
-                  }
-
-                  // Atomic write
-                  try { await atomicWriteFile(fullPath, newContent); } catch (err) {
-                    if (backupPath) { try { await fs.copyFile(backupPath, fullPath); } catch {} };
-                    throw new Error(`Failed to save file: ${(err as Error).message}`);
-                  }
-
-                  if (backupPath) {
-                    try { await fs.unlink(backupPath); } catch {}
-                  }
-                }
-              }
+              candidateFiles.push(fullPath);
             }
           }
         }
 
-        // SCAN AWAIT + DISARM (FIX-DEBLOAT 04.09): no backstop race — the shared guard's single cap timer settles this
-        // call at FIND_REPLACE_ALL_MAX_RUN_MS with whatever partial results exist, and disarm() in finally releases it on
-        // EVERY completion path (healthy, aborted or thrown) so no stray timer can fire after the return.
         try {
-          await walkDir(targetDir);
+          await collectCandidates(targetDir);
+          if (candidateFiles.length > max_files) {
+            scanCutShort = true;
+            unexaminedCandidateCount = candidateFiles.length - max_files;
+          }
+          for (const fullPath of candidateFiles.slice(0, max_files)) {
+            filesScanned++;
+            // Binary check
+            const buffer = await fs.readFile(fullPath);
+            const checkBuffer = buffer.subarray(0, Math.min(buffer.length, 8192));
+            if (checkBuffer.includes(0)) {
+              filesSkipped.push({ file: path.relative(targetDir, fullPath), reason: 'binary file — search skipped to prevent corruption or hangs' });
+              continue;
+            }
+
+            const content = buffer.toString('utf-8');
+
+            // CRITICAL FIX: Limit per-file processing to prevent catastrophic backtracking.
+            // FIX-G3b (22.08.2026): cap is now configurable via max_lines (default MAX_LINES_PER_FILE) — same contract as grep_files
+            const fileLines = content.split('\n');
+            if (fileLines.length > max_lines) {
+              filesSkipped.push({ file: path.relative(targetDir, fullPath), reason: `exceeds ${max_lines} line limit (${fileLines.length} lines — per-file safety cap to prevent catastrophic regex backtracking)` });
+              continue;
+            }
+
+            // FIX-HANG-F2: gate BEFORE the whole-file .match() — a single spinning call can block the event
+            // loop (and with it every timer) for minutes. The pre-call wall-clock check is the binding defense.
+            if (abortIfDeadlineExceeded(`before .match() on ${path.relative(targetDir, fullPath)}`)) break;
+
+            // Count matches
+            const matches = content.match(regex);
+            const matchCount = matches ? matches.length : 0;
+            
+            if (matchCount > 0) {
+              totalMatches += matchCount;
+              filesProcessed.push({ file: path.relative(targetDir, fullPath), matches: matchCount });
+              
+              // If not dry run, perform replacement
+              if (!dry_run) {
+                // FIX-HANG-F2: gate BEFORE the whole-file .replace() (same unpreemptible-segment hazard as .match()).
+                if (abortIfDeadlineExceeded(`before .replace() on ${path.relative(targetDir, fullPath)}`)) break;
+                const newContent = content.replace(regex, replacement);
+                
+                // Backup
+                let backupPath: string | null = null;
+                if (backup) {
+                  backupPath = fullPath + '.bak';
+                  try { await fs.copyFile(fullPath, backupPath); } catch (e: unknown) {
+                    throw new Error(`Failed to create backup at ${backupPath}: ${(e as Error).message}`);
+                  }
+                }
+
+                // Atomic write
+                try { await atomicWriteFile(fullPath, newContent); } catch (err) {
+                  if (backupPath) { try { await fs.copyFile(backupPath, fullPath); } catch {} };
+                  throw new Error(`Failed to save file: ${(err as Error).message}`);
+                }
+
+                if (backupPath) {
+                  try { await fs.unlink(backupPath); } catch {}
+                }
+              }
+            }
+          }
         } catch (err) {
           guard.disarm();
-          if (!guard.signal.aborted) return handleError(err); // genuine error → previous behavior preserved
-          // Aborted mid-apply: NOT a hard failure — report the partial state below so the caller knows exactly what was modified.
+          if (!guard.signal.aborted) return handleError(err);
         } finally {
           guard.disarm();
         }
+
 
         const aborted = guard.signal.aborted;
 
@@ -3028,12 +3016,13 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
               searchRoot: targetDir,
               filesScanned,
               scanTruncated: scanCutShort,
+              unexaminedCandidateCount,
               // FIX-DEBLOAT: surface cooperative aborts on the SUCCESS path too — otherwise a cap-trimmed scan is indistinguishable from a normal completion.
               ...(aborted && { aborted: true }),
               ...(aborted
                 ? { message: `Dry run cut short at ${FIND_REPLACE_ALL_MAX_RUN_MS}ms deadline (partial results). Re-run with narrower scope or higher limits for full coverage.` }
                 : scanCutShort
-                  ? { message: `Dry run PARTIAL — the walk was cut short by the max_files budget (${filesScanned} file(s) examined, cap ${max_files}; VCS/dependency/build dirs pruned). Results are INCOMPLETE: raise max_files or narrow the directory for full coverage.` }
+                  ? { message: `Dry run PARTIAL — the walk was cut short by the max_files budget (${filesScanned} file(s) examined, cap ${max_files}, ${unexaminedCandidateCount} candidate file(s) unexamined; VCS/dependency/build dirs pruned). Results are INCOMPLETE: raise max_files or narrow the directory for full coverage.` }
                   : { message: 'Dry run complete. Set dry_run: false and confirm: true to apply changes.' }),
             },
           };
@@ -3051,13 +3040,14 @@ Pattern handling: mode "regex" compiles via Rust regex first; if compilation fai
             searchRoot: targetDir,
             filesScanned,
             scanTruncated: scanCutShort,
+            unexaminedCandidateCount,
             // FIX-DEBLOAT: surface cooperative aborts on the SUCCESS path too. In apply mode this doubles as a
             // mid-batch safety report — files listed above were modified; files after the cut point were NOT touched.
             ...(aborted && { aborted: true }),
             ...(aborted
               ? { message: `Changes applied to ${filesProcessed.length} file(s) BEFORE the scan was cut short by the ${FIND_REPLACE_ALL_MAX_RUN_MS}ms deadline (partial results). Remaining files in scope were NOT modified — re-run with narrower scope or higher limits for full coverage.` }
               : scanCutShort
-                ? { message: `Changes applied to ${filesProcessed.length} file(s), but the walk was cut short by the max_files budget (${filesScanned} file(s) examined, cap ${max_files}) — PARTIAL: files beyond the cut point were NOT searched or modified. Raise max_files or narrow the directory for full coverage.` }
+                ? { message: `Changes applied to ${filesProcessed.length} file(s), but the walk was cut short by the max_files budget (${filesScanned} file(s) examined, cap ${max_files}, ${unexaminedCandidateCount} candidate file(s) unexamined) — PARTIAL: files beyond the cut point were NOT searched or modified. Raise max_files or narrow the directory for full coverage.` }
                 : { message: 'Changes applied successfully.' }),
           },
         };
