@@ -1,8 +1,8 @@
 <div align="center">
 <a href="README.md">English</a> · <b>Deutsch</b> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — All-in-One autonomes KI-Agenten- & Tool-Plugin für lokale LLMs in LM Studio</h1><hr/>
-<b>120 Tools. Ein Plugin. Keine Cloud nötig.</b> Das vollständigste LM-Studio-Hub-Plugin — macht jedes lokale Modell zu einem fähigen, selbstverwaltenden AI-Agenten.<br/>Selbstverwaltender Kontext hält Marathon-Sessions am Leben · ein Plugin, kein Glue-Code, standardmäßig vollständig offline.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.29-2f80ed?style=plastic" alt="version v1.9.29"/></a> <a href="#the-tool-arsenal-120-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-120%20ready--made-7c3aed?style=plastic" alt="tools 120 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-126%20suites%20%C2%B7%201788%20green-3fb950?style=plastic" alt="tests 126 Suiten · 1788 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<b>123 Tools. Ein Plugin. Keine Cloud nötig.</b> Das vollständigste LM-Studio-Hub-Plugin — macht jedes lokale Modell zu einem fähigen, selbstverwaltenden AI-Agenten.<br/>Selbstverwaltender Kontext hält Marathon-Sessions am Leben · ein Plugin, kein Glue-Code, standardmäßig vollständig offline.
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#the-tool-arsenal-120-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-123%20ready--made-7c3aed?style=plastic" alt="tools 123 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-127%20suites%20%C2%B7%201828%20green-3fb950?style=plastic" alt="tests 127 Suiten · 1828 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -14,9 +14,9 @@
 
 **KI-Agenten-Toolkit für LM Studio** — 120 lokale LLM-Tools: Dateibearbeitung, Codebase-Suche, RAG, Browser-Automatisierung, Git & GitHub.
 
-**120 Tools. Ein Plugin. Keine Cloud nötig.** Das vollständigste Plugin im LM Studio Hub — verwandelt jedes lokale Modell in einen fähigen, selbstverwaltenden KI-Agenten mit sicherer Dateibearbeitung, hang-sicherer Codebase-Suche, Hintergrund-Builds, headloser Browser-Automatisierung, Git- & GitHub-Workflows, OCR, Chart-Erstellung und semantischem RAG; **selbstverwaltender Kontext** hält Marathon-Sitzungen am Leben. Ein Plugin, null Klebcode, standardmäßig vollständig offline.
+**123 Tools. Ein Plugin. Keine Cloud nötig.** Das vollständigste Plugin im LM Studio Hub — verwandelt jedes lokale Modell in einen fähigen, selbstverwaltenden KI-Agenten mit sicherer Dateibearbeitung, hang-sicherer Codebase-Suche, Hintergrund-Builds, headloser Browser-Automatisierung, Git- & GitHub-Workflows, OCR, Chart-Erstellung und semantischem RAG; **selbstverwaltender Kontext** hält Marathon-Sitzungen am Leben. Ein Plugin, null Klebcode, standardmäßig vollständig offline.
 
-> `v1.9.29` · `120 fertige Tools` · `1788 Tests grün (126 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
+> `v1.9.30` · `123 fertige Tools` · `1828 Tests grün (127 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
 
 > ⚠️ **Übersetzung** — Deutsche Fassung von [README.md](README.md). Englisch ist die maßgebliche Version (canonical); bei Abweichungen gilt README.md. Diese Datei bei Änderungen am Original mit synchronisieren.
 
@@ -24,7 +24,7 @@
 
 ## Inhalt
 
-[Warum AI Toolbox (im Vergleich zu anderen Plugins)] · [Direktvergleich] · [Funktionen im Überblick] · [Schnellstart (2 Minuten)] · [Konfiguration & Tool-Umschalter — volle Kontrolle, null Code] · [Sicherheitslage — gebaut wie es wichtig ist] · [Architektur für Neugierige] · [Waffenkammer: 120 Tools] · [Release-Highlights — vollständiger Verlauf → CHANGELOG_v5.md — aktiv; v1–v4 in docs/history/]
+[Warum AI Toolbox (im Vergleich zu anderen Plugins)] · [Direktvergleich] · [Funktionen im Überblick] · [Schnellstart (2 Minuten)] · [Konfiguration & Tool-Umschalter — volle Kontrolle, null Code] · [Sicherheitslage — gebaut wie es wichtig ist] · [Architektur für Neugierige] · [Waffenkammer: 123 Tools] · [Release-Highlights — vollständiger Verlauf → CHANGELOG_v5.md — aktiv; v1–v4 in docs/history/]
 
 *Verzeichnisliste ohne Ankerlinks; die Sektionstitel entsprechen den Überschriften weiter unten.*
 
@@ -39,7 +39,7 @@
 |---|---|---|
 | 🧠 **Selbstverwaltender Kontext** (`AutoTracker` + `ContextGuard`) | Token-Schwellen feuern *mitten in der Tool-Kette* (75 % / 90 %), fassen das Gespräch automatisch zusammen und komprimieren es vor dem Overflow — lange Agenten-Sitzungen funktionieren weiter statt zu sterben. Projekt-Keyword-Erkennung in der Prompt-Pipeline. | ⭐ Dedizierte Kontext-Kompressoren existieren inzwischen (z. B. `rootmonster/context-compressor`: schwellengetrieben, mitten in der Aufgabe) — dieses ist in dasselbe Plugin wie der Memory-Tracker eingebaut und feuert mitten in der Tool-Kette |
 | 🌐 **Projektübergreifender Speicher** (`switch_context`, Projekt-Registry) | Rufen Sie ab, was *ein anderes* registriertes Projekt letzte Woche entschieden hat. Recency×Frequency-Scoring, TTL-Pflege, wechseln erst nach Bestätigung (Step 0.7). | ⭐ **In keinem unabhängigen geprüften Plugin vorhanden** |
-| 🏷️ **Konfidenz-getaggte Ergebnisse + cluster-bewusste Tool-Auswahl** (`confidenceTypes`, `toolPriority`) | Jedes automatisch erfasste Faktum wird EXTRACTED vs INFERRED vs AMBIGUOUS gelabelt — so trennen Sie, was der Agent *weiß*, von dem, was er ratet; und wenn 120 Tools um einen Zug konkurrieren, hält cluster-bewusste Priorität die richtigen unter Grammatik-Limits in Reichweite. | ⭐ Numerische Konfidenz gibt es anderswo (z. B. die `persistent-memory`-Linie) — das kategoriale EXTRACTED/INFERRED/AMBIGUOUS-Tagging plus cluster-bewusste Auswahl wurde in unabhängigen Listings nicht gefunden |
+| 🏷️ **Konfidenz-getaggte Ergebnisse + cluster-bewusste Tool-Auswahl** (`confidenceTypes`, `toolPriority`) | Jedes automatisch erfasste Faktum wird EXTRACTED vs INFERRED vs AMBIGUOUS gelabelt — so trennen Sie, was der Agent *weiß*, von dem, was er ratet; und wenn 123 Tools um einen Zug konkurrieren, hält cluster-bewusste Priorität die richtigen unter Grammatik-Limits in Reichweite. | ⭐ Numerische Konfidenz gibt es anderswo (z. B. die `persistent-memory`-Linie) — das kategoriale EXTRACTED/INFERRED/AMBIGUOUS-Tagging plus cluster-bewusste Auswahl wurde in unabhängigen Listings nicht gefunden |
 | 🧬 **AST-basiertes Refactoring** (`refactor_code`) | Rename / move-function / extract-function / Dead-Import-Cleanup — syntaksichere AST-Transformationen mit **automatischem Rollback bei Fehlschlag**, kein Regex-Text-Hacking. | ⭐ Kein unabhängiges AST-Refactoring-Plugin gefunden — jedes AST-Ergebnis war ein Fork von AI Toolbox oder von Beledarians Tools (z. B. `puppytucker/lm-studio-toolbox` `rename_symbol`) |
 | 🔍 **Suche, die nicht hängen kann** (`ripgrep`, `find_replace_all`) | Natives ripgrep in einem isolierten Worker außerhalb des Host-Threads mit 3-s-Wallclock-Überwachungszeit; Rust-Dialekt-Regexps demoten automatisch zu Fixstrings und verraten das via `pattern_mode`; Dry-Run-Multifilen-Ersetzung. | 🛡️ Worker-isoliert + Watchdog — kein unabhängiger Konkurrent mit vergleichbarer Hang-Sicherung gefunden |
 | 💾 **Sichere Dateibearbeitung** (`replace_text_in_file`, `line_operations`) | `.bak`-Backup bei jeder Bearbeitung, muster-verankerte Einfügungen, Zeilen-Fingerprint-Verifikation, MD5-Integritätscheck nach dem Schreiben. Jede Datei in einem Aufruf wiederherstellen (`restore_from_bak`). | 🛡️ **3-Schicht-Gewährleistung** gegen Korruption durch veraltete Zeilennummern — das `.bak`-System wurde nur auf AI-Toolbox-Listings gefunden |
@@ -62,7 +62,7 @@ Der nächstliegende direkte Wettbewerber im Hub: gleiche Aufgabe (Tools für lok
 | **Dokument-RAG** | ✅ Lokaler Vektorindex über PDF / DOCX / XLSX, Seitenebenen-Provenienz | ⚠️ `rag_local_files` deckt Workspace-Dateien ab, keine Dokument-Ingestion | 🟢 **Sieg** |
 | **Bilder & Data-Viz** | ✅ OCR, Bild-Metadaten + Vergleich, Chart-Erstellung | ❌ Kein unabhängiges Data-Viz-Plugin gefunden | 🟢 **Sieg** |
 | **Sichere Schreibvorgänge** | ✅ `.bak` bei jeder Bearbeitung, Rollback bei Fehlschlag | ⚠️ Kein `.bak`-Guardrail in ihren Listings gefunden | 🟢 **Sieg** |
-| **Tool-Breite** | ✅ 120 Tools, gestützt durch 1788 bestandene Tests in 126 Suiten | ⚠️ ~30 Tools in seiner aktuellen README-Tool-Liste | 🟢 **Sieg** in Breite — eine kleinere Oberfläche kann aber besser zu Ihnen passen |
+| **Tool-Breite** | ✅ 123 Tools, gestützt durch 1828 bestandene Tests in 127 Suiten | ⚠️ ~30 Tools in seiner aktuellen README-Tool-Liste | 🟢 **Sieg** in Breite — eine kleinere Oberfläche kann aber besser zu Ihnen passen |
 | **Hintergrundbefehle** | ✅ Dediziertes Start-/Monitor-/Cancel-Trio | ✅ `execute_command (Background)` nativ | 🟡 **Unentschieden** — ihres ist für Einmalaufgaben einfacher |
 | **Browser-Automatisierung** | ✅ Persistente Puppeteer-Sessions | ✅ Persistente Puppeteer-Sessions (`browser_session_open` / `control` / `close`) | 🟡 **Unentschieden** |
 | **Workspace-File-RAG** | ⚠️ Dokumentfokussiert (PDF / DOCX / XLSX) + Web | ✅ `rag_local_files` für Workspace-Dateien | 🔴 **Verlust** — ihre Nische |
@@ -116,12 +116,12 @@ Charts aus Rohdaten gerendert zu Bilddateien (Balken/Linie/Kreis/Donut/Streuung/
 1. **Installieren** — Ordner ablegen, Plugin in den LM Studio-Einstellungen aktivieren
 2. **Umschalter** — die gewünschten Tool-Kategorien einschalten (Execution & Browser sind aus Designgründen deaktiviert)
 3. *(Optional)* `gh auth login` einmal im Terminal, um GitHub-Remote-Tools freizuschalten
-4. **Chatten** — Ihr Agent hat jetzt **120 Tools** in Reichweite, genau so gated wie konfiguriert
+4. **Chatten** — Ihr Agent hat jetzt **123 Tools** in Reichweite, genau so gated wie konfiguriert
 
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 126 Suiten / 1788 tests green (v1.9.29)
+npm test                        # full suite: 127 Suiten / 1828 tests green (v1.9.30)
 ```
 
 ---
@@ -155,18 +155,18 @@ Tiefenblick → [ARCHITECTURE.md](ARCHITECTURE.md) · Entwickler-Guide in dieser
 
 ---
 
-## Die Waffenkammer: 120 Tools über alle Familien, alles zum Umschalten
+## Die Waffenkammer: 123 Tools über alle Familien, alles zum Umschalten
 
 Ein Plugin ersetzt eine ganze Regalwand. Hier ist jede Familie, was sie abdeckt und ihr Standardzustand:
 
 | Familie | Anzahl | Was es Ihrem Agenten gibt | Default |
 |---|---|---|---|
-| 📁 **Dateisystem** | 24 | Lesen/Schreiben/Bearbeiten/Suchen — pfadvalidiert, gesichert, Chunked-Reads auf riesigen Dateien, Diffs, Projektbäume, worker-isolierte `ripgrep`-Suche (3-s-Überwachung) + strukturiertes Inhalts-Scanning (`pattern_scan`) + Zeilenoperationen mit Fingerprint-Guards (`line_operations`, eingefaltet 23.09 Q6) + byte-exaktes Unified-/Binary-Patching (`apply_patch`, 07.11) | ✅ |
+| 📁 **Dateisystem** | 25 | Lesen/Schreiben/Bearbeiten/Suchen — pfadvalidiert, gesichert, Chunked-Reads auf riesigen Dateien, Diffs, Projektbäume, worker-isolierte `ripgrep`-Suche (3-s-Überwachung) + strukturiertes Inhalts-Scanning (`pattern_scan`) + Zeilenoperationen mit Fingerprint-Guards (`line_operations`, eingefaltet 23.09 Q6) + byte-exaktes Unified-/Binary-Patching (`apply_patch`, 07.11) | ✅ |
 | 🧬 **Refactoring & Recode-Engine** | `refactor_code` + Regeln | AST-Rename · move-function · extract · Dead-Import-Cleanup — plus eine anpassbare Regel-Engine (Dead-Code-Hinweise, Typinferenz, Async-Modernizer) mit Dry-Run-Diffs | ✅ |
 | 🔍 **Textverarbeitung** | 3 | Regex-Transformationen (`sed`-Klasse), strukturierte Extraktion (`awk`-Klasse), sofortige Markdown-Tabellen (Zeilenoperationen nach Dateisystem verschoben, 23.09 Q6) | ✅ |
 | 📋 **Aufgabenplanung** | 4 | Ziel- + Schritt-Pläne durch eine echte Zustandsmaschine mit Live-Abschlussmetriken — blockierte Schritte retry sauber · bestätigungsgated `remove_plan` + Auto-Removed bei natürlicher Vollendung (05.10) | ✅ |
-| ⚡ **Execution** | 5 | JS & Python mit Text-Blockliste (eval/require/child_process-Muster blockiert; keine Sicherheits-Sandbox) · volle Shell & natives Terminal (opt-in) · **führt die Test-Suite Ihres Projekts aus** (expliziter Runner: `jest` / `pytest` / `go-test`, Timeout-Schutz) | gemischt |
-| 🧠 **Kontext & Speicher** | 22 | Auto-Zusammenfassung, typisierter Speicher mit TTL-Pflege & Heuristik-Recall, Ereignis-Tracking — **plus projektübergreifend**: Projekte registrieren/suchen/wechseln, Session-Index-Browser + Ein-Aufruf-read-only-Resume-Bootstrap (`restore_session_context`, 25.09) | ✅ |
+| ⚡ **Execution** | 6 | JS & Python mit Text-Blockliste (eval/require/child_process-Muster blockiert; keine Sicherheits-Sandbox) · volle Shell & natives Terminal (opt-in) · **führt die Test-Suite Ihres Projekts aus** (expliziter Runner: `jest` / `pytest` / `go-test`, Timeout-Schutz) | gemischt |
+| 🧠 **Kontext & Speicher** | 23 | Auto-Zusammenfassung, typisierter Speicher mit TTL-Pflege & Heuristik-Recall, Ereignis-Tracking — **plus projektübergreifend**: Projekte registrieren/suchen/wechseln, Session-Index-Browser + Ein-Aufruf-read-only-Resume-Bootstrap (`restore_session_context`, 25.09) | ✅ |
 | 📊 **Vektor-RAG** | 7 | Semantische Suche über Ihre Codebase *und* PDFs · Word-Dokumente · Tabellen + abfrage-relevante Web-Extraktion — lokal, begrenzt, OOM-sicher | ✅ |
 | 💾 **Backup & Restore** | 5 | Vollverzeichnis-ZIP-Snapshots (`create_backup`/`restore_backup`), Auflistung, Cleanup — plus das per-Bearbeitung `.bak`-System unter allem | ✅ |
 | 📈 **Datensichtbarwerdung** | 1 | `generate_chart`: Balken / Linie / Kreis / Donut / Streuung / Radar → Bilddatei mit HTML-Fallback · Geschwister am selben Umschalter: `markdown_preview`, `get_repeat_tool_advice` (DOC-PIN) | ✅ |
@@ -180,6 +180,8 @@ Ein Plugin ersetzt eine ganze Regalwand. Hier ist jede Familie, was sie abdeckt 
 | 🎨 **UI-Generierung** | 3 | Live HTML/CSS/JS-Komponenten im Browser bauen & vorschauen · Daten wieder extrahieren (standardmäßig AN seit 10.10, Owner-Entscheidung) | ✅ |
 | 🗃️ **Datenbank** | 1 | Read-only-SQLite mit injektionssicheren parametrisierten Queries | ✗ opt-in |
 | 🧩 **Skills** | 3 | Globale `SKILL.md`-Anweisungs-Packs — kompakter Katalog pro Turn im System-Prompt, vollständige Anweisungen auf Abruf (`list_skills` · `load_skill` · `manage_skills` mit Bestätigungspflicht) · Anleitung: [SKILLS.md](SKILLS.md) | ✅ |
+| 🤖 **Subagents** | 1 | `delegate_task` — delegiert eine in sich geschlossene Teilaufgabe an einen isolierten Child-Run mit eigener eingeschränkter Tool-Allowlist (standardmäßig nur lesend, keine Rekursion, ehrliche Meldungen zu Abschneidung/Timeout) | ✗ opt-in (`subagentsEnabled`, standardmäßig AUS) |
+| 🔄 **Plattform-Dienstprogramme** | 4 | Update-Prüfung (`get_update_info` · `dismiss_update_reminder`, gesteuert durch `updateCheckEnabled`) · Repeat-Tool-Wächter (`get_repeat_tool_advice`) · Markdown-Vorschau (`markdown_preview`) | ✅ |
 
 > *Zahlen sind code-verifiziert (Source-of-Truth-Audit, Sept. 2026); die ausgesetzte Tool-Anzahl ist immer umschalterabhängig.*
 
@@ -191,7 +193,8 @@ Ein Plugin ersetzt eine ganze Regalwand. Hier ist jede Familie, was sie abdeckt 
 
 | Version | Schlagzeile |
 |---|---|
-| **v1.9.29** | 21.12.2026 · Skills-Feature — 3 neue Tools (`list_skills` · `load_skill` · `manage_skills`) + `🧩 Skill used:`-Anzeige pro Turn · 16 Starter-SKILL.md-Packs + SKILLS.md-Anleitung · `skills`-Schalter standardmäßig AN · Kanon **125 Suiten / 1776 Tests** · 120 Tools |
+| **v1.9.30** | 22.12.2026 · Subagent-Delegation — `delegate_task` erscheint als Tool #123 (`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`; `subagentsEnabled`-Schalter, standardmäßig AUS; Leitfaden: `SUBAGENTS.md`) · folded in the 22.12 pile: SSRF-Validator (CODE_REVIEW #2b) · surrogate-sichere ripgrep-Kürzung · Subagent-Runtime-Fixes + Regressionstests · vollständige Dokumentationssync · Kanon **127 Suiten / 1828 Tests** · 123 Tools |
+| **v1.9.29** | 21.12.2026 · Skills-Feature — 3 neue Tools (`list_skills` · `load_skill` · `manage_skills`) + `🧩 Skill used:`-Anzeige pro Turn · 16 Starter-SKILL.md-Packs + SKILLS.md-Anleitung · `skills`-Schalter standardmäßig AN · Kanon **125 Suiten / 1776 Tests** · 123 Tools |
 | **v1.9.28** | 17.12.2026 · Code-Review-Fix-Runde — 18 High + ~60 Medium + ~35 Low-Befunde behoben · validatePath-Eindämmung · SSRF-Redirect-Prüfung · Injektionshärtung · tote Tools wiederbelebt (Hintergrundbefehle, SQLite-Abfrage, git blame) · bereichsorientiertes Refactoring · Kanon 97/1407 → **122 Suiten / 1739 Tests**  |
 | **v1.9.27** | 13.12.2026 · 🛡️ Sicherheits-Sweep (Audit Option A) · Arc-C-Chokepoint-Fix · Attachment-Cast-Blindness-Sweep — bündelt den Stapel seit v1.9.26 (explizites Git-Staging, dHash-Vergleich, Token-Fallback-Kette, ctx-zipper-Deferral inkl. FIX-B-Gate) — Kanon 122 Suiten / 1739 Tests  |
 | **v1.9.26** | 🗜️ AB-v2-Kompressionsschicht entfernt — Laufzeit-Komprimierung übernimmt ctx-zipper · 10-MB-Caps für Child-Streams (02.12) · ARC-C: modellgenerierte Sitzungszusammenfassungen an allen drei Auto-Checkpoint-Triggerpunkten · Kanon 86 Suiten / 1314 Tests · Manifest-Rev 1 |
@@ -230,4 +233,4 @@ Ein Plugin ersetzt eine ganze Regalwand. Hier ist jede Familie, was sie abdeckt 
 
 ---
 
-*AI Toolbox ist ein All-in-One-LM-Studio-Plugin und KI-Agenten-Toolkit für lokale LLMs: sichere Datei-Tools, hang-sichere Codebase-Suche, Hintergrund-Builds, headlose Browser-Automatisierung, Git & GitHub Workflows, OCR, Datensichtbarwerdung, lokales semantisches RAG über PDF/DOCX/XLSX, projektübergreifender Speicher, selbstverwaltende Kontextfenster — 120 fertige Tool-Aufrufe, die Ihr Modell mit null Klebcode verwenden kann.*
+*AI Toolbox ist ein All-in-One-LM-Studio-Plugin und KI-Agenten-Toolkit für lokale LLMs: sichere Datei-Tools, hang-sichere Codebase-Suche, Hintergrund-Builds, headlose Browser-Automatisierung, Git & GitHub Workflows, OCR, Datensichtbarwerdung, lokales semantisches RAG über PDF/DOCX/XLSX, projektübergreifender Speicher, selbstverwaltende Kontextfenster — 123 fertige Tool-Aufrufe, die Ihr Modell mit null Klebcode verwenden kann.*

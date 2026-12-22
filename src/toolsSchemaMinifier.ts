@@ -130,7 +130,7 @@ function capMaxLength(value: unknown): unknown {
         typeof obj.maxItems === 'number' && 
         obj.maxItems > 2000) {
       console.debug(`[SchemaMinifier] Capping maxItems ${obj.maxItems} → 2000`);
-      return { ...obj, items: capMaxLength(obj.items) };
+      return { ...obj, maxItems: 2000, items: capMaxLength(obj.items) };
     }
     
     // Recursively cap nested properties

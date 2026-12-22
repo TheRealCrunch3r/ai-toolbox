@@ -15,6 +15,7 @@ import { getWorkingDir, resolvePath } from '../workingDir.js';
 import { findBakFiles } from '../utils/bakScan';
 // 13.12 AUDIT fix (option A): family-consistent path-safety gate (see implementation below).
 import { validatePath } from '../security';
+import { atomicWriteFile } from '../utils/atomicWrite.js';
 
 /**
  * Scan the working directory RECURSIVELY for all .bak backup files.
@@ -125,8 +126,8 @@ RESTRICTIONS:
         // Read backup content
         const bakContent = await fs.readFile(bakPath, 'utf-8');
 
-        // Write original file from backup
-        await fs.writeFile(fullPath, bakContent, 'utf-8');
+        // Write original file from backup — atomic (temp + rename) so a failed write never leaves a partial file.
+        await atomicWriteFile(fullPath, bakContent);
 
         // Delete the .bak file (restoration is complete)
         try {

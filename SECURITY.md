@@ -437,6 +437,7 @@ All dangerous tool categories are **disabled by default**:
 | `executionJavaScript` | `false` | Prevent arbitrary code execution |
 | `executionPython` | `false` | Prevent arbitrary code execution |
 | `executionShell` | `false` | Prevent shell command injection |
+| `subagentsEnabled` | `false` | Delegated child runs stay off until explicitly enabled — child gets a read-only-by-default tool allowlist, no recursion |
 
 ### Size Limits Defaults
 

@@ -362,24 +362,20 @@ export function calculateModularity(
   const totalDegreeSum = Array.from(nodeDegrees.values()).reduce((sum, d) => sum + d, 0);
   if (totalDegreeSum === 0) return 0;
 
+  // Standard modularity: Q = (1/2m) * sum_{ordered pairs} [A_ij - k_i*k_j/(2m)] * delta(c_i,c_j)
+  // with 2m = totalDegreeSum. Each undirected edge contributes two ordered pairs,
+  // so per internal edge: 2 * (1 - k_i*k_j / 2m) / 2m.
   let modularity = 0;
-
   for (const edge of edges) {
     const sourceCluster = clusterAssignments.get(edge.source);
     const targetCluster = clusterAssignments.get(edge.target);
-
-    // Only count edges within the same community
     if (sourceCluster === targetCluster && sourceCluster !== undefined) {
-      const m = totalDegreeSum;
       const dSource = nodeDegrees.get(edge.source) || 0;
       const dTarget = nodeDegrees.get(edge.target) || 0;
-
-      modularity += 1 - (dSource * dTarget) / (m * m);
+      modularity += 2 * (1 - (dSource * dTarget) / totalDegreeSum) / totalDegreeSum;
     }
   }
-
-  // Normalize by total edges
-  return edges.length > 0 ? modularity / edges.length : 0;
+  return modularity;
 }
 
 /**

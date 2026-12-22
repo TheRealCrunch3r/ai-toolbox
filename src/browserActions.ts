@@ -42,7 +42,7 @@ interface BrowserActionResult {
 interface ExtendedPage extends Puppeteer.Page {
   keyboard: { press(key: string): Promise<void> };
   mouse: { move(x: number, y: number): Promise<void> };
-  $eval(selector: string, evaluate: (el: unknown, arg: unknown) => void | Promise<void>, arg?: unknown): Promise<void>;
+  $eval(selector: string, evaluate: (el: unknown, arg: unknown) => unknown, arg?: unknown): Promise<unknown>;
   $(selector: string): Promise<unknown>;
 }
 
@@ -149,9 +149,8 @@ export async function executeBrowserActions(
           // H3 FIX: Use null check instead of ! assertion
           if (!action.key) throw new Error('Key is required for press');
           const extendedPage = getExtendedPage(page);
-          if (extendedPage.keyboard && typeof extendedPage.keyboard.press === 'function') {
-            await extendedPage.keyboard.press(action.key);
-          }
+          if (!extendedPage.keyboard || typeof extendedPage.keyboard.press !== 'function') throw new Error('Keyboard not available for press');
+          await extendedPage.keyboard.press(action.key);
           results.push({ type: action.type, success: true });
           break;
         }
@@ -160,16 +159,19 @@ export async function executeBrowserActions(
           // H3 FIX: Use null check instead of ! assertion
           if (!action.selector) throw new Error('Selector is required for select');
           const extendedPage = getExtendedPage(page);
-          await extendedPage.$eval(action.selector, (el: unknown, arg: unknown) => {
+          const selected = await extendedPage.$eval(action.selector, (el: unknown, arg: unknown) => {
             const value = arg as string;
             if (el && typeof el === 'object' && 'tagName' in el && 'options' in el) {
               const element = el as Record<string, unknown>;
               if ((element.tagName as string).toLowerCase() === 'select') {
                 element.value = value;
                 (element.dispatchEvent as (e: Event) => void)(new Event('change', { bubbles: true }));
+                return true;
               }
             }
+            return false;
           }, action.value ?? '');
+          if (!selected) throw new Error(`Selector ${action.selector} is not a <select> element`);
           results.push({ type: action.type, success: true });
           break;
         }
@@ -179,13 +181,12 @@ export async function executeBrowserActions(
           if (!action.selector) throw new Error('Selector is required for hover');
           const extendedPage = getExtendedPage(page);
           const element = await extendedPage.$(action.selector);
-          if (element && typeof element === 'object' && 'boundingBox' in element) {
-            const boxResult: { x: number; y: number; width: number; height: number } | null = 
-              await ((element as Record<string, unknown>).boundingBox as () => Promise<{ x: number; y: number; width: number; height: number } | null>)();
-            if (boxResult && extendedPage.mouse && typeof extendedPage.mouse.move === 'function') {
-              await extendedPage.mouse.move(boxResult.x + boxResult.width / 2, boxResult.y + boxResult.height / 2);
-            }
-          }
+          if (!element || typeof element !== 'object' || !('boundingBox' in element)) throw new Error(`Element not found for hover: ${action.selector}`);
+          const boxResult: { x: number; y: number; width: number; height: number } | null =
+            await ((element as Record<string, unknown>).boundingBox as () => Promise<{ x: number; y: number; width: number; height: number } | null>)();
+          if (!boxResult) throw new Error(`No bounding box for hover target: ${action.selector}`);
+          if (!extendedPage.mouse || typeof extendedPage.mouse.move !== 'function') throw new Error('Mouse not available for hover');
+          await extendedPage.mouse.move(boxResult.x + boxResult.width / 2, boxResult.y + boxResult.height / 2);
           results.push({ type: action.type, success: true });
           break;
         }

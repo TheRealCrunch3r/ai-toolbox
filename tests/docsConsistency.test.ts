@@ -117,7 +117,7 @@ const TR_BOUNDARIES: Array<{ label: string; names: string[] }> = [
   { label: 'Git & GitHub', names: ['git_status','git_diff','git_commit','git_log','git_add','git_checkout','gh_create_issue','gh_list_issues','gh_view_comments','gh_create_pr','gh_list_prs','gh_view_pr_diff','gh_push','git_stash','git_blame'] },
   { label: 'Database', names: ['query_database'] },
   { label: 'Background Commands', names: ['run_background_command','check_background_command','cancel_background_command'] },
-  { label: 'Execution', names: ['run_javascript','run_python','execute_command','run_in_terminal','run_tests'] },
+  { label: 'Execution', names: ['run_javascript','run_python','execute_command','run_in_terminal','run_tests','run_powershell'] },
   // The "Utilities" section is a DEAD-STATUS NOTE (superseded, re-audit 28.09) — deliberately not a counted boundary.
   { label: 'Image Processing', names: ['image_to_text','describe_image','screenshot_desktop','compare_images'] },
   { label: 'Vector RAG', names: ['rag_index_files','rag_query_vector','rag_clear_index','rag_web_content','rag_index_pdf','rag_index_docx','rag_index_xlsx'] },
@@ -137,12 +137,12 @@ const TR_BOUNDARIES: Array<{ label: string; names: string[] }> = [
 
 /** README.md "The Tool Arsenal" table rows. Same name-level attribution; boundaries differ from TOOLS_REFERENCE by design (see file header). */
 const RM_BOUNDARIES: Array<{ label: string; names: string[] }> = [
-  { label: 'File System', names: ['list_directory','read_file','read_file_chunked','save_file','replace_text_in_file','insert_at_line','append_file','delete_lines_in_file','line_operations','make_directory','move_file','copy_file','delete_path','delete_files_by_pattern','find_files','fuzzy_find_local_files','get_file_metadata','change_directory','analyze_project','file_diff','directory_tree','ripgrep','find_replace_all','pattern_scan'] },
+  { label: 'File System', names: ['list_directory','read_file','read_file_chunked','save_file','replace_text_in_file','insert_at_line','append_file','delete_lines_in_file','line_operations','make_directory','move_file','copy_file','delete_path','delete_files_by_pattern','find_files','fuzzy_find_local_files','get_file_metadata','change_directory','analyze_project','file_diff','directory_tree','ripgrep','find_replace_all','pattern_scan','apply_patch'] },
   // Non-integer Count cell ("`refactor_code` + rules") — pinned by NAME presence instead (test R3), not by count.
   { label: 'Refactoring & Recode engine', names: ['refactor_code'] },
   { label: 'Text Processing', names: ['text_transform','text_extract','markdown_table_gen'] },
   { label: 'Task Planning', names: ['create_plan','get_plan','update_plan_step','remove_plan'] },
-  { label: 'Execution', names: ['run_javascript','run_python','execute_command','run_in_terminal','run_tests'] },
+  { label: 'Execution', names: ['run_javascript','run_python','execute_command','run_in_terminal','run_tests','run_powershell'] },
   { label: 'Context & Memory', names: ['auto_summarize_context','get_context_memory','search_context','context_summary','delete_context_entry','clear_context_memory','track_important_event','save_session_summary','get_session_summary','save_memory','get_memory','delete_memory','list_sessions','search_sessions','clear_session_index','manage_projects','register_project','get_project_info','list_projects','search_projects','switch_context','restore_session_context','memory_recall'] },
   { label: 'Vector RAG', names: ['rag_index_files','rag_query_vector','rag_clear_index','rag_web_content','rag_index_pdf','rag_index_docx','rag_index_xlsx'] },
   // README "Backup & Restore" = 5 (does NOT count restore_from_bak in its row — that tool's doc home is TOOLS_REFERENCE §Backup & Restore).

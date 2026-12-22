@@ -151,6 +151,8 @@ module.exports = {
     '^\\./tools/restoreSessionContextTool\\.js$': '<rootDir>/src/tools/restoreSessionContextTool.ts',
     // MEMORY-RECALL (03.11): toolsProvider statically imports './tools/memoryRecallTool.js' — same RC#4 class as restoreSessionContextTool; real-src target (read-only module, no StateManager dependency, no mock needed). MUST sit BEFORE the tools-fallback below: the catch-all '^\\./tools/(.*)\\.js$' would otherwise map it to a nonexistent tests/__mocks__/memoryRecallTool.ts → createNoMappedModuleFoundError in every suite loading the toolsProvider chain (27 suites on the 03.11 full run).
     '^\\./tools/memoryRecallTool\\.js$': '<rootDir>/src/tools/memoryRecallTool.ts',
+    // SUBAGENTS-ARC (22.12): toolsProvider statically imports './tools/subagentTools.js' — same RC#4 class as memoryRecallTool; real-src target (module only depends on the runtime's structural seams, no mock needed). MUST sit BEFORE the tools-fallback below: the catch-all '^\\./tools/(.*)\\.js$' would otherwise map it to a nonexistent tests/__mocks__/subagentTools.ts → createNoMappedModuleFoundError in every suite loading the toolsProvider chain (37 suites on the 22.12 full run).
+    '^\\./tools/subagentTools\\.js$': '<rootDir>/src/tools/subagentTools.ts',
     // RESTORE-SESSION-CONTEXT (25.09): FIRST tools→tools sibling import in the codebase ('./contextManagementTools.js' / './taskPlanningTools.js' from within src/tools/). Exact per-file single-dot entries only — G9 round-2 rule: never a generic single-dot form (would hijack unrelated specifiers). Emitters verified unique via grep 25.09; real-src targets because the mock stubs export ONLY register functions, not the classes my module imports.
     '^\\./contextManagementTools\\.js$': '<rootDir>/src/tools/contextManagementTools.ts',
     '^\\./taskPlanningTools\\.js$': '<rootDir>/src/tools/taskPlanningTools.ts',
@@ -159,6 +161,8 @@ module.exports = {
     '^\\.\\/tools/(.*)\\.js$': '<rootDir>/tests/__mocks__/$1.ts',
 
     // ── Same-directory .js imports from src/tools/ (e.g., fileModTracker.js) ──
+    // httpClientTools: sibling import (webResearchTools/vectorRagTools) needs the REAL module for validateUrl.
+    '^\\.\\/httpClientTools\\.js$': '<rootDir>/src/tools/httpClientTools.ts',
     '^\\.\\/fileModTracker\\.js$': '<rootDir>/tests/__mocks__/fileModTracker.ts',
     '^\\.\\/restoreFromBak\\.js$': '<rootDir>/tests/__mocks__/restoreFromBak.ts',
     // pattern_scan wiring (30.08): fileSystemTools.ts imports './patternScan.js' - same RC#4 class; single-dot form is NOT caught by the tools-fallback mapper, so it needs its own entry (mock stub keeps unrelated suites isolated)
@@ -219,6 +223,11 @@ module.exports = {
     // ATTACHMENT-RESOLUTION (13.12): src/promptPreprocessor.ts value-imports './utils/attachmentResolution.js' + src/tools/documentTools.ts value-imports '../utils/attachmentResolution.js' — same RC#4 class as the utils entries above; per-file form only (G9 round-2), real-src target (pure fs ladder module, no mock exists).
     '^\\./utils/attachmentResolution\\.js$': '<rootDir>/src/utils/attachmentResolution.ts',
     '^\\.\\./utils/attachmentResolution\\.js$': '<rootDir>/src/utils/attachmentResolution.ts',
+    // SUBAGENTS-ARC (22.12): two emitter forms — src/tools/subagentTools.ts value-imports '../utils/subagentRuntime.js'
+    // and src/toolsProvider.ts imports './utils/subagentRuntime.js'; same RC#4 class as every entry above;
+    // per-file form only (G9 round-2: no generic rule), real-src target (pure runtime module, no mock exists).
+    '^\\.\\./utils/subagentRuntime\\.js$': '<rootDir>/src/utils/subagentRuntime.ts',
+    '^\\./utils/subagentRuntime\\.js$': '<rootDir>/src/utils/subagentRuntime.ts',
     // SKILLS (21.12): src/promptPreprocessor.ts value-imports './skillsManager.js' for the per-turn skills catalog
     // (getSkillsCatalogSuffix) — same RC#4 class as every entry above; per-file form only (G9 round-2), real-src target
     // (pure fs module reading <dataDir>/skills, no mock needed). First emitter is promptPreprocessor itself.

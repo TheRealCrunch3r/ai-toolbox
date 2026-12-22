@@ -73,25 +73,25 @@ USE THIS TOOL AFTER verifying that all edits made by other tools were correct.`,
         }
 
         // CONFIRMED mode: delete all .bak files
-        let deletedCount = 0;
+        const deletedFiles: string[] = [];
         const errors: string[] = [];
 
         for (const file of bakFiles) {
           try {
             await fs.unlink(file.path);
-            deletedCount++;
+            deletedFiles.push(file.path);
           } catch (e: unknown) {
             errors.push(`${file.path}: ${(e as Error).message}`);
           }
         }
 
         return {
-          success: true,
+          success: errors.length === 0,
           action: 'delete',
-          message: `Deleted ${deletedCount} .bak backup file(s).`,
-          deletedFiles: bakFiles.slice(0, deletedCount).map(f => f.path),
+          message: `Deleted ${deletedFiles.length} .bak backup file(s).${errors.length > 0 ? ` ${errors.length} failed.` : ''}`,
+          deletedFiles,
           errors: errors.length > 0 ? errors : undefined,
-          totalCount: deletedCount,
+          totalCount: deletedFiles.length,
         };
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);

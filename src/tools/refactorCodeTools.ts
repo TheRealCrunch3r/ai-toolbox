@@ -13,6 +13,8 @@ import * as fs from 'node:fs';
 import * as fsp from 'node:fs/promises';  // ← Async operations for crash-resilient writes
 import * as path from 'node:path';
 import { atomicWriteFile } from '../utils/atomicWrite.js';  // ← Shared atomic write utility
+import { validatePath } from '../security.js';
+import { getWorkingDir } from '../workingDir.js';
 import type { Node, Statement, Program, ArrowFunctionExpression } from '@babel/types';
 import traverse from '@babel/traverse';
 import * as babelParser from '@babel/parser';
@@ -198,6 +200,8 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
     },
     implementation: async ({ file_path, operation, old_name, new_name, function_name, target_path, start_line, end_line, dry_run }: RefactorCodeParams) => {
       try {
+        if (!validatePath(file_path, getWorkingDir())) return { success: false, error: `Path outside working directory: ${file_path}` };
+        if (target_path && !validatePath(target_path, getWorkingDir())) return { success: false, error: `Target path outside working directory: ${target_path}` };
         if (operation === 'dead_code_detection') {
           const resolvedPath = path.resolve(file_path);
 
@@ -575,15 +579,23 @@ export function registerRefactorCodeTools(_config: PluginConfig): Tool[] {
         if (success && !dry_run) {
           const backupPath = resolvedPath + '.bak';
           fs.copyFileSync(resolvedPath, backupPath);
-          
+          let targetBackupPath: string | undefined;
+          if (operation === 'move_function' && extraData.newTargetContent && target_path) {
+            const resolvedFinalTarget = path.resolve(target_path);
+            if (fs.existsSync(resolvedFinalTarget)) {
+              targetBackupPath = resolvedFinalTarget + '.bak';
+              fs.copyFileSync(resolvedFinalTarget, targetBackupPath);
+            }
+          }
+
           // Write source file — ASYNC atomic write for crash resilience
           try {
-            await fsp.writeFile(resolvedPath, newContent);
-            
+            await atomicWriteFile(resolvedPath, newContent);
+
             // Write target file for move_function if calculated — ASYNC atomic write
-            if (operation === 'move_function' && extraData.newTargetContent) {
-              const resolvedFinalTarget = path.resolve(target_path || '');
-              await fsp.writeFile(resolvedFinalTarget, extraData.newTargetContent);
+            if (operation === 'move_function' && extraData.newTargetContent && target_path) {
+              const resolvedFinalTarget = path.resolve(target_path);
+              await atomicWriteFile(resolvedFinalTarget, extraData.newTargetContent);
             }
           } catch (writeErr) {
             // Restore from backup on write failure to prevent corruption

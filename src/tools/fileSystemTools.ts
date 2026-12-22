@@ -1828,6 +1828,7 @@ EXAMPLE:
     },
     implementation: async ({ query, path: searchPath, max_results }: FuzzyFindLocalFilesParams) => { // C5 FIX: typed params
       try {
+        if (searchPath && !validatePath(searchPath, getWorkingDir())) return { success: false, error: `Search path outside working directory: ${searchPath}` };
         const baseDir = searchPath ? resolvePath(searchPath) : getWorkingDir();
         const maxResults = max_results || 5;
 
@@ -3100,6 +3101,7 @@ Directories node_modules/.git/dist/build/out/.next/.nuxt/__pycache__/.venv/cover
       if (ctx?.signal?.aborted) console.log(`[pattern_scan] aborted-in 0ms (host signal already fired before scan start)`);
 
       // patternScan resolves relative roots against process.cwd() — bridge to the plugin working dir.
+      if (root && !validatePath(root, getWorkingDir())) return { success: false, error: `Scan root outside working directory: ${root}` };
       const effectiveRoot = root ? resolvePath(root) : getWorkingDir();
       try {
         const result = await patternScan({

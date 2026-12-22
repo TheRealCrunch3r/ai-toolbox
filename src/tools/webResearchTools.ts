@@ -5,6 +5,7 @@ import { search as ddgSearch } from 'duck-duck-scrape';
 import { htmlToText } from 'html-to-text';
 import type { PluginConfig } from '../config.js';
 import { fetchWithRetry, readBoundedText, readCappedText, WEB_FETCH_TIMEOUT_MS } from '../performanceUtils.js';
+import { validateUrl, validateUrlAsync } from './httpClientTools.js';
 
 // 04.10 ABORT-CONTRACT: duck-duck-scrape 2.2.7's RUNTIME search() takes a third `needleOptions` argument (verified in the
 // installed lib/search/search.js — it is forwarded to BOTH the VQD token request and the main needle() call), but its
@@ -364,8 +365,10 @@ export function registerWebResearchTools(config: PluginConfig): Tool[] {
         if (ctx?.signal?.aborted) return abortedEnvelope('Aborted by a host cancel — page fetch was never started. Re-run when convenient.');
 
         // 04.10 ABORT-CONTRACT: one merged controller (host + existing 30 s guard); null → byte-identical pre-change path (fetchWithRetry's own guard).
+        const urlCheck = validateUrl(url);
+        if (!urlCheck.valid) return { success: false, error: urlCheck.error ?? 'URL blocked for security reasons' };
         const hostAbort = mergeHostSignal(ctx?.signal);
-        const response = await fetchWithRetry(url, hostAbort ? { signal: hostAbort } : undefined);
+        const response = await fetchWithRetry(url, hostAbort ? { signal: hostAbort } : undefined, 3, 1000, validateUrlAsync); // SSRF mode: manual redirects, per-hop validateUrlAsync (CODE_REVIEW #2)
 
         if (!response.ok) {
           throw new Error(`HTTP error: ${response.status}`);

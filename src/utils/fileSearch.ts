@@ -22,22 +22,25 @@ interface SearchResult {
   content: string;
 }
 
+/** Validate regex before any I/O so invalid patterns are never masked as missing targets. */
+function assertValidRegex(pattern: string): void {
+  try {
+    new RegExp(pattern, 'i');
+  } catch (err) {
+    throw new Error(`Invalid regex pattern '${pattern}': ${describeError(err)}`);
+  }
+}
+
 /** Search within a SINGLE file for pattern matches */
 export async function grepFile(filePath: string, pattern: string): Promise<SearchResult[]> {
+  assertValidRegex(pattern);
   const results: SearchResult[] = [];
-  
+
   try {
     // Read the entire file and search line by line
     const content = await fsp.readFile(filePath, 'utf-8');
     const lines = content.split('\n');
-    
-    let regex;
-    try {
-      regex = new RegExp(pattern, 'i'); // case-insensitive
-    } catch (err) {
-      const msg = describeError(err);
-      throw new Error(`Invalid regex pattern '${pattern}': ${msg}`);
-    }
+    const regex = new RegExp(pattern, 'i'); // case-insensitive
     
     for (let i = 0; i < lines.length; i++) {
       if (regex.test(lines[i])) {
@@ -58,8 +61,9 @@ export async function grepFile(filePath: string, pattern: string): Promise<Searc
 
 /** Search across MULTIPLE files in a directory */
 export async function grepDir(dirPath: string, pattern: string, includePattern?: string): Promise<SearchResult[]> {
+  assertValidRegex(pattern);
   const results: SearchResult[] = [];
-  
+
   try {
     // Get all files in directory (non-recursive)
     const entries = await fsp.readdir(dirPath, { withFileTypes: true });
@@ -74,8 +78,11 @@ export async function grepDir(dirPath: string, pattern: string, includePattern?:
         continue;
       }
       
-      const matches = await grepFile(fullPath, pattern);
-      results.push(...matches);
+      try {
+        results.push(...await grepFile(fullPath, pattern));
+      } catch (err) {
+        console.log('[grepDir] Skipping file:', entry.name, '-', describeError(err));
+      }
     }
   } catch (error) {
     const message = describeError(error);
@@ -87,6 +94,7 @@ export async function grepDir(dirPath: string, pattern: string, includePattern?:
 
 /** Unified search — works with both files and directories */
 export async function grepSearch(target: string, pattern: string, includePattern?: string): Promise<SearchResult[]> {
+  assertValidRegex(pattern);
   // Resolve to absolute path relative to current working directory
   const fullPath = pathModule.resolve(target);
 
@@ -99,13 +107,7 @@ export async function grepSearch(target: string, pattern: string, includePattern
       
       // Search it directly (same logic as grepFile)
       const lines = content.split('\n');
-      let regex;
-      try {
-        regex = new RegExp(pattern, 'i'); // case-insensitive
-      } catch (err) {
-        const msg = describeError(err);
-        throw new Error(`Invalid regex pattern '${pattern}': ${msg}`);
-      }
+      const regex = new RegExp(pattern, 'i'); // case-insensitive (validated above)
       
       const results: SearchResult[] = [];
       for (let i = 0; i < lines.length; i++) {

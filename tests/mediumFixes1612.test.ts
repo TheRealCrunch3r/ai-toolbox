@@ -71,8 +71,8 @@ describe('Finding #2 — move_function dry-run never touches the workspace', () 
     return tools.find(t => t.name === 'refactor_code')!.implementation(args);
   };
 
-  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'movedry-')); });
-  afterEach(() => { fs.rmSync(tempDir, { recursive: true, force: true }); });
+  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'movedry-')); setWorkingDir(tempDir); });
+  afterEach(() => { resetWorkingDir(); fs.rmSync(tempDir, { recursive: true, force: true }); });
 
   it('dry_run previews WITHOUT creating the target file or modifying the source', async () => {
     const sourcePath = path.join(tempDir, 'src.ts');
@@ -125,8 +125,8 @@ describe('Finding #3 — dead_code_detection scan is bounded and skips dependenc
     return tools.find(t => t.name === 'refactor_code')!.implementation(args);
   };
 
-  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deadscan-')); });
-  afterEach(() => { fs.rmSync(tempDir, { recursive: true, force: true }); });
+  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'deadscan-')); setWorkingDir(tempDir); });
+  afterEach(() => { resetWorkingDir(); fs.rmSync(tempDir, { recursive: true, force: true }); });
 
   it('node_modules content does NOT count as usage (excluded from the scan)', async () => {
     fs.writeFileSync(path.join(tempDir, 'a.ts'), `export function deadFn() { return true; }\n`);
@@ -184,8 +184,8 @@ describe('Finding #3 — dead_code_detection scan is bounded and skips dependenc
 describe('Finding #4 — JSX-capable parsing in recodeEngine and refactorCodeTools', () => {
   let tempDir: string;
 
-  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsxparse-')); });
-  afterEach(() => { fs.rmSync(tempDir, { recursive: true, force: true }); });
+  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'jsxparse-')); setWorkingDir(tempDir); });
+  afterEach(() => { resetWorkingDir(); fs.rmSync(tempDir, { recursive: true, force: true }); });
 
   it('recodeEngine parses .tsx without throwing', async () => {
     const f = path.join(tempDir, 'app.tsx');
@@ -231,8 +231,8 @@ describe('Finding #4 — JSX-capable parsing in recodeEngine and refactorCodeToo
 describe('Finding #5 — no-op recodes never overwrite the file', () => {
   let tempDir: string;
 
-  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nooprecode-')); });
-  afterEach(() => { fs.rmSync(tempDir, { recursive: true, force: true }); });
+  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'nooprecode-')); setWorkingDir(tempDir); });
+  afterEach(() => { resetWorkingDir(); fs.rmSync(tempDir, { recursive: true, force: true }); });
 
   it('real mode with no changes: file stays byte-identical (CRLF preserved), no .bak side effect', async () => {
     const f = path.join(tempDir, 'noop.ts');
@@ -275,8 +275,8 @@ describe('Finding #5 — no-op recodes never overwrite the file', () => {
 describe('Finding #6 — recodeEngine dry-run diff is capped (no uncapped DP)', () => {
   let tempDir: string;
 
-  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'diffcap-')); });
-  afterEach(() => { fs.rmSync(tempDir, { recursive: true, force: true }); });
+  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'diffcap-')); setWorkingDir(tempDir); });
+  afterEach(() => { resetWorkingDir(); fs.rmSync(tempDir, { recursive: true, force: true }); });
 
   it('>100-line file with a real change gets a truncation summary instead of the full diff', async () => {
     const f = path.join(tempDir, 'big.ts');
@@ -305,8 +305,8 @@ describe('Finding #6 — recodeEngine dry-run diff is capped (no uncapped DP)', 
 describe('Low-priority — unusedImports removes ALL consecutive unused specifiers', () => {
   let tempDir: string;
 
-  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consecutive-')); });
-  afterEach(() => { fs.rmSync(tempDir, { recursive: true, force: true }); });
+  beforeEach(() => { tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'consecutive-')); setWorkingDir(tempDir); });
+  afterEach(() => { resetWorkingDir(); fs.rmSync(tempDir, { recursive: true, force: true }); });
 
   it('import { used, dead1, dead2, dead3 } keeps only used (splice-during-forEach previously kept dead2)', async () => {
     const f = path.join(tempDir, 'multi.ts');

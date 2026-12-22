@@ -495,8 +495,9 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
         let result: string;
         
         if (file_path) {
+          if (file_path.startsWith('-')) return { success: false, error: 'file_path must not start with - (option injection guard)' };
           // 02.11 RC4: argv form — raw path as one argument, no manual quoting (spaces/special chars now safe).
-          result = await safeExec(['git', 'diff', file_path], { cwd: config.dir }).then(r => r.stdout);
+          result = await safeExec(['git', 'diff', '--', file_path], { cwd: config.dir }).then(r => r.stdout);
         } else if (cached) {
           result = await safeExec(['git', 'diff', '--cached'], { cwd: config.dir }).then(r => r.stdout);
         } else {
@@ -663,6 +664,7 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
       try {
         const config = await getGitConfig();
         
+        if (branch_name.startsWith('-')) return { success: false, error: 'branch_name must not start with - (option injection guard)' };
         if (create_new) {
           // isomorphic-git checkout does not directly support creating new branches in one step like simple-git's checkoutLocalBranch.
           // Fallback to explicit spawn for branch creation (DEP0190-safe; 02.11 RC4 argv form).
@@ -882,6 +884,7 @@ export function registerGitTools(_config: PluginConfig): Tool[] {
       try {
         const config = await getGitConfig();
         
+        if (branch && branch.startsWith('-')) return { success: false, error: 'branch must not start with - (option injection guard)' };
         if (branch) {
           // isomorphic-git requires an http adapter for remote ops. Fallback to explicit spawn (DEP0190-safe; 02.11 RC4 argv form).
           await safeExec(['git', 'push', 'origin', branch], { cwd: config.dir });

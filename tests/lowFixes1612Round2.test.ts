@@ -33,6 +33,9 @@ import { encode } from '@msgpack/msgpack';
 // resolvePath is provided too: imageProcessingTools/uiGenerationTools/dataVisualizationTools import it.
 jest.mock('../src/workingDir', () => ({
   getWorkingDir: (): string => (globalThis as Record<string, unknown>).__lowfix1612b_wd as string,
+  getAllowedBases: (): string[] => [(globalThis as Record<string, unknown>).__lowfix1612b_wd as string],
+  setWorkingDir: (d: string): boolean => { (globalThis as Record<string, unknown>).__lowfix1612b_wd = d; return true; },
+  resetWorkingDir: (): void => { delete (globalThis as Record<string, unknown>).__lowfix1612b_wd; },
   resolvePath: (p: string): string =>
     path.resolve((globalThis as Record<string, unknown>).__lowfix1612b_wd as string, p),
 }));
@@ -78,9 +81,11 @@ describe('A1 — screenshot_desktop clears its 10s timeout on completion', () =>
       (proc as EventEmitter & { kill: jest.Mock }).kill = jest.fn();
       const spawnMock = mockedSpawn as unknown as jest.Mock;
       spawnMock.mockImplementation(() => {
-        // Emit 'close' AFTER the promise executor finished attaching handlers (queueMicrotask runs
-        // after the current synchronous execution — the spawn call happens inside the executor).
-        queueMicrotask(() => proc.emit('close', 0));
+        // Emit 'close' AFTER the promise executor finished attaching handlers (a native promise microtask
+        // runs after the current synchronous execution — the spawn call happens inside the executor).
+        // NOT queueMicrotask(): jest.useFakeTimers() fakes queueMicrotask, so a queued emit never fires and
+        // the capture promise never settles (22.12: this pin hung instead of measuring the timeout path).
+        Promise.resolve().then(() => proc.emit('close', 0));
         return proc;
       });
 
@@ -369,6 +374,7 @@ describe('F9 — restore_session_context enforces max_chars as a hard budget', (
 describe('G10 — dead_code_detection records ALL export specifiers', () => {
   test('every specifier of a re-export is tracked (pre-fix: only the first)', async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lowfix1612b-dead-'));
+    _g.__lowfix1612b_wd = tempDir;
     try {
       fs.writeFileSync(path.join(tempDir, 'defs.ts'), 'export function alpha() { return 1; }');
       fs.writeFileSync(path.join(tempDir, 'consumer.ts'), "import { alpha } from './defs';\nconsole.log(alpha);");
@@ -391,6 +397,7 @@ describe('G10 — dead_code_detection records ALL export specifiers', () => {
 describe('G11 — move_function reports dangling references', () => {
   test('remaining references to the moved name are reported in the envelope', async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lowfix1612b-move-'));
+    _g.__lowfix1612b_wd = tempDir;
     try {
       const sourcePath = path.join(tempDir, 'src.ts');
       const targetPath = path.join(tempDir, 'target.ts');
@@ -416,6 +423,7 @@ describe('G11 — move_function reports dangling references', () => {
 
   test('a clean move (no remaining references) carries no dangling report', async () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lowfix1612b-move-clean-'));
+    _g.__lowfix1612b_wd = tempDir;
     try {
       const sourcePath = path.join(tempDir, 'src.ts');
       const targetPath = path.join(tempDir, 'target.ts');

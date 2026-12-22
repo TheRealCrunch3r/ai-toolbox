@@ -92,7 +92,7 @@ export function determineConfidence(
  * @param provenance - Provenance identifier (optional)
  * @param note - Additional context (optional)
  */
-export function createToolResult<T>(
+export function createToolResult<T extends Record<string, unknown>>(
   data: T,
   confidence: Confidence,
   options?: { provenance?: string; note?: string }

@@ -156,6 +156,13 @@ const EXPECTED_FIELD_KEYS = [
   'budgetGuardSpillThresholdPct',
   'budgetGuardAutopauseThresholdPct',
   'budgetGuardSafetyMarginPct',
+  // Subagents-Arc (22.12 + MVP follow-up): menu surface for the SUBAGENTS.md design — toggle + model dropdown + three
+  // numeric limit fields (§4.4), appended at the end of the builder (order invariant preserved).
+  'subagentsEnabled',
+  'subagentsModel',
+  'subagentsMaxIterations',
+  'subagentsTimeoutMs',
+  'subagentsMaxConcurrent',
 ] as const;
 
 // Canonical uiLabels key set = every config field that carries panel labels (UiLabels, types.ts) — languageRow is the menu row.
@@ -229,6 +236,12 @@ const EXPECTED_UI_LABEL_KEYS = [
   'budgetGuardSpillThresholdPct',
   'budgetGuardAutopauseThresholdPct',
   'budgetGuardSafetyMarginPct',
+  // Subagents-Arc (22.12 + MVP follow-up): the five subagent fields carry UiLabels entries in all five bundles (set grew 67→70).
+  'subagentsEnabled',
+  'subagentsModel',
+  'subagentsMaxIterations',
+  'subagentsTimeoutMs',
+  'subagentsMaxConcurrent',
 ] as const;
 
 const EXPECTED_RUNTIME_TEXT_KEYS = [
@@ -356,8 +369,8 @@ describe('UL-v2 step 6 — EN full-schematics byte pin (plain literals vs en-bun
   const fieldsPlain = builtFields(builtPlain);
   const fieldsBaked = builtFields(builtBaked);
 
-  test('field-surface pin: exactly the canonical 68 keys, builder order preserved, no extensions registered', () => {
-    expect(EXPECTED_FIELD_KEYS).toHaveLength(68); // literal pin on THIS list (drift guard, cf. EXPECTED_UI_LABEL_KEYS 59-pin) — Budget-Guard-Arc grew the surface 62→67; skills added 68 (26.x)
+  test('field-surface pin: exactly the canonical 73 keys, builder order preserved, no extensions registered', () => {
+    expect(EXPECTED_FIELD_KEYS).toHaveLength(73); // literal pin on THIS list (drift guard, cf. EXPECTED_UI_LABEL_KEYS 59-pin) — Budget-Guard-Arc grew the surface 62→67; skills added 68 (26.x); subagents added 69→70 (22.12); subagents MVP +3 limits (73)
     expect(fieldsPlain.size).toBe(EXPECTED_FIELD_KEYS.length); // Map(67) — size itself is a drift guard
     const plainKeys = [...fieldsPlain.keys()];
     expect(plainKeys).toEqual([...EXPECTED_FIELD_KEYS]);
@@ -557,8 +570,8 @@ describe('UL-v2 step 6 — RuntimeTexts pins (S1–S6 + RAG + answerLanguageLine
 // ─────────────────────────────── uiLabels key-set + parity pins ───────────────────────────────
 
 describe('UL-v2 step 6 — UiLabels key sets & cross-locale structure', () => {
-  test('every locale bundle carries exactly the canonical uiLabels key set (65 fields incl. languageRow — 59 + five budgetGuard keys since 06.11 i18n wiring)', () => {
-    expect(EXPECTED_UI_LABEL_KEYS).toHaveLength(65); // drift guard on THIS list as much as on the bundles
+  test('every locale bundle carries exactly the canonical uiLabels key set (70 fields incl. languageRow — 67 + three subagents limit keys since the MVP follow-up)', () => {
+    expect(EXPECTED_UI_LABEL_KEYS).toHaveLength(70); // drift guard on THIS list as much as on the bundles
     for (const set of Object.values(LOCALE_SETS)) {
       const keys = Object.keys(set.uiLabels).sort();
       expect(keys).toEqual([...EXPECTED_UI_LABEL_KEYS].sort());

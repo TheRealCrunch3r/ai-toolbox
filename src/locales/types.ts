@@ -167,6 +167,13 @@ export interface UiLabels {
   budgetGuardSpillThresholdPct: UiFieldLabels;
   budgetGuardAutopauseThresholdPct: UiFieldLabels;
   budgetGuardSafetyMarginPct: UiFieldLabels;
+  // 🤖 Subagents menu section (22.12 + MVP follow-up): toggle + model dropdown + three numeric limit fields (SUBAGENTS.md §4.4).
+  // en-bundle values are BYTE-IDENTICAL to the config.ts fallback literals (ulv2BytePin.test.ts pins it).
+  subagentsEnabled: UiFieldLabels;
+  subagentsModel: UiFieldLabels;
+  subagentsMaxIterations: UiFieldLabels;
+  subagentsTimeoutMs: UiFieldLabels;
+  subagentsMaxConcurrent: UiFieldLabels;
 }
 
 export interface FullTranslationSet {

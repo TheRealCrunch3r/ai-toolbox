@@ -50,9 +50,12 @@ export class I18nManager {
     const translations = this.getTranslations();
     if (key) {
       const categoryTranslations = translations[category] as Record<string, unknown>;
-      return categoryTranslations[key];
+      if (Object.prototype.hasOwnProperty.call(categoryTranslations, key)) return categoryTranslations[key];
+      // Fall back to the English set for missing keys; never leak prototype members.
+      const enCategory = (this.translations.get('en')?.[category] as Record<string, unknown> | undefined);
+      return enCategory && Object.prototype.hasOwnProperty.call(enCategory, key) ? enCategory[key] : undefined;
     }
-    return translations[category];
+    return Object.prototype.hasOwnProperty.call(translations, category) ? translations[category] : undefined;
   }
 
   /**
@@ -69,3 +72,4 @@ export class I18nManager {
     return this.currentLanguage;
   }
 }
+

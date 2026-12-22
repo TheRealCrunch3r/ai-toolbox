@@ -189,7 +189,16 @@ export class ToolExecutionPipeline {
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       console.warn(`[ToolExecutionPipeline] Finalizer for ${toolName} threw (${message}) — falling back to defaultFinalizer`);
-      return this.defaultFinalizer(raw, outcome);
+      if (fn === this.defaultFinalizer) {
+        return { content: outcome.kind === 'success' ? (typeof raw === 'string' ? raw : raw === undefined ? '' : JSON.stringify(raw)) : `Tool ${outcome.kind}: ${outcome.kind === 'error' ? outcome.error : outcome.reason}`, metadata: { outcome: outcome.kind } };
+      }
+      try {
+        return this.defaultFinalizer(raw, outcome);
+      } catch (fallbackError) {
+        const fallbackMessage = fallbackError instanceof Error ? fallbackError.message : String(fallbackError);
+        console.warn(`[ToolExecutionPipeline] defaultFinalizer fallback also threw (${fallbackMessage}) — using safe content`);
+        return { content: outcome.kind === 'success' ? (typeof raw === 'string' ? raw : raw === undefined ? '' : JSON.stringify(raw)) : `Tool ${outcome.kind}`, metadata: { outcome: outcome.kind } };
+      }
     }
   }
 

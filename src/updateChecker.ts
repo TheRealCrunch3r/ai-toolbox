@@ -26,7 +26,7 @@ import { getDataDir } from './dataDir.js';
  * .VERSION, ALL identical v-prefixed value on every bump. Canonical home: GLOSSARY.md "version-bump rule"
  * (mechanically guarded by tests/updateChecker.test.ts, which fails loud on any drift).
  */
-export const LOCAL_VERSION = 'v1.9.29'; // (21.12 v1.9.29) version move — 5-file bump rule: package.json + manifest.json + package-lock (×2) + .VERSION + this line, all identical
+export const LOCAL_VERSION = 'v1.9.30'; // (22.12 v1.9.30) version move — 5-file bump rule: package.json + manifest.json + package-lock (×2) + .VERSION + this line, all identical
 
 /** Published .VERSION file on the LM Studio hub (20.10 owner GO — supersedes the GitHub releases endpoint): the single line of
  * text is THE current published version — member of the 4-file version-stamp contract (identical v-prefixed value on every release move; canonical home: GLOSSARY.md "version-bump rule"). */
@@ -294,13 +294,15 @@ export async function getUpdateStatus(force = false): Promise<UpdateStatus | nul
     }
   }
 
-  // Stamp the attempt AFTER the outcome is known: on fetch failure keep the previous latestVersion/url so a
-  // later offline window still has something to evaluate; TTL covers failures too (≤1 outbound call/day).
-  saveState({
-    ...state,
-    ...(latest !== null ? { latestVersion: latest.version, url: latest.url } : {}),
-    checkedAt: now,
-  });
+  // Stamp ONLY on an actual fetch attempt: a cache hit must not re-stamp checkedAt,
+  // otherwise the 24h TTL never expires and updates are never re-discovered.
+  if (!fresh) {
+    saveState({
+      ...state,
+      ...(latest !== null ? { latestVersion: latest.version, url: latest.url } : {}),
+      checkedAt: now,
+    });
+  }
 
   if (!latest) return null;
   if (hasBeenDismissed(latest.version)) return null; // owner said "not now" for this version — quiet forever per version

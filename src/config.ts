@@ -1,4 +1,4 @@
-﻿import { z } from 'zod';
+import { z } from 'zod';
 
 import { createConfigSchematics } from '@lmstudio/sdk';
 import type { UiLabels } from './locales/types.js'; // UL-v2 step-5 (27.10): type-only — erased at runtime, never jest-resolved (same convention as hostLanguage.ts)
@@ -52,6 +52,17 @@ export const ConfigSchema = z.object({
 
   // ── 🧩 SKILLS (global SKILL.md folders, progressive disclosure) ─────────
   skills: z.boolean().default(true).describe('Enable global skills (SKILL.md folders): per-turn catalog injection plus list_skills, load_skill, manage_skills tools'),
+
+  // ── 🤖 SUBAGENTS (delegated isolated model runs — design in SUBAGENTS.md) ───
+  subagentsEnabled: z.boolean().default(false).describe('Enable subagents: the main model may delegate subtasks (research, review, file analysis) to isolated model runs with their own limited tool subset. OFF by default — the delegate_task runtime lands with the MVP.'),
+
+  subagentsModel: z.string().default('').describe('Model for subagent runs — empty or \'__current__\' = the currently loaded chat model; otherwise a downloaded model id'),
+
+  subagentsMaxIterations: z.number().int().min(1).max(50).default(10).describe('Max tool-call rounds a delegated subagent run may use (SDK act maxPredictionRounds)'),
+
+  subagentsTimeoutMs: z.number().int().min(10000).max(600000).default(120000).describe('Wall-clock timeout for a delegated subagent run in milliseconds; the run is aborted when it expires'),
+
+  subagentsMaxConcurrent: z.number().int().min(1).max(8).default(2).describe('Max number of subagent runs that may execute in parallel; additional calls queue up'),
 
   // ── 🧭 TOOL ORDERING (cluster-aware, wired 18.09) ───────────────────────
 
@@ -344,6 +355,12 @@ stateMaxSize: 262144,
   taskPlanning: true,
 
   skills: true,
+  // ── 🤖 SUBAGENTS (22.12: menu surface for the SUBAGENTS.md design — delegate_task runtime lands with the MVP) ──
+  subagentsEnabled: false,
+  subagentsModel: '',
+  subagentsMaxIterations: 10,
+  subagentsTimeoutMs: 120000,
+  subagentsMaxConcurrent: 2,
 
   clusterAwareToolOrder: true,
 
@@ -955,6 +972,51 @@ export function buildConfigSchematics(ui?: UiLabels, summaryModelOptions?: Array
     .field('budgetGuardSpillThresholdPct', 'numeric', { displayName: ui?.budgetGuardSpillThresholdPct.displayName ?? '✂️ Budget Guard Spill Threshold (%)', subtitle: ui?.budgetGuardSpillThresholdPct.subtitle ?? '⚙️ Budget Guard Setting', hint: ui?.budgetGuardSpillThresholdPct.hint ?? 'M2 spill cap: tool results are spilled to disk beyond this % of the limit (the stricter of absolute vs budget-relative bound wins).', min: 1, max: 99, int: true }, DEFAULT_CONFIG.budgetGuardSpillThresholdPct)
     .field('budgetGuardAutopauseThresholdPct', 'numeric', { displayName: ui?.budgetGuardAutopauseThresholdPct.displayName ?? '💾 Budget Guard Auto-Persist Edge (%)', subtitle: ui?.budgetGuardAutopauseThresholdPct.subtitle ?? '⚙️ Budget Guard Setting', hint: ui?.budgetGuardAutopauseThresholdPct.hint ?? 'M3: automatic session-memory persist at this % edge, max once per session.', min: 1, max: 99, int: true }, DEFAULT_CONFIG.budgetGuardAutopauseThresholdPct)
     .field('budgetGuardSafetyMarginPct', 'numeric', { displayName: ui?.budgetGuardSafetyMarginPct.displayName ?? '🧮 Budget Guard Safety Margin (%)', subtitle: ui?.budgetGuardSafetyMarginPct.subtitle ?? '⚙️ Budget Guard Setting', hint: ui?.budgetGuardSafetyMarginPct.hint ?? 'Reserve kept out of the context limit for M2 budget math — limit × (1 − margin/100); default 8 ⇒ spill at 92 %.', min: 0, max: 50, int: true }, DEFAULT_CONFIG.budgetGuardSafetyMarginPct)
+
+
+  // ── 🤖 SUBAGENTS (22.12: menu section for the SUBAGENTS.md design — the delegate_task runtime lands with the MVP;
+  //    these two fields are the user-facing control surface it will read) ──────────────────────────────────────
+  // subagentsModel reuses the Summary-Model dropdown machinery: same installed-model list (summaryModelOptions)
+  // and the same '__current__' sentinel; '' normalizes to '__current__'. Fallback when the model list fetch failed
+  // at boot: plain string field (identical pattern to summaryModelSelectField above).
+  .field('subagentsEnabled', 'boolean', {
+    displayName: ui?.subagentsEnabled.displayName ?? '🤖 Subagents (task delegation)',
+    subtitle: ui?.subagentsEnabled.subtitle ?? '🤖 Subagents',
+    hint: ui?.subagentsEnabled.hint ?? 'Master switch for subagents: when ON, the main model may delegate subtasks (research, code review, file analysis) to isolated model runs with their own limited tool subset. OFF by default — the delegate_task runtime lands with the MVP.',
+  }, DEFAULT_CONFIG.subagentsEnabled)
+  .field('subagentsModel', summaryModelOptions && summaryModelOptions.length > 0 ? 'select' : 'string', {
+    displayName: ui?.subagentsModel.displayName ?? '🤖 Subagents Model',
+    subtitle: ui?.subagentsModel.subtitle ?? '🤖 Subagents',
+    hint: ui?.subagentsModel.hint ?? 'Model used for delegated subagent runs. \'Current chat model\' runs on the already-loaded model (default); any other entry switches to the selected downloaded model.',
+    // Reuse the summary dropdown options — subagents run on the same installed-model pool.
+    ...(summaryModelOptions && summaryModelOptions.length > 0
+      ? {
+          options: [
+            { value: SUMMARY_MODEL_CURRENT_CHAT, displayName: 'Current chat model (default)' },
+            ...summaryModelOptions,
+          ],
+        }
+      : {}),
+  }, DEFAULT_CONFIG.subagentsModel || SUMMARY_MODEL_CURRENT_CHAT)
+  // Subagents-Arc MVP: numeric limit fields (§4.4 of SUBAGENTS.md) — the delegate_task runtime reads them per call.
+  .field('subagentsMaxIterations', 'numeric', {
+    displayName: ui?.subagentsMaxIterations.displayName ?? '🔢 Subagents Max Iterations',
+    subtitle: ui?.subagentsMaxIterations.subtitle ?? '🤖 Subagents',
+    hint: ui?.subagentsMaxIterations.hint ?? 'Maximum number of tool-call rounds a delegated subagent run may use before it is forced to finish. Higher = more thorough but slower and more token-hungry.',
+    min: 1, max: 50, int: true,
+  }, DEFAULT_CONFIG.subagentsMaxIterations)
+  .field('subagentsTimeoutMs', 'numeric', {
+    displayName: ui?.subagentsTimeoutMs.displayName ?? '⏱️ Subagents Timeout (ms)',
+    subtitle: ui?.subagentsTimeoutMs.subtitle ?? '🤖 Subagents',
+    hint: ui?.subagentsTimeoutMs.hint ?? 'Wall-clock timeout for a delegated subagent run in milliseconds. When it expires the run is aborted and the main model gets an honest timeout report.',
+    min: 10000, max: 600000, int: true,
+  }, DEFAULT_CONFIG.subagentsTimeoutMs)
+  .field('subagentsMaxConcurrent', 'numeric', {
+    displayName: ui?.subagentsMaxConcurrent.displayName ?? '🔀 Subagents Max Concurrent',
+    subtitle: ui?.subagentsMaxConcurrent.subtitle ?? '🤖 Subagents',
+    hint: ui?.subagentsMaxConcurrent.hint ?? 'Maximum number of subagent runs that may execute in parallel. Additional delegate_task calls queue up until a slot frees.',
+    min: 1, max: 8, int: true,
+  }, DEFAULT_CONFIG.subagentsMaxConcurrent)
 
 
   // ── 🛠️ GRAMMAR PARSER LIMITS (P0 Fix) ──────────────────────────────

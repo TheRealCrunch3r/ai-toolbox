@@ -4,6 +4,11 @@
  */
 
 import * as fs from 'fs/promises';
+// Static import (NOT dynamic): the CJS Jest transform cannot resolve `await import(...)` — house rule per
+// toolsProvider.ts:49 / fileSearch.ts:8. Needed because the `fs` binding above is 'fs/promises' (no
+// createReadStream); the former per-call `await import('fs')` threw ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG
+// under jest and made every large-file read return {success:false} (tests/performanceUtils.test.ts).
+import { createReadStream } from 'fs';
 import * as path from 'path';
 
 // ==================== Levenshtein Distance with Early Exit ====================
@@ -225,19 +230,20 @@ export async function readFileSync(
 
     // If file is small enough, read entirely (faster for small files)
     if (stats.size <= maxLength * 2) { // 2x factor for UTF-8 encoding overhead
-      const content = await fs.readFile(filePath, 'utf-8');
+      const fullContent = await fs.readFile(filePath, 'utf-8');
+      const truncated = fullContent.length > maxLength;
       return {
         success: true,
         data: {
-          content,
+          content: truncated ? fullContent.substring(0, maxLength) : fullContent,
           path: filePath,
-          totalLength: content.length,
+          totalLength: fullContent.length,
+          ...(truncated ? { truncated: true, note: `Content truncated at ${maxLength} characters` } : {}),
         },
       };
     }
 
-    // For large files, use streaming read
-    const { createReadStream } = await import('fs');
+    // For large files, use streaming read — `createReadStream` is the module-level static import above.
 
     return new Promise((resolve) => {
       let content = '';
@@ -504,43 +510,126 @@ export function checkHeapPressure(toolName: string): void {
 }
 
 /**
+ * SSRF validation result — the shape returned by validateUrlAsync in httpClientTools.ts.
+ */
+export type UrlValidationResult = { valid: boolean; error?: string };
+/** Async URL validator (scheme + host blocklist + DNS resolution). Injected by user-URL callers. */
+export type UrlValidator = (url: string) => Promise<UrlValidationResult>;
+
+/** Redirect hops followed in SSRF mode — mirrors MAX_REDIRECT_HOPS in httpClientTools.ts. */
+const MAX_SSRF_REDIRECT_HOPS = 5;
+
+/** Error that must NOT be retried: SSRF validation failures fail fast instead of burning retry attempts. */
+function ssrfBlockedError(message: string): Error {
+  const err = new Error(message);
+  (err as Error & { nonRetryable?: boolean }).nonRetryable = true;
+  return err;
+}
+
+async function validateSsrfOrThrow(validator: UrlValidator, candidateUrl: string, prefix = ''): Promise<void> {
+  let result: UrlValidationResult;
+  try {
+    result = await validator(candidateUrl);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    throw ssrfBlockedError(`${prefix}URL validation failed: ${message}`);
+  }
+  if (!result.valid) {
+    throw ssrfBlockedError(`${prefix}${result.error ?? 'URL blocked for security reasons'}`);
+  }
+}
+
+/**
  * Retry logic with exponential backoff for failed requests.
+ *
+ * SSRF mode (5th argument): when a validator is supplied (user-supplied-URL callers pass
+ * validateUrlAsync from httpClientTools), fetch's default redirect:'follow' is DISABLED and
+ * redirects are followed MANUALLY — every Location, and the final URL, is re-validated
+ * before the next hop, so a public server cannot 302 the request into a private/loopback/
+ * metadata address (Finding 2 / CODE_REVIEW #2 — same fix already applied to the http_*
+ * tools via fetchWithSsrfGuards). Without a validator the behavior is byte-identical to
+ * before: callers fetching fixed hostnames keep fetch's own redirect handling.
  */
 export async function fetchWithRetry(
   url: string,
   options?: RequestInit,
   maxRetries: number = 3,
-  baseDelayMs: number = 1000
+  baseDelayMs: number = 1000,
+  validateUrlForSsrf?: UrlValidator
 ): Promise<Response> {
+  // Validate the initial URL before ANY fetch (mirrors fetchWithSsrfGuards) — a blocked
+  // initial URL costs zero network traffic and is never retried.
+  if (validateUrlForSsrf) {
+    await validateSsrfOrThrow(validateUrlForSsrf, url);
+  }
+
   let lastError: Error | null = null;
-  
+
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      let response: Response;
-      if (options?.signal) {
-        // Caller manages cancellation — respect their signal as-is.
-        response = await fetchWithCache(url, options);
-      } else {
+      const doFetch = async (currentUrl: string, currentOptions?: RequestInit): Promise<Response> => {
+        // SSRF mode forces redirect:'manual' on every hop; non-SSRF callers keep their own setting.
+        const fetchOptions: RequestInit = { ...currentOptions, redirect: validateUrlForSsrf ? 'manual' : currentOptions?.redirect };
+        if (currentOptions?.signal) {
+          // Caller manages cancellation — respect their signal as-is.
+          return fetchWithCache(currentUrl, fetchOptions);
+        }
         // OOM/latency guard: bound every attempt by WEB_FETCH_TIMEOUT_MS (previously unbounded).
         const controller = new AbortController();
         const timeoutId = setTimeout(() => {
           controller.abort(new Error(`Web fetch timed out after ${WEB_FETCH_TIMEOUT_MS} ms`));
         }, WEB_FETCH_TIMEOUT_MS);
         try {
-          response = await fetchWithCache(url, { ...options, signal: controller.signal });
+          return await fetchWithCache(currentUrl, { ...fetchOptions, signal: controller.signal });
         } finally {
           clearTimeout(timeoutId);
         }
+      };
+
+      // `| undefined`: the SSRF hop loop assigns inside the body only — TS's definite-assignment
+      // analysis cannot prove >=1 iteration, so the declared type must allow undefined. The runtime
+      // guard below narrows it back to Response for all uses.
+      let response: Response | undefined;
+      if (!validateUrlForSsrf) {
+        response = await doFetch(url, options);
+      } else {
+        let currentUrl = url;
+        let currentOptions: RequestInit | undefined = options;
+        for (let hop = 0; hop <= MAX_SSRF_REDIRECT_HOPS; hop++) {
+          response = await doFetch(currentUrl, currentOptions);
+          if (response.status < 300 || response.status >= 400) break; // final response
+          const location = response.headers.get('location');
+          if (!location) break; // redirect without Location — hand back as-is (mirrors fetch's follow behavior)
+          await response.body?.cancel().catch(() => { /* ignore body-cancel errors */ });
+          if (hop === MAX_SSRF_REDIRECT_HOPS) {
+            throw new Error(`Too many redirects (limit ${MAX_SSRF_REDIRECT_HOPS})`);
+          }
+          const nextUrl = new URL(location, currentUrl).toString();
+          await validateSsrfOrThrow(validateUrlForSsrf, nextUrl, 'Redirect blocked: ');
+          currentUrl = nextUrl;
+          // 303 → GET without body (WHATWG fetch spec); other redirect statuses keep method/body.
+          if (response.status === 303) {
+            currentOptions = { ...currentOptions, method: 'GET', body: undefined };
+          }
+        }
+        // Validate the FINAL URL before the caller reads the body.
+        await validateSsrfOrThrow(validateUrlForSsrf, currentUrl);
       }
-      
+
+      // Definite-assignment guard: the SSRF hop loop always assigns at least once (hop 0).
+      if (!response) throw new Error(`No response received for ${url}`);
+
       if (!response.ok && response.status >= 500) {
         // Server error - retry
         throw new Error(`Server error: ${response.status}`);
       }
-      
+
       return response;
     } catch (error: unknown) {
       lastError = error instanceof Error ? error : new Error(String(error));
+
+      // SSRF validation failures are non-retryable — fail fast, never re-fetch a blocked hop.
+      if ((lastError as Error & { nonRetryable?: boolean }).nonRetryable) break;
 
       // 04.10 ABORT-CONTRACT: a caller-supplied signal that is already aborted would reject every remaining attempt
       // instantly — stop retrying and surface the abort immediately instead of burning backoff sleeps on no-ops.
@@ -552,7 +641,7 @@ export async function fetchWithRetry(
       }
     }
   }
-  
+
   throw lastError || new Error(`Request failed after ${maxRetries} retries`);
 }
 

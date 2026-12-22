@@ -7,6 +7,10 @@ import { z } from 'zod';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+// Static import (NOT dynamic): the CJS Jest transform cannot resolve `await import(...)` — house rule per
+// toolsProvider.ts:49 / fileSearch.ts:8 / contextManagementTools.ts:22. Sibling norm for child_process:
+// executionTools.ts:6, fileSystemTools.ts:7, gitGithubTools.ts:9, backgroundCommands.ts:16.
+import { spawn } from 'child_process';
 import { atomicWriteBinaryFile } from '../utils/atomicWrite.js';  // ← Shared atomic write utility for binary files
 // 🔹 LOW fix 16.12 (FINDING 2): house relative-path resolution — resolvePath() anchors relative inputs at
 // getWorkingDir() (NOT process.cwd(), which diverges after a mid-session change_directory()/project switch).
@@ -546,7 +550,10 @@ async function screenshotDesktop({
   quality = 90
 }: ScreenshotDesktopParams): Promise<unknown> {
   try {
-    const { spawn } = await import('child_process');
+    // `spawn` is the module-level static import above. The former per-call
+    // `await import('child_process')` threw ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG under the CJS Jest
+    // transform, so EVERY capture short-circuited into handleError() below — the mocked spawn was never
+    // reached and tests/lowFixes1612Round2.test.ts A1 measured the import fault, not the timeout path.
     
     // Generate output path if not provided
     const finalOutputPath = outputPath || (() => {

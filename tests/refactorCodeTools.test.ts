@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { registerRefactorCodeTools } from '../src/tools/refactorCodeTools.js';
 import type { PluginConfig } from '../src/config.js';
+import { setWorkingDir, resetWorkingDir } from '../src/workingDir';
 
 // Create isolated test directories per suite to prevent cross-contamination
 const TEST_ROOT = fs.mkdtempSync(path.join(require('os').tmpdir(), 'ai-toolbox-refactor-'));
@@ -17,10 +18,12 @@ describe('refactor_code Tool — rename_identifier', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(TEST_ROOT, 'rename-'));
+    setWorkingDir(tempDir); // refactor_code gates paths against the working dir
     registerRefactorCodeTools(config);
   });
 
   afterEach(() => {
+    resetWorkingDir();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -165,10 +168,12 @@ describe('refactor_code Tool — move_function', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(TEST_ROOT, 'move-'));
+    setWorkingDir(tempDir);
     registerRefactorCodeTools(config);
   });
 
   afterEach(() => {
+    resetWorkingDir();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -240,10 +245,12 @@ describe('refactor_code Tool — extract_function', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(TEST_ROOT, 'extract-'));
+    setWorkingDir(tempDir);
     registerRefactorCodeTools(config);
   });
 
   afterEach(() => {
+    resetWorkingDir();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -358,10 +365,12 @@ describe('refactor_code Tool — unused_import_cleanup', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(TEST_ROOT, 'import-'));
+    setWorkingDir(tempDir);
     registerRefactorCodeTools(config);
   });
 
   afterEach(() => {
+    resetWorkingDir();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -436,10 +445,12 @@ describe('refactor_code Tool — dry_run mode', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(TEST_ROOT, 'dryrun-'));
+    setWorkingDir(tempDir);
     registerRefactorCodeTools(config);
   });
 
   afterEach(() => {
+    resetWorkingDir();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -497,10 +508,12 @@ describe('refactor_code Tool — dead_code_detection', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(TEST_ROOT, 'deadcode-'));
+    setWorkingDir(tempDir);
     registerRefactorCodeTools(config);
   });
 
   afterEach(() => {
+    resetWorkingDir();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -561,10 +574,12 @@ describe('refactor_code Tool — Error Handling', () => {
 
   beforeEach(() => {
     tempDir = fs.mkdtempSync(path.join(TEST_ROOT, 'errors-'));
+    setWorkingDir(tempDir);
     registerRefactorCodeTools(config);
   });
 
   afterEach(() => {
+    resetWorkingDir();
     fs.rmSync(tempDir, { recursive: true, force: true });
   });
 
@@ -596,3 +611,4 @@ describe('refactor_code Tool — Error Handling', () => {
     expect(fs.existsSync(path.join(tempDir, 'new_target.ts'))).toBe(true);
   });
 });
+

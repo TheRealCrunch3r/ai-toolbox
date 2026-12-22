@@ -110,6 +110,7 @@ export const zhCNTranslations: FullTranslationSet = {
       { toolName: 'run_in_terminal', description: '启动操作系统原生终端窗口（cmd/PowerShell/zsh/bash），支持环境变量与可见性选项', parameters: [] },
 { toolName: 'run_powershell', description: 'Windows 首选 shell 工具（Owner 优先级）——通过自动解析的 shell 二进制文件执行 PowerShell 脚本（优先已安装的 pwsh 7.x，否则回退 Windows PowerShell 5.1；结果数据携带 `shell` 路径）；win32 经 cmd /s 运行，脚本作为单个双引号包裹的 -Command 参数传递，其内嵌双引号经转义后字节精确到达 PowerShell（实测修复 Electron→pwsh 直接派生下原生孙进程静默死亡的缺陷）；cmd 元字符 (& | < > ^) 在其中惰性——仅 %VAR% 对被展开，用单引号字面量或 $env: 风格语法避免意外展开；-NoProfile/-NonInteractive，PS 5.1 语法；Windows Shell/CLI 任务始终优先于 execute_command', parameters: ['script (+ options)'] },
       { toolName: 'run_tests', description: '显式选择 runner（jest / pytest / go-test）运行测试套件，带超时保护，返回结果', parameters: [] },
+      { toolName: 'delegate_task', description: '将一个自包含的单项任务委派给隔离的子代理，它运行自己的工具循环并返回唯一的最终答案。当任务需要大量探索性工具调用（搜索文件、阅读文档、网络检索）而其中间输出会使当前对话臃肿，或您只需要摘要结果而非原始工具痕迹时，使用此工具。约束：子代理默认只读（仅当 allow_writes=true 时才可写入），不能派生更多子代理或运行后台命令，同步执行（受 max_iterations 和挂钟超时限制），"tools" 为精确工具名的允许列表，禁止的名称始终会被剔除。', parameters: ['task, system_prompt (optional), tools (optional), model (optional), max_iterations (optional), allow_writes (optional)'] },
     ],
   },
   textProcessing: {
@@ -346,6 +347,11 @@ export const zhCNTranslations: FullTranslationSet = {
     budgetGuardSpillThresholdPct: { displayName: '✂️ 预算守卫溢出阈值 (%)', subtitle: '⚙️ 预算守卫设置', hint: 'M2 溢出门槛：工具结果超过此百分比时写入磁盘（绝对值与预算相对上限中更严格者生效）。' },
     budgetGuardAutopauseThresholdPct: { displayName: '💾 预算守卫自动持久化边缘 (%)', subtitle: '⚙️ 预算守卫设置', hint: 'M3：达到此百分比边缘时自动保存会话记忆，每会话最多一次。' },
     budgetGuardSafetyMarginPct: { displayName: '🧮 预算守卫安全边际 (%)', subtitle: '⚙️ 预算守卫设置', hint: '为 M2 预算计算从上下文限制中保留的余量 —— 限制 × (1 − 边际/100)；默认 8 ⇒ 在 92% 处溢出。' },
+    subagentsEnabled: { displayName: '🤖 子代理（任务委派）', subtitle: '🤖 子代理', hint: '子代理主开关：开启后，主模型可将子任务（研究、代码审查、文件分析）委派给具有自身受限工具子集的隔离模型运行。默认关闭 —— delegate_task 运行时随 MVP 推出。' },
+    subagentsModel: { displayName: '🤖 子代理模型', subtitle: '🤖 子代理', hint: '用于委派子代理运行的模型。"当前聊天模型"在已加载的模型上运行（默认）；任何其他条目切换到所选的已下载模型。' },
+    subagentsMaxIterations: { displayName: '🔢 子代理最大迭代次数', subtitle: '🤖 子代理', hint: '委派子代理运行在被强制结束前可使用的工具调用轮次上限。数值越大越彻底，但更慢且更消耗令牌。' },
+    subagentsTimeoutMs: { displayName: '⏱️ 子代理超时（毫秒）', subtitle: '🤖 子代理', hint: '委派子代理运行的墙钟超时时间（毫秒）。到期后运行被中止，主模型收到诚实的超时报告。' },
+    subagentsMaxConcurrent: { displayName: '🔀 子代理最大并发数', subtitle: '🤖 子代理', hint: '可同时执行的子代理运行数量上限。其余 delegate_task 调用排队，直到有槽位释放。' },
   },
 
   general: {

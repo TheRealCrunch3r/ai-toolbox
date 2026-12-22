@@ -27,9 +27,17 @@ const SETS: Record<LanguageCode, FullTranslationSet> = {
   'zh-TW': zhTWTranslations,
 };
 
+/** Lowercase-key map for case-insensitive resolution ('zh-cn' → 'zh-CN'); hasOwn guards prototype keys. */
+const SETS_BY_LOWER: Readonly<Record<string, LanguageCode>> = {
+  en: 'en', de: 'de', es: 'es', 'zh-cn': 'zh-CN', 'zh-tw': 'zh-TW',
+};
+
 /** Resolve a configured language to its locale set; unknown/unset values fall back to English. */
 function resolveSet(language: string | null | undefined): FullTranslationSet {
-  return SETS[language as LanguageCode] ?? SETS.en;
+  if (typeof language === 'string' && Object.prototype.hasOwnProperty.call(SETS_BY_LOWER, language.trim().toLowerCase())) {
+    return SETS[SETS_BY_LOWER[language.trim().toLowerCase()]];
+  }
+  return SETS.en;
 }
 
 /** The confirmation words to DISPLAY for the user's configured language (one pair, never bilingual). */
@@ -95,3 +103,4 @@ export function fillTemplate(template: string, values: Record<string, string>): 
   // typeof guard first: the regex capture is typed `any` — accessing [k] directly trips @typescript-eslint/no-unsafe-member-access.
   return template.replace(/\{(\w+)\}/g, (m, k) => (typeof k === 'string' && k in values ? values[k] : m));
 }
+

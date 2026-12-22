@@ -1,7 +1,7 @@
 # 🛠️ AI Toolbox — Complete Tool Reference
 
-> **Current state:** v1.9.29 · manifest rev 1 · canon **126 suites / 1788 tests** · **120 tools** across the categories (re-counted 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; prior re-count 07.11: `apply_patch`) in the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
-> Audited against live code (`src/tools/*.ts` + `toolsProvider.ts`): 115 tool definitions across 23 module files, declarative registry pattern; per-module tables last fully re-audited 28.09 and kept current through v1.9.24.
+> **Current state:** v1.9.30 · manifest rev 1 · canon **127 suites / 1828 tests** · **123 distinct tool names** across the categories (re-counted 22.12: `delegate_task` shipped — locale catalog now 125 entries / 123 distinct names, identical in all five locales; prior re-count 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; 07.11: `apply_patch`) — see the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
+> Audited against live code (`src/tools/*.ts` + `toolsProvider.ts`): 123 tool definitions across 27 module files (re-audited 22.12 by `tool({` anchor count — 123 distinct names, full code↔catalog parity; `subagentTools.ts` added 22.12), declarative registry pattern; per-module tables last fully re-audited 28.09 and kept current through v1.9.24.
 > Version history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (older volumes).
 
 ---
@@ -17,19 +17,21 @@
 | Git & GitHub | 15 | ❌ Disabled | Active |
 | Database | 1 | ❌ Disabled | Active |
 | Background Commands | 3 | ❌ Disabled | Active |
-| Execution | 5 | ❌ Mixed (JS/Python: enabled) | Active |
+| Execution | 6 | ❌ Mixed (JS/Python: enabled) | Active | (+ `run_powershell`, 18.11)
 | Utilities | 0 live tools in this section (`utilityTools.ts` removed in the 23.09 cleanup; re-audit 28.09 verified every row below dead — see its ⚠️ note) | ✅ Utility toggle | Active | (the `utility` config key hosts the LIVE modules: Backup & Restore, cleanup_backups, Data Visualization, restore_from_bak + list_available_bak_backups, markdown_preview, get_repeat_tool_advice — see their sections)
 | Image Processing | 4 | ✅ Enabled | Active |
 | Vector RAG | 7 | ✅ Enabled | Active |
 | UI Generation | 3 | ✅ Enabled | Active | (default flipped disabled→enabled by owner decision, 10.10)
-| Context Management | 22 (12 core + 9 session-index/project-registry + 1 composite resume `restore_session_context`, 25.09) | ✅ Enabled | Active |
+| Context Management | 23 (12 core + 9 session-index/project-registry + `memory_recall` + 1 composite resume `restore_session_context`, 25.09; re-audited 22.12: `contextManagementTools.ts` 21 + `memoryRecallTool.ts` + `restoreSessionContextTool.ts`) | ✅ Enabled | Active |
 | Text Processing | 3 | ✅ Enabled | Active | (− `line_operations` folded to File System, 23.09 Q6)
-| Backup & Restore | 6 (incl. `restore_from_bak` — added by the 28.09 re-audit) | ✅ Utility toggle | Active |
+| Backup & Restore | 7 (incl. `restore_from_bak` + `list_available_bak_backups` — 28.09 re-audit; `cleanup_backups`) | ✅ Utility toggle | Active |
 | Data Visualization | 1 | ✅ Utility toggle | Active |
 | Document Parsing | 1 | ✅ Enabled | Active |
 | HTTP Client | 3 | ❌ Disabled | Active |
 | Task Planning | 4 (incl. `remove_plan`, added by the PLAN-REMOVAL arc, 05.10) | ✅ Enabled | Active |
 | Update Check | 2 (`get_update_info` + `dismiss_update_reminder`; both gated on the `updateCheckEnabled` toggle — default ON; first documented in the 21.10 sync) | ✅ Enabled (default on) | Active (added 19.10) |
+| Skills | 3 (`list_skills` · `load_skill` · confirm-gated `manage_skills`; gated on the `skills` toggle — default ON; added by the Skills feature, 21.12) | ✅ Enabled | Active |
+| Subagents | 1 (`delegate_task`; gated on the `subagentsEnabled` toggle — default OFF; first documented in the 22.12 sync) | ❌ Disabled | Active (added 22.12) |
 
 > **Note**: All tool categories are fully registered in `toolsProvider.ts` using the declarative registry pattern (v1.8.2+). The former gateway-tools file has been removed from the codebase (v1.9.10 session, 24.08) — direct SDK registration is the sole pattern and handles grammar parser compatibility via schema minification.
 
@@ -340,7 +342,7 @@ The file may be plain `gho_…` on one line, with optional `#` comments and blan
 
 ---
 
-## ⚡ Execution (5)
+## ⚡ Execution (6 — incl. `run_powershell`, 18.11)
 
 ### Code Execution (Source-Text Blocklist — NOT a Sandbox)
 
@@ -643,6 +645,29 @@ load_skill({ name: "weekly-report" })
 
 ---
 
+## 🤖 Subagents & Task Delegation (1)
+
+*Gated by the `subagentsEnabled` toggle in settings (default OFF) or God Mode — `delegate_task` is only registered when the flag is on (`src/toolsProvider.ts`).*
+
+`delegate_task` delegates ONE self-contained task to an isolated subagent — a separate model run with its own tool loop that returns a single final answer. Full contract: [SUBAGENTS.md](SUBAGENTS.md).
+
+| Parameter | Type | Required | Notes |
+|-----------|------|----------|-------|
+| `task` | string (min 1) | ✅ | The single self-contained instruction for the child run |
+| `system_prompt` | string | ❌ | System prompt for the child |
+| `tools` | string[] (max 64) | ❌ | Exact tool-name allowlist for the child; omit → default read-only subset |
+| `model` | string | ❌ | Child model override; default from the `subagentsModel` setting |
+| `max_iterations` | int 1–50 | ❌ | Tool-call round cap for the child; default from `subagentsMaxIterations` (10) |
+| `allow_writes` | boolean | ❌ | Default `false` — child restricted to the read-only tool pool |
+
+**Config keys** (`src/config.ts`): `subagentsEnabled` (default `false`), `subagentsModel` (default `''` = currently loaded chat model; `'__current__'` resolves to the same), `subagentsMaxIterations` (default `10`, range 1–50), `subagentsTimeoutMs` (default `120000`, range 10000–600000), `subagentsMaxConcurrent` (default `2`, range 1–8).
+
+**Runtime behavior** (`src/utils/subagentRuntime.ts`): runs pass through a FIFO semaphore capped by `subagentsMaxConcurrent` (default 2); the wall-clock timeout aborts the run via `AbortController` and returns an honest partial report (`timed_out: true` + note) instead of throwing; `truncated` is set when the iteration cap or the timeout was hit. Recursion prevention: `delegate_task` is forbidden inside subagent runs, as are all `delete_`/`clear_`-prefixed tools.
+
+**Result payload** (caller-facing `data`, standard `{success, data}` / `{success, error}` envelope): `task`, `result`, `iterations`, `tool_calls`, `denied_tool_calls`, `invalid_tool_calls`, `truncated`, `timed_out`, `elapsed_seconds`, optional `note`.
+
+---
+
 ## ⚙️ Configuration Summary
 
 All categories toggleable in LM Studio settings panel. Most dangerous tools disabled by default requiring explicit opt-in through the UI. **God Mode** enables all categories instantly — use cautiously.
@@ -716,7 +741,7 @@ Origin types: `_origin: 'ast' | 'semantic'` distinguishes raw file content from 
 #### 5. Cluster-Aware Tool Priority (`src/tools/toolPriority.ts`)
 **Five-tier priority ranking with hub-exclusion clustering integration.**
 
-Tiers: CRITICAL (1, file system tools), HIGH (2, web research/execution/git), STANDARD (3, browser/image/RAG), OPTIONAL (4, context management), BACKGROUND (5, backup/cleanup). Centrality scoring computed from module degree × hub bonus — used for intelligent tool filtering when grammar parser limits require pruning.
+Tiers: CRITICAL (1, file system tools), HIGH (2, web research/execution/git), STANDARD (3, browser/image/RAG), OPTIONAL (4, context management), BACKGROUND (5, backup/cleanup). Centrality scoring computed from module degree × hub bonus — used for intelligent tool filtering when grammar parser limits require pruning. Subagent tools (`delegate_task`) have no tier entry in `DEFAULT_TOOL_PRIORITIES` and flow through the unrated-fallback path (22.12).
 
 ---
 

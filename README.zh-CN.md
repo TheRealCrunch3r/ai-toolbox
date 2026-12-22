@@ -1,8 +1,8 @@
 <div align="center">
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一体化自主 AI Agent & 工具插件</h1><hr/>
-<b>120 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.29-2f80ed?style=plastic" alt="version v1.9.29"/></a> <a href="#the-tool-arsenal-120-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-120%20ready--made-7c3aed?style=plastic" alt="tools 120 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-126%20suites%20%C2%B7%201788%20green-3fb950?style=plastic" alt="tests 126 个套件 · 1788 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<b>123 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#the-tool-arsenal-123-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-123%20ready--made-7c3aed?style=plastic" alt="tools 123 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-127%20suites%20%C2%B7%201828%20green-3fb950?style=plastic" alt="tests 127 个套件 · 1828 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -12,11 +12,11 @@
 </div>
 
 
-**LM Studio 的 AI Agent 工具箱** —— 120 个本地 LLM 工具：文件编辑、代码库搜索、RAG、浏览器自动化、Git & GitHub。
+**LM Studio 的 AI Agent 工具箱** —— 123 个本地 LLM 工具：文件编辑、代码库搜索、RAG、浏览器自动化、Git & GitHub。
 
-**120 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
+**123 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> `v1.9.29` · `120 个即用工具` · `1788 项测试通过（126 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
+> `v1.9.30` · `123 个即用工具` · `1828 项测试通过（127 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
 > ⚠️ **译文声明** —— 本文件为 [README.md](README.md) 的简体中文版。英文版为准（canonical），如有出入以 README.md 为准；原文变更时请同步更新本文件。
 
@@ -24,7 +24,7 @@
 
 ## 目录
 
-[为什么选 AI Toolbox（对比其他插件）] · [正面对比评测] · [功能概览] · [快速上手（2 分钟）] · [配置与工具开关 —— 完全控制，零代码] · [安全姿态 —— 按重要标准打造] · [架构内幕（供好奇者）] · [工具军火库：120 个工具] · [版本亮点 —— 完整历史 → CHANGELOG_v5.md —— 活跃；v1–v4 在 docs/history/]
+[为什么选 AI Toolbox（对比其他插件）] · [正面对比评测] · [功能概览] · [快速上手（2 分钟）] · [配置与工具开关 —— 完全控制，零代码] · [安全姿态 —— 按重要标准打造] · [架构内幕（供好奇者）] · [工具军火库：123 个工具] · [版本亮点 —— 完整历史 → CHANGELOG_v5.md —— 活跃；v1–v4 在 docs/history/]
 
 *目录为纯文本列表（无锚点链接）；各节标题对应下文标题。*
 
@@ -39,7 +39,7 @@
 |---|---|---|
 | 🧠 **自管理上下文**（`AutoTracker` + `ContextGuard`） | Token 阈值在*工具链中途*触发（75% / 90%），自动摘要并压缩对话，先于溢出 —— 长 Agent 会话持续工作而不是死掉。Prompt 流水线内置项目关键词检测。 | ⭐ 专用上下文压缩器已出现（如 `rootmonster/context-compressor`：阈值驱动、中途压缩）—— 这里内置在同一插件内，并在工具链中途触发 |
 | 🌐 **跨项目记忆**（`switch_context`、项目注册表） | 回忆*另一个*已注册项目上周做了什么决定。新近度×频率评分、TTL 剪枝、切换前先确认（Step 0.7）。 | ⭐ **所有被调研插件中均不存在** |
-| 🏷️ **带置信度标签的结果 + 聚类感知的工具选择**（`confidenceTypes`、`toolPriority`） | 每条自动追踪的事实都标注 EXTRACTED / INFERRED / AMBIGUOUS —— 让你能区分 Agent *知道*的和它在猜的；当 120 个工具竞争一个回合时，聚类感知优先级保证正确的工具在语法限制下依然可用。 | ⭐ 数值置信度已存在于别处（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 类别标签 + 聚类感知选择未在独立插件中找到 |
+| 🏷️ **带置信度标签的结果 + 聚类感知的工具选择**（`confidenceTypes`、`toolPriority`） | 每条自动追踪的事实都标注 EXTRACTED / INFERRED / AMBIGUOUS —— 让你能区分 Agent *知道*的和它在猜的；当 123 个工具竞争一个回合时，聚类感知优先级保证正确的工具在语法限制下依然可用。 | ⭐ 数值置信度已存在于别处（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 类别标签 + 聚类感知选择未在独立插件中找到 |
 | 🧬 **基于 AST 的代码重构**（`refactor_code`） | 重命名 / 移动函数 / 提取函数 / 清理无用 import —— 语法安全的 AST 变换，失败时**自动回滚**，不是正则文本瞎改。 | ⭐ 未发现独立的 AST 重构插件——所有 AST 结果均为 AI Toolbox 或 Beledarian 工具的 fork（如 `puppytucker/lm-studio-toolbox` 的 `rename_symbol`） |
 | 🔍 **不可能挂起的搜索**（`ripgrep`、`find_replace_all`） | 原生 ripgrep 跑在与宿主线程隔离的 worker 里，带 3 秒墙钟看门狗；Rust 方言正则自动降级为固定字符串并通过 `pattern_mode` 说明；多文件替换支持 dry-run。 | 🛡️ 竞品提供的是无界 grep 循环 —— 这个在物理上不可能无限转圈 |
 | 💾 **安全文件编辑**（`replace_text_in_file`、`line_operations`） | 每次编辑都先写 `.bak` 备份，模式锚定插入，行指纹校验，写入后 MD5 完整性检查。一次调用即可恢复任意文件（`restore_from_bak`）。 | 🛡️ **三层护栏**防旧行号损坏 —— `.bak` 系统仅在 AI Toolbox 的列表中发现 |
@@ -62,7 +62,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 | **文档 RAG** | ✅ 基于 PDF / DOCX / XLSX 的本地向量索引，带页级溯源 | ⚠️ `rag_local_files` 只覆盖工作区文件，不做文档摄入 | 🟢 **胜** |
 | **图像与数据可视化** | ✅ OCR、图片元数据 + 对比、图表生成 | ❌ 未发现独立的数据可视化插件 | 🟢 **胜** |
 | **安全写入** | ✅ 每次编辑都写 `.bak`，失败自动回滚 | ⚠️ 其列表中未发现 `.bak` 防护 | 🟢 **胜** |
-| **工具广度** | ✅ 120 个工具，由 126 个套件共 1788 项通过的测试支撑 | ⚠️ 当前 README 工具列表中约 ~30 个 | 🟢 **广度胜** —— 但更小的界面可能更适合你 |
+| **工具广度** | ✅ 123 个工具，由 127 个套件共 1828 项通过的测试支撑 | ⚠️ 当前 README 工具列表中约 ~30 个 | 🟢 **广度胜** —— 但更小的界面可能更适合你 |
 | **后台命令** | ✅ 专用的启动 / 监控 / 取消三件套 | ✅ 原生 `execute_command (Background)` | 🟡 **平局** —— 一次性任务用他们的更简单 |
 | **浏览器自动化** | ✅ 持久化 Puppeteer 会话 | ✅ 持久化 Puppeteer 会话（`browser_session_open` / `control` / `close`） | 🟡 **平局** |
 | **工作区文件 RAG** | ⚠️ 以文档为主（PDF / DOCX / XLSX）+ 网页 | ✅ `rag_local_files` 面向工作区文件 | 🔴 **负** —— 他们的细分领域 |
@@ -116,12 +116,12 @@ PDF、Word 文档与电子表格 → **本地语义向量搜索**（数据不出
 1. **安装** —— 把文件夹放进去，在 LM Studio 设置中启用插件
 2. **开关** —— 打开你想要的工具类别（Execution & Browser 按设计默认关闭）
 3. *（可选）* 在终端执行一次 `gh auth login` 解锁 GitHub 远程工具
-4. **开聊** —— 你的 Agent 现在手边有 **120 个工具**，严格按你的配置门控
+4. **开聊** —— 你的 Agent 现在手边有 **123 个工具**，严格按你的配置门控
 
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 126 个套件 / 1788 tests green (v1.9.29)
+npm test                        # full suite: 127 个套件 / 1828 tests green (v1.9.30)
 ```
 
 ---
@@ -155,7 +155,7 @@ npm test                        # full suite: 126 个套件 / 1788 tests green (
 
 ---
 
-## 工具军火库：横跨所有家族的 120 个工具，全部由你开关
+## 工具军火库：横跨所有家族的 123 个工具，全部由你开关
 
 一个插件替代一整面货架。以下是每个家族、它覆盖什么、以及默认状态：
 
@@ -165,8 +165,8 @@ npm test                        # full suite: 126 个套件 / 1788 tests green (
 | 🧬 **重构与 Recode 引擎** | `refactor_code` + 规则 | AST 重命名 · 移动函数 · 提取 · 清理无用 import —— 外加可插拔规则引擎（死代码提示、类型推断、异步现代化）带 dry-run diff | ✅ |
 | 🔍 **文本处理** | 3 | 正则变换（`sed` 类）、结构化抽取（`awk` 类）、即时 Markdown 表格（行级手术已移入文件系统，2023.09 Q6） | ✅ |
 | 📋 **任务规划** | 4 | 目标 + 步骤计划，经由真实状态机带实时完成度指标 —— blocked 步骤干净重试 · `remove_plan` 确认门控 + 自然完成自动移除（05.10） | ✅ |
-| ⚡ **执行** | 5 | JS & Python（文本黑名单拦截 eval/require/child_process 模式；非安全沙箱）· 完整 shell 与原生终端（opt-in）· **运行你项目的测试套件**（显式 runner：`jest` / `pytest` / `go-test`，带超时保护） | 混合 |
-| 🧠 **上下文与记忆** | 22 | 自动摘要、带 TTL 剪枝与启发式召回的类型化记忆、事件追踪 —— **外加跨项目**：注册/搜索/切换项目，会话索引浏览器 + 一次调用的只读恢复引导（`restore_session_context`，25.09） | ✅ |
+| ⚡ **执行** | 6 | JS & Python（文本黑名单拦截 eval/require/child_process 模式；非安全沙箱）· 完整 shell 与原生终端（opt-in）· **运行你项目的测试套件**（显式 runner：`jest` / `pytest` / `go-test`，带超时保护） | 混合 |
+| 🧠 **上下文与记忆** | 23 | 自动摘要、带 TTL 剪枝与启发式召回的类型化记忆、事件追踪 —— **外加跨项目**：注册/搜索/切换项目，会话索引浏览器 + 一次调用的只读恢复引导（`restore_session_context`，25.09） | ✅ |
 | 📊 **向量 RAG** | 7 | 对你的代码库*以及* PDF · Word 文档 · 电子表格做语义搜索 + 按查询相关的网页抽取 —— 本地、有界、OOM 免疫 | ✅ |
 | 💾 **备份与恢复** | 5 | 全目录 ZIP 快照（`create_backup`/`restore_backup`）、列表、清理 —— 外加底层支撑一切的逐编辑 `.bak` 系统 | ✅ |
 | 📈 **数据可视化** | 1 | `generate_chart`：柱状 / 折线 / 饼图 / 环形 / 散点 / 雷达 → 图片文件带 HTML 回退 · 同一开关下的姊妹工具：`markdown_preview`、`get_repeat_tool_advice`（DOC-PIN） | ✅ |
@@ -180,6 +180,8 @@ npm test                        # full suite: 126 个套件 / 1788 tests green (
 | 🎨 **UI 生成** | 3 | 在浏览器中构建并预览实时 HTML/CSS/JS 组件 · 把数据抽取回来（自 10.10 起默认开启 · 所有者决定） | ✅ |
 | 🗃️ **数据库** | 1 | 只读 SQLite，注入免疫的参数化查询 | ✗ opt-in |
 | 🧩 **Skills** | 3 | 全局 `SKILL.md` 指令包 —— 每轮向系统提示注入紧凑目录，按需加载完整指令（`list_skills` · `load_skill` · 确认门控的 `manage_skills`）· 指南：[SKILLS.md](SKILLS.md) | ✅ |
+| 🤖 **子代理** | 1 | `delegate_task` —— 把一个自包含的子任务委派给隔离的子运行，自带受限的工具白名单（默认只读、禁止递归、如实报告截断/超时） | ✗ opt-in（`subagentsEnabled`，默认关闭） |
+| 🔄 **平台工具** | 4 | 更新检查（`get_update_info` · `dismiss_update_reminder`，由 `updateCheckEnabled` 控制）· 重复工具提醒（`get_repeat_tool_advice`）· Markdown 预览（`markdown_preview`） | ✅ |
 
 > *数量均经代码核验（source-of-truth 审计，2026 年 9 月）；暴露的工具数始终取决于开关配置。*
 
@@ -191,7 +193,8 @@ npm test                        # full suite: 126 个套件 / 1788 tests green (
 
 | 版本 | 头条 |
 |---|---|
-| **v1.9.29** | 21.12.2026 · Skills 功能 — 3 个新工具（`list_skills` · `load_skill` · `manage_skills`）+ 每轮 `🧩 Skill used:` 指示 · 16 个入门 SKILL.md 包 + SKILLS.md 指南 · `skills` 开关默认开启 · 正典 **125 个套件 / 1776 项测试** · 120 个工具 |
+| **v1.9.30** | 22.12.2026 · 子代理任务委派 — `delegate_task` 作为第 123 个工具上线（`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`；`subagentsEnabled` 开关，默认关闭；指南：`SUBAGENTS.md`）· 合并 22.12 累积改动：SSRF 校验器（CODE_REVIEW #2b）· ripgrep 截断代理对安全 · 子代理运行时修复 + 回归测试 · 完整文档同步 · canon **127 个套件 / 1828 tests** · 123 tools |
+| **v1.9.29** | 21.12.2026 · Skills 功能 — 3 个新工具（`list_skills` · `load_skill` · `manage_skills`）+ 每轮 `🧩 Skill used:` 指示 · 16 个入门 SKILL.md 包 + SKILLS.md 指南 · `skills` 开关默认开启 · 正典 **125 个套件 / 1776 项测试** · 123 个工具 |
 | **v1.9.28** | 17.12.2026 · 代码审查修复轮 — 解决 18 High + ~60 Medium + ~35 Low 项发现 · validatePath 目录约束 · SSRF 重定向逐跳复核 · 注入加固 · 复活失效工具（后台命令、SQLite 查询、git blame）· 作用域感知重构 · canon 97/1407 → **122 个套件 / 1739 项测试**  |
 | **v1.9.27** | 13.12.2026 · 🛡️ 破坏性工具安全扫描（方案 A）· Arc-C SDK 历史瓶颈点修复 · 附件类型盲扫 — 并入 v1.9.26 之后的全部工作（显式 Git 暂存、dHash 图像比较、令牌回退链、ctx-zipper 延迟含 FIX-B 门控）— 正典 122 套件 / 1739 测试  |
 | **v1.9.26** | 🗜️ 移除 AB-v2 压缩层 —— 运行时压缩由 ctx-zipper 负责 · 子流 10 MB 上限（02.12）· ARC-C：三个自动检查点触发点均生成模型驱动的阶段摘要 · 正典 86 套件 / 1314 测试 · 清单 rev 1 |
@@ -230,4 +233,4 @@ npm test                        # full suite: 126 个套件 / 1788 tests green (
 
 ---
 
-*AI Toolbox 是一个一体化 LM Studio 插件与本地 LLM 的 AI Agent 工具箱：安全的文件工具、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、数据可视化、覆盖 PDF/DOCX/XLSX 的本地语义 RAG、跨项目记忆、自管理上下文窗口 —— 120 个即用工具调用，你的模型零胶水代码即可使用。*
+*AI Toolbox 是一个一体化 LM Studio 插件与本地 LLM 的 AI Agent 工具箱：安全的文件工具、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、数据可视化、覆盖 PDF/DOCX/XLSX 的本地语义 RAG、跨项目记忆、自管理上下文窗口 —— 123 个即用工具调用，你的模型零胶水代码即可使用。*

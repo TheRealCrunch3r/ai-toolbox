@@ -536,28 +536,43 @@ EXAMPLE USAGE:
           // 🔹 FIX #17: legacy archives may contain a nested .ai_toolbox_backups/ subtree (pre-FIX bloat) —
           // never let stale copies in it overwrite the LIVE backup folder during restore.
           const extractedFiles = await collectAllFiles(tempDir, new Set([path.resolve(path.join(tempDir, BACKUP_DIR_NAME))]));  // ASYNC call
-          
+          const restored: string[] = [];
+          const failures: string[] = [];
+          const workingRoot = path.resolve(workingDir);
+
           for (const sourceFile of extractedFiles) {
             try {
               const relativePath = path.relative(tempDir, sourceFile);
-              const destPath = path.join(workingDir, relativePath);
-              
+              const destPath = path.resolve(workingRoot, relativePath);
+              if (!destPath.startsWith(workingRoot + path.sep)) throw new Error(`Restore path escapes working directory: ${relativePath}`);
+
               // Ensure parent directory exists — ASYNC ===
               const destDir = path.dirname(destPath);
               await fsp.mkdir(destDir, { recursive: true });  // ASYNC mkdir
-              
+
               // Copy file to destination — ASYNC ===
               await fsp.copyFile(sourceFile, destPath);  // ASYNC copy
-            } catch {
-              // Skip files that can't be copied
+              restored.push(relativePath);
+            } catch (err) {
+              failures.push(`${sourceFile}: ${err instanceof Error ? err.message : String(err)}`);
             }
           }
 
+          if (failures.length > 0) {
+            return {
+              success: false,
+              error: `Restore partially failed: ${restored.length} restored, ${failures.length} failed`,
+              restoredFilesCount: restored.length,
+              failures,
+              backupFile,
+              timestamp: new Date().toISOString(),
+            };
+          }
           return {
             success: true,
-            message: `Restored ${extractedFiles.length} file(s) from backup`,
+            message: `Restored ${restored.length} file(s) from backup`,
             backupFile,
-            restoredFilesCount: extractedFiles.length,
+            restoredFilesCount: restored.length,
             timestamp: new Date().toISOString(),
           };
 

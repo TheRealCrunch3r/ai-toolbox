@@ -232,6 +232,104 @@ describe('fetchWithRetry', () => {
       fetchWithRetry('https://example.com', undefined, 1, 1)
     ).rejects.toThrow();
   }, 5000);
+
+  // SSRF mode (CODE_REVIEW #2): user-supplied-URL callers pass validateUrlAsync; fetchWithRetry
+  // then disables redirect:'follow' and re-validates every Location. The validator below mirrors
+  // the production blocklist shape (private/loopback/link-local) without needing DNS.
+  const ssrfValidator = async (candidate: string): Promise<{ valid: boolean; error?: string }> => {
+    const host = new URL(candidate).hostname.toLowerCase();
+    const blocked = host === 'localhost' || host === '::1' || /^127\./.test(host) || /^10\./.test(host) ||
+      /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) || /^169\.254\./.test(host) ||
+      host.startsWith('fe80:');
+    return blocked
+      ? { valid: false, error: `Access to ${host} is blocked for security reasons` }
+      : { valid: true };
+  };
+
+  const htmlResponse = (status: number, location?: string): Response => new Response(
+    location ? null : '<html>ok</html>',
+    { status, headers: { 'content-type': 'text/html', ...(location ? { location } : {}) } },
+  );
+
+  test('SSRF: follows a public redirect manually — every hop carries redirect:manual', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(htmlResponse(302, 'https://public.example/final'))
+      .mockResolvedValueOnce(htmlResponse(200));
+
+    const response = await fetchWithRetry('https://public.example/start', undefined, 2, 1, ssrfValidator);
+
+    expect(response.ok).toBe(true);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+    expect((global.fetch as jest.Mock).mock.calls[0][1]).toMatchObject({ redirect: 'manual' });
+    expect((global.fetch as jest.Mock).mock.calls[1][0]).toBe('https://public.example/final');
+  });
+
+  test('SSRF: resolves relative Locations against the current URL', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(htmlResponse(302, '/final'))
+      .mockResolvedValueOnce(htmlResponse(200));
+
+    await fetchWithRetry('https://public.example/dir/start', undefined, 2, 1, ssrfValidator);
+
+    expect((global.fetch as jest.Mock).mock.calls[1][0]).toBe('https://public.example/final');
+  });
+
+  test('SSRF: blocks 302 to 127.0.0.1 — no second fetch, no retry', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(htmlResponse(302, 'http://127.0.0.1:1234/v1/models'));
+
+    await expect(
+      fetchWithRetry('https://public.example/start', undefined, 3, 1, ssrfValidator),
+    ).rejects.toThrow(/Redirect blocked/);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('SSRF: blocks 302 to cloud metadata IP', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(htmlResponse(302, 'http://169.254.169.254/latest/meta-data/'));
+
+    await expect(
+      fetchWithRetry('https://public.example/start', undefined, 3, 1, ssrfValidator),
+    ).rejects.toThrow(/Redirect blocked/);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  test('SSRF: initial private URL is rejected before any fetch', async () => {
+    await expect(
+      fetchWithRetry('http://169.254.169.254/latest/meta-data/', undefined, 2, 1, ssrfValidator),
+    ).rejects.toThrow(/blocked/);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test('SSRF: redirect chain is capped at 5 hops (6 fetches)', async () => {
+    (global.fetch as jest.Mock).mockResolvedValue(htmlResponse(302, 'https://public.example/loop'));
+
+    await expect(
+      fetchWithRetry('https://public.example/start', undefined, 0, 1, ssrfValidator),
+    ).rejects.toThrow(/Too many redirects/);
+    expect(global.fetch).toHaveBeenCalledTimes(6);
+  });
+
+  test('SSRF: 500 retry still works when a validator is supplied', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(htmlResponse(500))
+      .mockResolvedValueOnce(htmlResponse(200));
+
+    const response = await fetchWithRetry('https://public.example/flaky', undefined, 2, 1, ssrfValidator);
+
+    expect(response.ok).toBe(true);
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test('no validator: default redirect behavior is unchanged (no redirect:manual forced)', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce(htmlResponse(200));
+
+    const response = await fetchWithRetry('https://public.example/plain');
+
+    expect(response.ok).toBe(true);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect((global.fetch as jest.Mock).mock.calls[0][1]?.redirect).not.toBe('manual');
+  });
 });
 
 // ==================== Streaming readFileSync tests (review 16.12.2026, finding 5) ====================

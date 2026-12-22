@@ -16,6 +16,7 @@ import pdfParse from 'pdf-parse';
 import type { PluginConfig } from '../config.js';
 import { htmlToText } from 'html-to-text';
 import { fetchWithRetry, readCappedText } from '../performanceUtils.js';
+import { validateUrl, validateUrlAsync } from './httpClientTools.js';
 
 // ==================== Typed Params Interfaces ====================
 
@@ -149,7 +150,7 @@ class LocalVectorStore {
 
     // Sort by similarity descending and return top K
     return results
-      .sort((a, b) => b.score - b.score)
+      .sort((a, b) => b.score - a.score)
       .slice(0, topK)
       .map(({ id, score }) => {
         const entry = this.documents.get(id);
@@ -1022,6 +1023,9 @@ async function ragWebContent({ url, query }: RagWebContentParams): Promise<unkno
       return { success: false, error: `Invalid URL: ${url}` };
     }
 
+    const urlCheck = validateUrl(parsedUrl.toString());
+    if (!urlCheck.valid) return { success: false, error: urlCheck.error ?? 'URL blocked for security reasons' };
+
     // Fetch the content with proper headers to avoid bot detection.
     // fetchWithRetry adds per-attempt timeout + exponential backoff (previously raw, unbounded fetch).
     const response = await fetchWithRetry(parsedUrl.toString(), {
@@ -1031,7 +1035,7 @@ async function ragWebContent({ url, query }: RagWebContentParams): Promise<unkno
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
         'Accept-Language': 'en-US,en;q=0.5',
       },
-    });
+    }, 3, 1000, validateUrlAsync); // SSRF mode: manual redirects, per-hop validateUrlAsync (CODE_REVIEW #2)
 
     if (!response.ok) {
       return { success: false, error: `HTTP ${response.status}: ${response.statusText}` };

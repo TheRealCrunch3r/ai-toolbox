@@ -326,7 +326,7 @@ export function sanitizePowerShellScript(command: string): { safe: boolean; reas
   // PowerShell-native destructive / abuse vectors — mirrors the INTENT of sanitizeCommand's POSIX list
   // (rm -rf → RI -Recurse/-Force, disk wiping → Format-*/Clear-Disk, exfiltration/RCE → IEX-from-web), native syntax.
   const psDangerousPatterns: Array<[RegExp, string]> = [
-    [/\bRemove-Item\b[\s\S]*-\s*(Recurse|Force)\b/i, 'Destructive Remove-Item with -Recurse/-Force detected (PS equivalent of rm -rf)'],
+    [/\b(Remove-Item|ri|rd)\b[\s\S]*-\s*(Recurse|Force)\b/i, 'Destructive Remove-Item/ri/rd with -Recurse/-Force detected (PS equivalent of rm -rf)'],
     [/\bClear-Disk\b/i, 'Disk wiping command (Clear-Disk) detected'],
     [/\bFormat-[A-Z]\w*\s*[-(]/i, 'Drive formatting command detected'],
     [/\b(IEX|Invoke-Expression)\b[\s\S]*(https?:\/\/|\bNew-Object\s+Net\.WebClient\b|\binvoke-webrequest\b|\bcurl\b)/i, 'Remote code execution via Invoke-Expression + web content detected'],
@@ -367,7 +367,9 @@ export function sanitizeCommand(command: string): { safe: boolean; reason?: stri
 
   // Check for dangerous patterns using a more robust approach
   const dangerousPatterns = [
-    // File system destruction
+    // File system destruction — flag order / long flags / separate flags must not bypass
+    /\brm\b[^|;&\n]*(-r|--recursive)[^|;&\n]*(-f|--force)/i,
+    /\brm\b[^|;&\n]*(-f|--force)[^|;&\n]*(-r|--recursive)/i,
     /\brm\s+-rf\b/i,
     /\bshred\b/i,
     /\bwipe\b/i,
@@ -438,6 +440,14 @@ export function validateSQLQuery(query: string): { valid: boolean; reason?: stri
   // Only allow SELECT and PRAGMA statements
   if (!trimmed.startsWith('SELECT') && !trimmed.startsWith('PRAGMA')) {
     return { valid: false, reason: 'Only SELECT and PRAGMA queries are allowed' };
+  }
+  if (trimmed.startsWith('PRAGMA')) {
+    // Only non-assigning, read-only PRAGMAs — assignments (journal_mode=WAL, writable_schema=ON, ...) mutate the DB.
+    const pragmaName = trimmed.split(/\s+/)[1]?.split('(')[0]?.toLowerCase();
+    const readOnlyPragmas = new Set(['table_info', 'table_list', 'schema_version', 'user_version', 'index_list', 'index_info', 'foreign_key_list', 'function_list', 'compile_options', 'pragma_list']);
+    if (!pragmaName || !readOnlyPragmas.has(pragmaName) || trimmed.includes('=')) {
+      return { valid: false, reason: 'Only read-only PRAGMA queries are allowed' };
+    }
   }
 
   // Check for dangerous keywords that could be injected after SELECT/PRAGMA

@@ -74,11 +74,12 @@ export function isOversized(text: string, maxBytes: number): boolean {
 }
 
 /** Head + tail preview with an elision marker — never throws on binary-ish content. */
-export function buildPreview(text: string, hiddenBytes: number): string {
+export function buildPreview(text: string, hiddenBytes?: number): string {
   const head = text.slice(0, HEAD_PREVIEW_CHARS);
   const tailStart = Math.max(head.length, text.length - TAIL_PREVIEW_CHARS);
   const tail = tailStart > head.length ? text.slice(tailStart) : '';
-  return `${head}\n… [${hiddenBytes} bytes omitted — full payload stored] \n${tail}`.trimEnd();
+  const hidden = hiddenBytes ?? Math.max(0, Buffer.byteLength(text, 'utf8') - Buffer.byteLength(head, 'utf8') - Buffer.byteLength(tail, 'utf8'));
+  return `${head}\n… [${hidden} bytes omitted — full payload stored] \n${tail}`.trimEnd();
 }
 
 /** Compose the pruned content: marker + retrieval hint with opaque locator + head/tail preview.
@@ -86,7 +87,10 @@ export function buildPreview(text: string, hiddenBytes: number): string {
  * marker when a BUDGET-relative cap was the stricter bound; omitted/empty ⇒ byte-identical output to before this arc. */
 export function buildCompactedContent(text: string, digestHex: string, maxBytes: number, reason?: string): string {
   const total = Buffer.byteLength(text, 'utf8');
-  const hidden = Math.max(0, total - HEAD_PREVIEW_CHARS - TAIL_PREVIEW_CHARS);
+  const head = text.slice(0, HEAD_PREVIEW_CHARS);
+  const tailStart = Math.max(head.length, text.length - TAIL_PREVIEW_CHARS);
+  const tail = tailStart > head.length ? text.slice(tailStart) : '';
+  const hidden = Math.max(0, total - Buffer.byteLength(head, 'utf8') - Buffer.byteLength(tail, 'utf8'));
   const reasonLine = typeof reason === 'string' && reason.length > 0 ? `\n${reason}` : '';
   return (
     `${COMPACTED_MARKER_PREFIX} Tool payload too large for context (${total.toLocaleString('en-US')} bytes > ${maxBytes.toLocaleString('en-US')} limit). ` +

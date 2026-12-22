@@ -49,13 +49,13 @@ const SHIPPED_LANGUAGE_CODES: Readonly<Record<string, LanguageCode>> = {
  */
 export function resolveTurnLanguage(configured?: string | null): LanguageCode {
   if (typeof configured === 'string') {
-    const code = SHIPPED_LANGUAGE_CODES[configured.trim().toLowerCase()];
-    if (code) return code; // concrete pick wins — anything else (incl. future 'auto') falls through by design
+    const key = configured.trim().toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(SHIPPED_LANGUAGE_CODES, key)) return SHIPPED_LANGUAGE_CODES[key]; // concrete pick wins — anything else (incl. future 'auto') falls through by design
   }
   const hostLocale = getHostLocale();
   if (hostLocale !== '') return hostLocale;
   const osTag = getOsLocale().split('-')[0];
-  return SHIPPED_LANGUAGE_CODES[osTag] ?? 'en';
+  return Object.prototype.hasOwnProperty.call(SHIPPED_LANGUAGE_CODES, osTag) ? SHIPPED_LANGUAGE_CODES[osTag] : 'en';
 }
 
 import { autoTracker } from './autoTracker';
@@ -1798,3 +1798,4 @@ export async function preprocess(
   if (typeof result !== 'string') return result;
   return result + getSkillsCatalogSuffix(ctl);
 }
+

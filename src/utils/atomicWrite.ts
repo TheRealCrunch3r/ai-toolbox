@@ -31,10 +31,10 @@ export async function atomicWriteFile(filePath: string, content: string | Buffer
   }
 
   // Use randomized temp filename to prevent collision and orphan detection
-  const tempPath = `${filePath}.tmp.${randomUUID().slice(0, 8)}`;
+  const tempPath = `${filePath}.tmp.${randomUUID()}`;
   
   try {
-    await fs.writeFile(tempPath, content, 'utf-8');
+    await fs.writeFile(tempPath, content, { encoding: 'utf-8', flag: 'wx' });
     // rename() is atomic on all major OSes — either completes fully or not at all
     await fs.rename(tempPath, filePath);
   } catch (err) {
@@ -58,10 +58,10 @@ export async function atomicWriteBinaryFile(filePath: string, buffer: Buffer): P
     throw new Error(`Content too large (${(buffer.length / 1_048_576).toFixed(2)}MB, max ${MAX_FILE_SIZE / 1_048_576}MB)`);
   }
 
-  const tempPath = `${filePath}.tmp.${randomUUID().slice(0, 8)}`;
+  const tempPath = `${filePath}.tmp.${randomUUID()}`;
   
   try {
-    await fs.writeFile(tempPath, buffer);
+    await fs.writeFile(tempPath, buffer, { flag: 'wx' });
     await fs.rename(tempPath, filePath);
   } catch (err) {
     await fs.unlink(tempPath).catch(() => {});

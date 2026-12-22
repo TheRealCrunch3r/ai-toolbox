@@ -3,6 +3,10 @@ import { tool } from '@lmstudio/sdk';
 import { z } from 'zod';
 import type { PluginConfig } from '../config.js';
 import { readBoundedText } from '../performanceUtils.js';
+import { lookup as dnsLookup } from 'node:dns';
+import { promisify } from 'node:util';
+
+const dnsLookupAll = promisify(dnsLookup);
 
 // OOM guard: hard character budget for HTTP response bodies, enforced DURING transfer.
 // JSON payloads are parsed from the bounded text; non-JSON bodies fail loudly if oversized
@@ -96,9 +100,37 @@ export function validateUrl(url: string): { valid: boolean; error?: string } {
  *  blocklist) on every Location before continuing, and validate the final URL before the body is read. */
 const MAX_REDIRECT_HOPS = 5;
 
+function isPrivateOrLoopbackIp(ip: string): boolean {
+  const h = ip.toLowerCase();
+  return /^127\./.test(h) || /^10\./.test(h) || /^172\.(1[6-9]|2\d|3[0-1])\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) || /^0\.0\.0\.0$/.test(h) || h === '::1' || h.startsWith('fe80:') || /^fc00:/.test(h) || /^fd/.test(h);
+}
+
+/** DNS-aware SSRF check: resolves hostnames and rejects any private/loopback result (DNS-rebinding guard). */
+export async function validateUrlAsync(url: string): Promise<{ valid: boolean; error?: string }> {
+  const sync = validateUrl(url);
+  if (!sync.valid) return sync;
+  try {
+    const hostname = normalizeHostname(new URL(url).hostname);
+    // IP literals are already covered by the sync blocklist.
+    if (/^[\d.]+$/.test(hostname) || hostname.includes(':')) {
+      return isPrivateOrLoopbackIp(hostname) ? { valid: false, error: `Access to ${hostname} is blocked for security reasons` } : { valid: true };
+    }
+    const addrs = await dnsLookupAll(hostname, { all: true });
+    if (addrs.length === 0 || addrs.some((a) => isPrivateOrLoopbackIp(a.address))) {
+      return { valid: false, error: `Host ${hostname} resolves to a private/loopback address` };
+    }
+    return { valid: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { valid: false, error: `Host resolution failed: ${message}` };
+  }
+}
+
 async function fetchWithSsrfGuards(url: string, init: RequestInit): Promise<Response> {
   let currentUrl = url;
   let currentInit = init;
+  const initial = await validateUrlAsync(currentUrl);
+  if (!initial.valid) throw new Error(initial.error);
   for (let hop = 0; hop <= MAX_REDIRECT_HOPS; hop++) {
     const response = await fetch(currentUrl, { ...currentInit, redirect: 'manual' });
     if (response.status >= 300 && response.status < 400) {
@@ -106,7 +138,7 @@ async function fetchWithSsrfGuards(url: string, init: RequestInit): Promise<Resp
       if (!location) return response; // redirect without Location — hand back as-is (mirrors fetch's follow behavior)
       await response.body?.cancel().catch(() => { /* ignore body-cancel errors */ });
       const nextUrl = new URL(location, currentUrl).toString();
-      const validation = validateUrl(nextUrl);
+      const validation = await validateUrlAsync(nextUrl);
       if (!validation.valid) {
         throw new Error(`Redirect blocked: ${validation.error}`);
       }
@@ -118,7 +150,7 @@ async function fetchWithSsrfGuards(url: string, init: RequestInit): Promise<Resp
       continue;
     }
     // Validate the FINAL URL before the caller reads the body.
-    const validation = validateUrl(currentUrl);
+    const validation = await validateUrlAsync(currentUrl);
     if (!validation.valid) throw new Error(validation.error);
     return response;
   }

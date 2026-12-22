@@ -124,7 +124,7 @@ export function main(context: PluginContext) {
 }
 ```
 
-### 2. Tool Registration Flow (current state · v1.9.29 / manifest rev 1)
+### 2. Tool Registration Flow (current state · v1.9.30 / manifest rev 1)
 
 ```
 toolsProvider() called by LM Studio SDK
@@ -1221,7 +1221,7 @@ src/
     ├── node-notifier.d.ts      # Node.js notifier type declarations
     └── types.d.ts              # Core shared type definitions
 
-tests/                          # Jest test suite — 126 suites / 1788 tests (v1.9.29)
+tests/                          # Jest test suite — 127 suites / 1828 tests (v1.9.30)
 ├── security.test.ts            # Core security validation tests
 ├── security.edge-cases.test.ts # Security boundary & edge case testing
 ├── config.test.ts              # Zod schema + UI schematics validation
@@ -1317,7 +1317,7 @@ All tool categories are now fully registered in `toolsProvider.ts` using the dec
 | Task Planning | taskPlanningTools.ts | 3 | ✅ Yes | Enabled (default) |
 | **Total Registered** | | **Code-defined total (full re-audit 28.09): **113** live tool definitions across the 22 registered module files; exposed set is toggle-dependent — GOD MODE max ≈ 113 (`read_document`, `rag_web_content` are each served by two categories)** · locale data: **115 entries / 113 distinct names in all five locales** (29.09 ghost purge + unlisted-tool entries — as of that audit) · **07.11 delta (CLOSED, re-audit done):** `apply_patch` shipped (+1 definition → GOD MODE max ≈ 116); locale sets re-measured and updated to 120 entry lines / 118 distinct names per set (all five), apply_patch entries added — every toolName documented in TOOLS_REFERENCE now has an entry in all five sets | | |
 
-> **Locale ↔ code parity**: the locale sets (all five) carry 115 entries / 113 distinct names — full parity with live code (`read_document` + `rag_web_content` are served by two categories each; four ghost entries purged, four utility tools added in the 29.09 closure). Locale entries are data, not behavior. **07.11 delta (CLOSED, re-audit done):** `apply_patch` entries added to all five sets — each set now carries 120 entry lines / 118 distinct names; every toolName documented in TOOLS_REFERENCE has an entry in all five sets (diff-verified).
+> **Locale ↔ code parity**: the locale sets (all five) carry 125 entries / 123 distinct names (re-audited 22.12, `delegate_task` added) — full parity with live code (`read_document` + `rag_web_content` are served by two categories each; four ghost entries purged, four utility tools added in the 29.09 closure). Locale entries are data, not behavior. **07.11 delta (CLOSED, re-audit done):** `apply_patch` entries added to all five sets — each set now carries 120 entry lines / 118 distinct names; every toolName documented in TOOLS_REFERENCE has an entry in all five sets (diff-verified).
 
 > **Note**: all previously "unregistered" utility tool categories (backup, data visualization, line operations, markdown preview) are registered under the `utility` config key. The former gateway file (`gatewayTools.ts`) no longer exists — direct SDK registration + schema minification handles grammar-parser compatibility.
 
@@ -1650,6 +1650,21 @@ promptPreprocessor() → detectProjectKeywords(message)
 **Root Cause Addressed**: Prior to this fix, projects detected via keyword matching in Step 0.7 were registered only once (via `register_project` tool). If the user's session memory contained references to a project but the registry was empty, the AI would still fail to find it. The `_syncFromSessionMemory()` lazy sync ensures that any project mentioned in past decisions is automatically added to the registry when needed — eliminating false negatives from stale registries.
 ---
 
+## 🤖 Subagents & Task Delegation (MVP, 22.12)
+
+Isolated task-delegation feature: `src/tools/subagentTools.ts` (tool schema + caller-facing envelope) and `src/utils/subagentRuntime.ts` (concurrency, timeout, honest reporting). Registration is gated by the `subagentsEnabled` config flag (default OFF) or God Mode — declarative registry entry plus a late-bound pool push in `src/toolsProvider.ts`, which also applies `setSubagentMaxConcurrent(config.subagentsMaxConcurrent ?? 2)`.
+
+- **Concurrency:** module-level FIFO semaphore, default max 2 (`subagentsMaxConcurrent`, clamped 1–8); extra calls queue and are served in arrival order.
+- **Per-run limits:** `subagentsMaxIterations` (default 10, range 1–50) passed as SDK `maxPredictionRounds`; `subagentsTimeoutMs` (default 120 000, range 10 000–600 000) enforced via a per-run `AbortController`.
+- **Honest reporting:** timeout or round-cap hit → `truncated` / `timedOut` flags plus a note, partial result returned instead of throwing; payload (`SubagentRunResult`) carries `iterations`, `toolCalls`, `deniedToolCalls`, `invalidToolCalls`, `elapsedSeconds`. Truncation heuristic compares `lastCompletedRound` against `maxIterations - 1` (0-based) to avoid false positives when the model finished exactly on the last allowed round.
+- **Safety:** children are read-only by default (`allow_writes=false` → `SUBAGENT_READONLY_TOOLS` allowlist); `delegate_task` itself is forbidden inside children (recursion prevention, `SUBAGENT_FORBIDDEN_TOOLS`), as are all `delete_`/`clear_`-prefixed tools; an `AsyncLocalStorage` guard (`isRunningInSubagent()`) backs the check.
+- **Priority tiers:** subagent tools are unrated in `src/tools/toolPriority.ts` — they flow through the unrated-fallback path rather than the five-tier ranking (no `DEFAULT_TOOL_PRIORITIES` entry exists).
+- **Model selection:** `subagentsModel` setting (default `''` / `'__current__'` = currently loaded chat model) or a per-call `model` override on `delegate_task`.
+
+Owner-facing contract: [SUBAGENTS.md](SUBAGENTS.md); tool reference entry in [TOOLS_REFERENCE.md](TOOLS_REFERENCE.md) § Subagents.
+
+---
+
 ## 📦 v1.9.8 New Files & Modules Added
 
 ### Core Source Files (`src/`)
@@ -1881,5 +1896,5 @@ Translation-file loading + formatting suite including the four parity guard test
 
 ### Integration status (honest state as of this refresh)
 
-- ✅ **Complete & guarded**: locale data (5 sets × 115 entries / 113 distinct names each — re-audited 28.09; ghosts purged + unlisted tools added 29.09 → full parity with live code), `I18nManager`, Zod config field, settings-panel entry, parity test guards — all committed (`90f7a66` zh Tier-1, `6ddb7a8` es + Tier-2 full coverage).
+- ✅ **Complete & guarded**: locale data (5 sets × 125 entries / 123 distinct names each — re-audited 22.12 (`delegate_task` added); ghosts purged + unlisted tools added 29.09 → full parity with live code), `I18nManager`, Zod config field, settings-panel entry, parity test guards — all committed (`90f7a66` zh Tier-1, `6ddb7a8` es + Tier-2 full coverage).
 - ✅ **Runtime application (UL-v2)**: `src/locales/` is consumed from production code at two points — **(a) per-turn**: `promptPreprocessor.ts` resolves the active language (`resolveTurnLanguage()`: configured → host locale → OS first tag → `en`) and renders S-banners + answer-language line; **(b) boot**: `uiLabelBake.ts` bakes settings-panel labels from the same chain via a state file. The config enum includes 'auto'; parity is regression-locked by byte-pin tests (`tests/ulv2BytePin.test.ts`).

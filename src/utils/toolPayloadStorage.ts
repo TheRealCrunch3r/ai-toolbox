@@ -11,7 +11,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { mkdir, open, readFile, stat, writeFile as fsWriteFile } from 'node:fs/promises';
+import { mkdir, open, readFile, stat, unlink, writeFile as fsWriteFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import {
   DEFAULT_MAX_BYTES_PER_RESULT,
@@ -95,9 +95,13 @@ export async function storePrunedPayload(
     const handle = await open(filePath, 'wx', 0o600); // exclusive create — EEXIST when present/symlinked-over
     try {
       await fsWriteFile(handle, ref.text, 'utf8');
-    } finally {
-      await handle.close();
+    } catch (writeErr) {
+      // Remove the newly-created partial file so a retry is not blocked by EEXIST/different-content.
+      await handle.close().catch(() => undefined);
+      await unlink(filePath).catch(() => undefined);
+      throw writeErr;
     }
+    await handle.close();
     return { path: filePath, bytes, created: true };
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'EEXIST') {

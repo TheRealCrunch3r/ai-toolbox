@@ -13,6 +13,14 @@
  * network. Response bodies use REAL `new Response()` so the production readBoundedText() path is exercised.
  */
 
+// validateUrlAsync now resolves hostnames via dns.lookup (SSRF DNS-rebinding guard).
+// Mock DNS so fake test hostnames resolve to a public IP without real network.
+jest.mock('node:dns', () => ({
+  lookup: (hostname: string, _opts: unknown, cb: (err: Error | null, result: unknown) => void) => {
+    cb(null, [{ address: '93.184.216.34', family: 4 }]);
+  },
+}));
+
 import { registerHttpClientTools } from '../src/tools/httpClientTools';
 import type { PluginConfig } from '../src/config';
 

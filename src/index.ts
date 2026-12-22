@@ -59,6 +59,9 @@ import { TokenStatsManager } from './tokenStatsManager';
 import { cleanupBrowserSession } from './tools/browserAutomationTools';
 import { autoTracker } from './autoTracker';
 import { restoreLastActiveProjectCwd } from './workingDir.js';
+// SUBAGENTS-ARC (22.12): the delegate_task runtime executes child act() loops through an SDK client; the sanctioned
+// env-var constructor below is the ONE place a client is built at boot, so this is where the runtime gets wired.
+import { setSubagentClient } from './utils/subagentRuntime';
 
 // Export for external use (e.g., in generators or other plugins)
 export { TokenStatsManager };
@@ -107,6 +110,11 @@ export async function main(context: PluginContext) {
       clientPasskey: process.env.LMS_PLUGIN_CLIENT_PASSKEY,
       baseUrl: process.env.LMS_PLUGIN_BASE_URL,
     });
+    // SUBAGENTS-ARC (22.12): wire the delegate_task runtime to this sanctioned env-var client BEFORE any
+    // downstream step can fail — even if the model-list dropdown race below throws, the subagent runtime keeps
+    // its client. If client construction itself fails, the runtime stays unwired and delegate_task fails
+    // honestly with an "unavailable" envelope instead of crashing (see subagentRuntime.ts).
+    setSubagentClient(client);
     const modelsPromise = client.system.listDownloadedModels('llm');
     modelsPromise.catch(() => { /* loser of the race — swallow to avoid unhandled rejection */ });
     const models = await Promise.race([

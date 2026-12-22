@@ -42,6 +42,10 @@ import { registerRepeatToolReminderTools } from './tools/repeatToolReminderTools
 import { registerRestoreSessionContextTool } from './tools/restoreSessionContextTool.js';
 // MEMORY-RECALL (03.11): read-only ID-first recall (mode=index/fetch) over context entries + memory facts + sessions index; additive, no StateManager dependency.
 import { registerMemoryRecallTool } from './tools/memoryRecallTool.js';
+// SUBAGENTS-ARC (22.12): delegate_task — the subagent entry tool + its late-bound candidate pool push; the runtime
+// semaphore ceiling is applied per invocation so a UI toggle takes effect without a restart.
+import { registerSubagentTools, setLastBuiltToolSet } from './tools/subagentTools.js';
+import { setSubagentMaxConcurrent, isRunningInSubagent } from './utils/subagentRuntime.js'; // BUG #2 FIX (22.12)
 // Static import (NOT dynamic): the CJS Jest transform cannot resolve `await import(...)`
 // without --experimental-vm-modules (throws ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING_FLAG).
 // jest.config.cjs already maps './toolsSchemaMinifier.js' -> src/toolsSchemaMinifier.ts,
@@ -268,7 +272,7 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
     maxRegexLength: pluginConfig.get('maxRegexLength'),
     statePersistenceEnabled: pluginConfig.get('statePersistenceEnabled'),
     stateMaxSize: pluginConfig.get('stateMaxSize'),
-    language: pluginConfig.get('language') as 'en' | 'de' | 'zh-CN' | 'zh-TW',
+    language: pluginConfig.get('language') as PluginConfig['language'],
     notificationsEnabled: pluginConfig.get('notificationsEnabled'),
     // 📦 UPDATE-CHECK (19.10): quiet GitHub Releases check — exhaustive-literal completeness after config.ts schema extension (see src/updateChecker.ts)
     updateCheckEnabled: pluginConfig.get('updateCheckEnabled'),
@@ -306,6 +310,11 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
       safety_margin_pct: pluginConfig.get('budgetGuardSafetyMarginPct'),
     }, // consumed by the read-tool pre-call gate (M1) and, from step 3 on, the wrapper spill cap (M2)
     contextUsageFooter: pluginConfig.get('contextUsageFooter'), // LLM-side limit awareness (02.10; widened 03.10 per option B): usage footer — appended to strings + additive ctx_footer field on plain objects, gated at 50% window usage
+    subagentsEnabled: pluginConfig.get('subagentsEnabled'), // Subagents-Arc (22.12): gates delegate_task registration; consumed by the subagentTools factory + runtime limits below
+    subagentsModel: pluginConfig.get('subagentsModel'),
+    subagentsMaxIterations: pluginConfig.get('subagentsMaxIterations'), // SUBAGENTS §6 limits — child-loop round cap default for delegate_task
+    subagentsTimeoutMs: pluginConfig.get('subagentsTimeoutMs'), // SUBAGENTS §6 limits — per-run wall-clock AbortController cap
+    subagentsMaxConcurrent: pluginConfig.get('subagentsMaxConcurrent'), // SUBAGENTS §6 limits — runtime semaphore ceiling (applied below the registry loop)
   };
 
 
@@ -378,6 +387,8 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
     { key: 'webSearch', register: () => registerWebResearchTools(config) },
     // 📦 UPDATE-CHECK PHASE 2 (19.10): dismiss-reminder tool — gated by the SAME updateCheckEnabled toggle as the provider IIFE check above; godMode enables it like every other entry.
     { key: 'updateCheckEnabled', register: () => registerUpdateReminderTools(config) },
+    // 🤖 SUBAGENTS-ARC (22.12): delegate_task gated by subagentsEnabled (godMode enables it like every other entry).
+    { key: 'subagentsEnabled', register: () => registerSubagentTools(config) },
   ];
 
   // --- Declarative Registry Loop (Covers most tools) ---
@@ -581,7 +592,7 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
             estimateTokensFromCharsOfClass(payloadChars, 'highEntropy') + // CTX-EST A (31.10): this payload is a tool result — same class as the recorded delta; bounded by HIGH_ENTROPY_DENSITY_FLOOR
             FOOTER_TOKEN_ESTIMATE;
 
-          if (config.contextUsageFooter !== false && footerAppliesTo) {
+          if (config.contextUsageFooter !== false && footerAppliesTo && !isRunningInSubagent()) { // BUG #2 FIX (22.12): no ctx_footer noise on child results
             try {
                 const footer = buildContextUsageFooter(projected, limit);
                 if (footer !== undefined) {
@@ -900,7 +911,7 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
       }
 
       try {
-        TokenStatsManager.recordToolResult(raw.name ?? 'unknown_tool', result);
+        if (!isRunningInSubagent()) TokenStatsManager.recordToolResult(raw.name ?? 'unknown_tool', result); // BUG #2 FIX (22.12): child payloads must never inflate the main turn's midLoopDelta
         void autoTracker
           .guardMidLoopThreshold(
             TokenStatsManager.getTurnBaseline(),
@@ -1011,6 +1022,16 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
         console.warn(`[AI Toolbox] [UPDATE-CHECK] Check failed (non-fatal): ${err instanceof Error ? err.message : String(err)}`);
       }
     })();
+  }
+
+  // SUBAGENTS-ARC (22.12): publish the FINAL post-gate tool set to the delegate_task factory (late binding —
+  // children can only draw from tools the user actually exposed) and apply the concurrency ceiling so a UI toggle
+  // takes effect on the next provider invocation without a restart. Both are cheap, idempotent module writes.
+  if (config.subagentsEnabled || isGodMode) {
+    setLastBuiltToolSet(instrumented);
+    // ?? not ||: an explicit 0 reaches setSubagentMaxConcurrent (which clamps it to the minimum of 1) instead of
+    // silently being raised to 2 — || would treat a deliberate 0 as "unset" and double the ceiling.
+    setSubagentMaxConcurrent(config.subagentsMaxConcurrent ?? 2);
   }
 
   console.log(`[AI Toolbox] Exposed ${instrumented.length} tools to LLM.`);

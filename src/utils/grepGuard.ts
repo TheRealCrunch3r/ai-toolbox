@@ -63,11 +63,13 @@ export function createGrepGuard(
 ): GrepGuard {
   const controller = new AbortController();
 
+  let abortHandler: (() => void) | undefined;
   if (hostSignal) {
     if (hostSignal.aborted) {
       controller.abort();
     } else {
-      hostSignal.addEventListener('abort', () => controller.abort(), { once: true });
+      abortHandler = () => controller.abort();
+      hostSignal.addEventListener('abort', abortHandler, { once: true });
     }
   }
 
@@ -86,6 +88,7 @@ export function createGrepGuard(
     },
     disarm(): void {
       if (deadlineId !== undefined) clearTimeout(deadlineId);
+      if (hostSignal && abortHandler) hostSignal.removeEventListener('abort', abortHandler);
     },
   };
 }

@@ -311,6 +311,17 @@ export async function runRipgrepEngine(p: RipgrepEngineParams): Promise<RipgrepE
   return outcomePromise;
 }
 
+/** Cuts a matched line to the display cap without ever splitting a surrogate pair.
+ *  A dangling high half in tool output would kill the engine's JSON parser downstream (nlohmann
+ *  parse_error.101 — live proof 22.12 via ctx-zipper's transcript cut); this is the upstream guard. */
+export function truncateLineContent(text: string, max: number): string {
+  if (text.length <= max) return text;
+  let end = max;
+  const boundary = text.charCodeAt(end - 1);
+  if (boundary >= 0xd800 && boundary <= 0xdbff) end -= 1;
+  return text.slice(0, end);
+}
+
 /** Parse rg --json NDJSON into shaped match entries. Returns null when the output is structurally unusable. */
 function parseJsonMatches(
   stdout: string,
@@ -350,7 +361,7 @@ function parseJsonMatches(
     const rawLineText = typeof evt.data.lines?.text === 'string' ? evt.data.lines.text : '';
     // CRLF files preserve "\r\n" verbatim in lines.text — trim both terminators before shaping.
     let content = rawLineText.replace(/\r?\n$/, '').trim();
-    if (content.length > maxContentLength) content = `${content.slice(0, maxContentLength)}…`;
+    if (content.length > maxContentLength) content = `${truncateLineContent(content, maxContentLength)}…`;
 
     matches.push({ file: rel, line_number: typeof evt.data.line_number === 'number' ? evt.data.line_number : 0, content });
     if (matches.length >= maxMatches) break; // early-exit during parse — the worker runs to completion regardless

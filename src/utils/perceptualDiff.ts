@@ -64,6 +64,9 @@ export const MAX_PLAUSIBLE_DIMENSION = 65_536;
  * of the adjacent pair is strictly brighter than its right neighbour.
  */
 export function computeDHashBits(grayLuma: ArrayLike<number>): number[] {
+  if (grayLuma.length !== DHASH_MATRIX_WIDTH * DHASH_MATRIX_HEIGHT) {
+    throw new Error(`dHash input length must be exactly ${DHASH_MATRIX_WIDTH * DHASH_MATRIX_HEIGHT}, got ${grayLuma.length}`);
+  }
   const bits: number[] = [];
   for (let y = 0; y < DHASH_MATRIX_HEIGHT; y++) {
     const rowStart = y * DHASH_MATRIX_WIDTH;

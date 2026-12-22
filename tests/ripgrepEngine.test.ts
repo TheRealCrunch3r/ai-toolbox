@@ -20,11 +20,33 @@
  *    worker and settles {kind:'timeout', budgetMs} — the wedge-class containment proof.
  */
 
-import { runRipgrepEngine } from '../src/utils/ripgrepEngine';
+import { runRipgrepEngine, truncateLineContent } from '../src/utils/ripgrepEngine';
 import type { RipgrepMatchEntry, RipgrepEngineOutcome } from '../src/utils/ripgrepEngine';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
+
+/**
+ * Guard-rail unit tests for the display-cut helper (no worker, no dependency — unconditional):
+ * the surrogate-safe truncation that keeps a split emoji half out of tool output (22.12 crash class —
+ * a dangling U+D83E in a tool result made the engine's JSON parser reject the whole request, 400).
+ */
+describe('truncateLineContent — surrogate-safe display cut', () => {
+  const ROBOT = '\u{1F916}'; // 🤖 — U+D83E U+DD16
+
+  it('passes short lines through and cuts ASCII at the cap', () => {
+    expect(truncateLineContent('abc', 10)).toBe('abc');
+    expect(truncateLineContent('a'.repeat(100), 50)).toBe('a'.repeat(50));
+  });
+
+  it('keeps a whole emoji when the cap lands on its pair boundary', () => {
+    expect(truncateLineContent('a'.repeat(49) + ROBOT + 'b', 51)).toBe('a'.repeat(49) + ROBOT);
+  });
+
+  it('drops the dangling half when the cap splits an emoji pair', () => {
+    expect(truncateLineContent('a'.repeat(49) + ROBOT + 'b', 50)).toBe('a'.repeat(49));
+  });
+});
 
 /**
  * COLLECTION-TIME liveness gate (synchronous at module load — Jest cannot decide live/skip later):

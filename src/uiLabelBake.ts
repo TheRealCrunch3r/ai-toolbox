@@ -57,7 +57,8 @@ function stateFilePath(): string {
 /** Map a raw configured value onto the shipped locale set. Null for 'auto'/unknown/absent (fall through). */
 export function mapConfiguredUiLanguage(configured?: string | null): LanguageCode | null {
   if (typeof configured !== 'string') return null;
-  return SHIPPED_UI_CODES[configured.trim().toLowerCase()] ?? null;
+  const key = configured.trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(SHIPPED_UI_CODES, key) ? SHIPPED_UI_CODES[key] : null;
 }
 
 /**
@@ -73,7 +74,7 @@ export function resolvePanelUiLanguage(configured?: string | null): LanguageCode
   const hostLocale = getHostLocale();
   if (hostLocale !== '') return hostLocale;
   const osTag = getOsLocale().split('-')[0];
-  return SHIPPED_UI_CODES[osTag] ?? 'en'; // OS first tag → shipped set → English (never '', never throws)
+  return Object.prototype.hasOwnProperty.call(SHIPPED_UI_CODES, osTag) ? SHIPPED_UI_CODES[osTag] : 'en'; // OS first tag → shipped set → English (never '', never throws)
 }
 
 /**
@@ -88,7 +89,8 @@ export function readPersistedUiLanguageCode(): LanguageCode | null {
     if (typeof parsed !== 'object' || parsed === null) return null;
     const v = (parsed as Record<string, unknown>).uiLanguage;
     if (typeof v === 'string') {
-      const code = SHIPPED_UI_CODES[v.trim().toLowerCase()];
+      const key = v.trim().toLowerCase();
+      const code = Object.prototype.hasOwnProperty.call(SHIPPED_UI_CODES, key) ? SHIPPED_UI_CODES[key] : null;
       if (code) {
         cachedUiLanguageCode = code;
         return code;
@@ -120,3 +122,4 @@ export function persistConcretePick(code: LanguageCode): boolean {
 
 /** The settings-panel bundle for a language code or raw config value (EN fallback) — thin passthrough so index.ts imports one module for the whole bake. */
 export { getUiLabels } from './locales'; // extensionless re-export: resolves via ts-jest like promptPreprocessor's own './locales' import
+
