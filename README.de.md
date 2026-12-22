@@ -39,6 +39,14 @@
 *Neu befragt am 21.12.2026 über indexierte LM Studio-Hub-Seiten (Capability-Suchen + Seiten der nächsten Konkurrenten). Die Hub-Browse-UI ist login-geschützt und es gibt keine öffentliche Katalog-API, daher werden die Zählungen der August-2026-Umfrage (~115 / ~40 / 9) **nicht** übernommen. Bei den Konkurrenten werden Forks von AI Toolbox und von Beledarians Tools nicht mitgezählt; sie werden genannt, wo sie relevant sind.*
 **Legende:** 🥇 kein unabhängiger (nicht-forkender) Konkurrent in dieser Prüfung gefunden · ⭐ selten unter unabhängigen Plugins · 🛡️ herausragende Sicherheits-Engineering
 
+### 🌟 Headline-Features — Kein Konkurrent hat beide
+
+**Skills** (v1.9.29) — Globale SKILL.md-Anweisungspacks mit progressiver Preisgabe. Kompakter Katalog pro Turn injiziert, volle Anweisungen auf Abruf. 16 Starter-Packs eingebunden (Dokumentation, Debugging, Planung, Security-Review, Testing…). Per-Turn 🧩 Skill verwendet:-Indikator zeigt welches Skill gefeuert hat. Toggle: skills (default ON).
+
+**Subagents** (v1.9.30) — delegate_task shippt eine selbstständige Teilaufgabe an einen isolierten Child-Run mit eigener eingeschränkter Tool-Allowlist (standardmäßig schreibgeschützt, Writes gegated durch llow_writes). Parallele Ausführung bis zu 8 gleichzeitig, konfigurierbare Timeouts (10s–10min), Iterations-Caps (1–50). Anleitung: SUBAGENTS.md. Toggle: subagentsEnabled (default OFF).
+
+*Kein unabhängiges Plugin in der Hub-Prüfung bietet sowohl Skills ALS ODER subagent delegation. AI Toolbox ist das einzige Plugin mit beidem.*
+
 | Fähigkeit | Was es für Sie tut | Stellung im Feld |
 |---|---|---|
 | 🧠 **Selbstverwaltender Kontext** (`AutoTracker` + `ContextGuard`) | Token-Schwellen feuern *mitten in der Tool-Kette* (75 % / 90 %), fassen das Gespräch automatisch zusammen und komprimieren es vor dem Overflow — lange Agenten-Sitzungen funktionieren weiter statt zu sterben. Projekt-Keyword-Erkennung in der Prompt-Pipeline. | ⭐ Dedizierte Kontext-Kompressoren existieren inzwischen (z. B. `rootmonster/context-compressor`: schwellengetrieben, mitten in der Aufgabe) — dieses ist in dasselbe Plugin wie der Memory-Tracker eingebaut und feuert mitten in der Tool-Kette |

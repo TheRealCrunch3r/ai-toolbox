@@ -31,6 +31,14 @@
 *Re-surveyed 21 Dec 2026 from indexed LM Studio Hub pages (capability searches + the closest rivals' pages). The Hub's browse UI is login-gated and there is no public catalogue API, so the Aug 2026 census counts (~115 / ~40 / 9) are **not** restated. Rival counts below exclude forks of AI Toolbox and of Beledarian's tools; forks are named where they matter.*
 **Legend:** 🥇 no independent (non-fork) rival found in this check · ⭐ rare among independent plugins checked · 🛡️ standout safety engineering
 
+### 🌟 Headline Features — No Rival Has Both
+
+**Skills** (v1.9.29) — Global SKILL.md instruction packs with progressive disclosure. Compact catalog injected per turn, full instructions loaded on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn 🧩 Skill used: indicator shows which skill fired. Toggle: skills (default ON).
+
+**Subagents** (v1.9.30) — delegate_task ships one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by llow_writes). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: SUBAGENTS.md. Toggle: subagentsEnabled (default OFF).
+
+*No independent plugin in the Hub check ships both Skills AND subagent delegation. AI Toolbox is the only plugin with both.*
+
 | Capability | What it does for you | Field position |
 |---|---|---|
 | 🧠 **Self-managing context** (`AutoTracker` + `ContextGuard`) | Token thresholds fire *mid-tool-chain* (75% / 90%), auto-summarizing and compressing the conversation before overflow — long agent sessions keep working instead of dying. Project-keyword detection in the prompt pipeline. | ⭐ Dedicated context compressors now exist (e.g. `rootmonster/context-compressor`: threshold-driven, mid-task) — this one is built into the same plugin as the memory tracker, firing mid-tool-chain |

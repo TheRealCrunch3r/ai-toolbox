@@ -39,6 +39,14 @@
 *Reencuestado el 21.12.2026 desde páginas indexadas del Hub de LM Studio (búsquedas por capacidad + páginas de los rivales más cercanos). La vista de exploración del Hub requiere inicio de sesión y no hay una API pública de catálogo, por lo que los conteos del sondeo de agosto 2026 (~115 / ~40 / 9) **no** se repiten. Los rivales excluyen forks de AI Toolbox y de las herramientas de Beledarian; los forks se nombran donde importan.*
 **Leyenda:** 🥇 ningún rival independiente (no fork) encontrado en esta revisión · ⭐ raro entre plugins independientes revisados · 🛡️ ingeniería de seguridad destacada
 
+### 🌟 Funciones destacadas — Ningún rival tiene ambas
+
+**Skills** (v1.9.29) — Packs de instrucciones globales SKILL.md con divulgación progresiva. Catálogo compacto inyectado por turno, instrucciones completas bajo demanda. 16 packs iniciales incluidos (documentación, debugging, planificación, security-review, testing…). Indicador por turno 🧩 Skill usado: muestra qué skill se activó. Toggle: skills (default ON).
+
+**Subagentes** (v1.9.30) — delegate_task envía una subtarea autocontenida a una ejecución hija aislada con su propia lista de herramientas restringida (solo lectura por defecto, writes gating por llow_writes). Ejecución paralela hasta 8 simultáneas, timeouts configurables (10s–10min), caps de iteraciones (1–50). Guía: SUBAGENTS.md. Toggle: subagentsEnabled (default OFF).
+
+*Ningún plugin independiente en la revisión del Hub ofrece tanto Skills COMO delegación a subagentes. AI Toolbox es el único plugin con ambos.*
+
 | Capacidad | Qué hace por ti | Posición en el campo |
 |---|---|---|
 | 🧠 **Contexto auto-gestionado** (`AutoTracker` + `ContextGuard`) | Los umbrales de tokens se disparan *a mitad de la cadena de herramientas* (75 % / 90 %), resumir y comprimir automáticamente la conversación antes del desborde — las sesiones largas del agente siguen funcionando en vez de morir. Detección de palabras clave del proyecto en el pipeline de prompts. | ⭐ Ya existen compresores de contexto dedicados (p. ej. `rootmonster/context-compressor`: por umbral, a mitad de la tarea) — este está integrado en el mismo plugin que el rastreador de memoria y dispara a mitad de la cadena de herramientas |
