@@ -2,14 +2,14 @@
 <h1>AI Toolbox — All-in-One Autonomous AI Agent & Tool Plugin for Local LLMs in LM Studio</h1><hr/>
 <p><b>English</b> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.de.md">Deutsch</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.es.md">Español</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.zh-CN.md">简体中文</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.zh-TW.md">繁體中文</a></p>
 
-<b>123 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent.<br/>Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
+<b>123 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with **Skills** (global instruction packs) and **Subagents** (task delegation). Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
 <p><code>Install: copy the <b>dist/</b> folder into LM Studio → enable under Plugins (Node.js 20+)</code>
 </div>
 
 
-**AI agent toolkit for LM Studio** — 123 local-LLM tools: file editing, codebase search, RAG, browser automation, Git & GitHub.
+**AI agent toolkit for LM Studio** — 123 local-LLM tools: file editing, codebase search, RAG, browser automation, Git & GitHub, Skills, Subagents.
 
-**123 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG; **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
+**123 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
 > 1.9.30 · 123 ready-made tools · 1828 tests green (127 suites) · 5 locales · MIT · Node 20+
 
