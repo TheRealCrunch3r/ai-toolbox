@@ -80,6 +80,10 @@ Der nächstliegende direkte Wettbewerber im Hub: gleiche Aufgabe (Tools für lok
 | **Hintergrundbefehle** | ✅ Dediziertes Start-/Monitor-/Cancel-Trio | ✅ `execute_command (Background)` nativ | 🟡 **Unentschieden** — ihres ist für Einmalaufgaben einfacher |
 | **Browser-Automatisierung** | ✅ Persistente Puppeteer-Sessions | ✅ Persistente Puppeteer-Sessions (`browser_session_open` / `control` / `close`) | 🟡 **Unentschieden** |
 | **Workspace-File-RAG** | ⚠️ Dokumentfokussiert (PDF / DOCX / XLSX) + Web | ✅ `rag_local_files` für Workspace-Dateien | 🔴 **Verlust** — ihre Nische |
+| **Skills** | ✅ Globale `SKILL.md`-Packs, progressive Preisgabe, 16 Starter, Per-Turn-Indikator | ❌ Kein Skills-System in ihren Auflistungen gefunden | 🟢 **Sieg** |
+| **Subagent-Delegation** | ✅ `delegate_task` — isolierte Child-Runs, parallel (≤8), Tool-Allowlists | ❌ Kein Subagent-Delegations-Tool in ihren Auflistungen gefunden | 🟢 **Sieg** |
+| **Selbstverwaltender Kontext** | ✅ Mid-Chain-Auto-Summary bei 75 % / 90 % — Sessions überstehen Overflow | ⚠️ Kein Mid-Chain-Kontext-Guard in ihren Auflistungen gefunden | 🟢 **Sieg** |
+| **Projektübergreifender Speicher** | ✅ Projekte registrieren / suchen / wechseln + Ein-Call-Session-Restore | ⚠️ Kein projektübergreifendes Speichersystem in ihren Auflistungen gefunden | 🟢 **Sieg** |
 
 Wählen Sie AI Toolbox für Breite und Tiefe; wählen Sie ihres, wenn Sie ein kleineres, fokussierteres Set wollen — oder nur Workspace-File-RAG.
 

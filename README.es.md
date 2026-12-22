@@ -80,6 +80,10 @@ El competidor directo más cercano en el Hub: mismo oficio (herramientas para LL
 | **Comandos en segundo plano** | ✅ Trío dedicado de inicio / monitorización / cancelación | ✅ `execute_command (Background)` de forma nativa | 🟡 **Empate** — la suya es más simple para trabajos puntuales |
 | **Automatización del navegador** | ✅ Sesiones persistentes de Puppeteer | ✅ Sesiones persistentes de Puppeteer (`browser_session_open` / `control` / `close`) | 🟡 **Empate** |
 | **RAG de archivos del workspace** | ⚠️ Centrado en documentos (PDF / DOCX / XLSX) + web | ✅ `rag_local_files` para archivos del workspace | 🔴 **Derrota** — su nicho |
+| **Skills** | ✅ Packs globales `SKILL.md`, divulgación progresiva, 16 inicios, indicador por turno | ❌ No se encontró un sistema de Skills en sus listados | 🟢 **Victoria** |
+| **Delegación a subagentes** | ✅ `delegate_task` — ejecuciones hijas aisladas, paralelas (≤8), listas de herramientas | ❌ No se encontró una herramienta de delegación a subagentes en sus listados | 🟢 **Victoria** |
+| **Contexto auto-gestionado** | ✅ Auto-resumen a mitad de cadena al 75 % / 90 % — las sesiones sobreviven el desborde | ⚠️ No se encontró un guard de contexto a mitad de cadena en sus listados | 🟢 **Victoria** |
+| **Memoria entre proyectos** | ✅ Registrar / buscar / cambiar proyectos + restauración de sesión en una llamada | ⚠️ No se encontró un sistema de memoria entre proyectos en sus listados | 🟢 **Victoria** |
 
 Elige AI Toolbox por amplitud y profundidad; elige la suya si quieres un conjunto más pequeño y enfocado — o solo RAG de archivos del workspace.
 

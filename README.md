@@ -76,6 +76,10 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | **Background commands** | ✅ Dedicated start / monitor / cancel trio | ✅ `execute_command (Background)` natively | 🟡 **Tie** — theirs is simpler for one-off jobs |
 | **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
 | **Workspace-file RAG** | ⚠️ Document-focused (PDF / DOCX / XLSX) + web | ✅ `rag_local_files` for workspace files | 🔴 **Loss** — their niche |
+| **Skills** | ✅ Global `SKILL.md` packs, progressive disclosure, 16 starters, per-turn indicator | ❌ No Skills system found in their listings | 🟢 **Win** |
+| **Subagent delegation** | ✅ `delegate_task` — isolated child runs, parallel (≤8), tool allowlists | ❌ No subagent-delegation tool found in their listings | 🟢 **Win** |
+| **Self-managing context** | ✅ Mid-chain auto-summarize at 75% / 90% — sessions survive overflow | ⚠️ No mid-chain context guard found in their listings | 🟢 **Win** |
+| **Cross-project memory** | ✅ Register / search / switch projects + one-call session restore | ⚠️ No cross-project memory system found in their listings | 🟢 **Win** |
 
 Pick AI Toolbox for breadth and depth; pick theirs if you want a smaller, focused set — or just workspace-file RAG.
 
