@@ -16,7 +16,11 @@
 
 **123 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> `v1.9.30` · `123 个即用工具` · `1828 项测试通过（127 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
+> 1.9.30 · 123 个即用工具 · 1828 项测试通过（127 个套件） · 5 种语言本地化 · MIT · Node 20+
+
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.30 新增：子代理任务委派</b><br/>将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（<code>delegate_task</code>）。并行执行（最多 8 个同时），可配置超时，默认只读。指南：<a href="SUBAGENTS.md">SUBAGENTS.md</a>。</td></tr></table></div>
+
+<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全局 <code>SKILL.md</code> 指令包 —— 紧凑目录每轮注入，完整指令按需加载（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。16 个入门包已内置。每轮 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 
 > ⚠️ **译文声明** —— 本文件为 [README.md](README.md) 的简体中文版。英文版为准（canonical），如有出入以 README.md 为准；原文变更时请同步更新本文件。
 
@@ -38,6 +42,8 @@
 | 能力 | 对你有什么用 | 领域地位 |
 |---|---|---|
 | 🧠 **自管理上下文**（`AutoTracker` + `ContextGuard`） | Token 阈值在*工具链中途*触发（75% / 90%），自动摘要并压缩对话，先于溢出 —— 长 Agent 会话持续工作而不是死掉。Prompt 流水线内置项目关键词检测。 | ⭐ 专用上下文压缩器已出现（如 `rootmonster/context-compressor`：阈值驱动、中途压缩）—— 这里内置在同一插件内，并在工具链中途触发 |
+| 🧩 **Skills**（`list_skills` · `load_skill` · `manage_skills`） | 全局 `SKILL.md` 指令包 —— 紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器。 | ⭐ Hub 检查中未发现独立的 Skills 插件 |
+| 🤖 **Subagents**（`delegate_task`） | 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 `allow_writes` 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。 | ⭐ Hub 检查中未发现独立的子代理委派插件 |
 | 🌐 **跨项目记忆**（`switch_context`、项目注册表） | 回忆*另一个*已注册项目上周做了什么决定。新近度×频率评分、TTL 剪枝、切换前先确认（Step 0.7）。 | ⭐ **所有被调研插件中均不存在** |
 | 🏷️ **带置信度标签的结果 + 聚类感知的工具选择**（`confidenceTypes`、`toolPriority`） | 每条自动追踪的事实都标注 EXTRACTED / INFERRED / AMBIGUOUS —— 让你能区分 Agent *知道*的和它在猜的；当 123 个工具竞争一个回合时，聚类感知优先级保证正确的工具在语法限制下依然可用。 | ⭐ 数值置信度已存在于别处（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 类别标签 + 聚类感知选择未在独立插件中找到 |
 | 🧬 **基于 AST 的代码重构**（`refactor_code`） | 重命名 / 移动函数 / 提取函数 / 清理无用 import —— 语法安全的 AST 变换，失败时**自动回滚**，不是正则文本瞎改。 | ⭐ 未发现独立的 AST 重构插件——所有 AST 结果均为 AI Toolbox 或 Beledarian 工具的 fork（如 `puppytucker/lm-studio-toolbox` 的 `rename_symbol`） |
@@ -82,6 +88,12 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 ---
 
 ## 功能概览
+
+### Skills & Subagents（v1.9.29 / v1.9.30）
+
+**Skills** — 全局 SKILL.md 指令包，渐进式披露：紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 🧩 Skill used: 指示器显示哪个 skill 触发。开关：skills（默认 ON）。
+
+**Subagents** — delegate_task 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 llow_writes 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：SUBAGENTS.md。开关：subagentsEnabled（默认 OFF）。
 
 ### 安全文件编辑与搜索
 就地替换 · 按行锚定插入 · 超大文件分块读取 · diff · 目录树 —— 并且**每次写入都先备份**（`.bak`，一次调用恢复）。全项目物理上不可能挂起的搜索（`ripgrep`：worker 隔离的原生扫描带 3 秒墙钟看门狗，默认剪掉 `node_modules` 之类的目录）外加多文件 dry-run 替换。

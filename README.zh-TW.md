@@ -16,7 +16,11 @@
 
 **123 個工具、一個外掛、無需雲端。** LM Studio Hub 上最完整的外掛 —— 把任意本地模型變成一個有能力、自我管理的 AI Agent，具備安全的檔案編輯、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、圖表產生和語意 RAG；**自管理上下文**讓馬拉松式會話保持存活。一個外掛，零膠水程式碼，預設完全離線。
 
-> `v1.9.30` · `123 個即用工具` · `1828 項測試通過（127 個套件）` · `5 種語言本機化` · `MIT` · `Node 20+`
+> 1.9.30 · 123 個即用工具 · 1828 項測試通過（127 個套件） · 5 種語言本機化 · MIT · Node 20+
+
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.30 新增：子代理任務委派</b><br/>將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（<code>delegate_task</code>）。並行執行（最多 8 個同時），可配置超時，預設唯讀。指南：<a href="SUBAGENTS.md">SUBAGENTS.md</a>。</td></tr></table></div>
+
+<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全域 <code>SKILL.md</code> 指令包 —— 緊湊目錄每輪注入，完整指令按需載入（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。16 個入門包已內建。每輪 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 
 > ⚠️ **譯文聲明** —— 本檔案為 [README.md](README.md) 的繁體中文版。英文版為準（canonical），如有出入以 README.md 為準；原文變更時請同步更新本檔案。
 
@@ -38,6 +42,8 @@
 | 能力 | 對你有什麼用 | 領域地位 |
 |---|---|---|
 | 🧠 **自管理上下文**（`AutoTracker` + `ContextGuard`） | Token 閾值在*工具鏈中途*觸發（75% / 90%），自動摘要並壓縮對話，先於溢出 —— 長 Agent 會話持續工作而不是死掉。Prompt 管線內建專案關鍵字偵測。 | ⭐ 專用上下文壓縮器已出現（如 `rootmonster/context-compressor`：閾值驅動、中途壓縮）—— 這裡內置在同一外掛內，並在工具鏈中途觸發 |
+| 🧩 **Skills**（`list_skills` · `load_skill` · `manage_skills`） | 全域 `SKILL.md` 指令包 —— 緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器。 | ⭐ Hub 檢查中未發現獨立的 Skills 外掛 |
+| 🤖 **Subagents**（`delegate_task`） | 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 `allow_writes` 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。 | ⭐ Hub 檢查中未發現獨立的子代理委派外掛 |
 | 🌐 **跨專案記憶**（`switch_context`、專案登錄表） | 回憶*另一個*已註冊專案上週做了什麼決定。新近度×頻率評分、TTL 修剪、切換前先確認（Step 0.7）。 | ⭐ **所有被調研外掛中均不存在** |
 | 🏷️ **帶信心度標籤的結果 + 叢集感知的工具選擇**（`confidenceTypes`、`toolPriority`） | 每條自動追蹤的事實都標註 EXTRACTED / INFERRED / AMBIGUOUS —— 讓你能區分 Agent *知道*的和它在猜的；當 123 個工具競爭一個回合時，叢集感知優先級保證正確的工具在文法限制下依然可用。 | ⭐ 數值信心度已存在於別處（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 類別標籤 + 叢集感知選擇未在獨立外掛中找到 |
 | 🧬 **基於 AST 的程式碼重構**（`refactor_code`） | 重新命名 / 移動函式 / 擷取函式 / 清理無用 import —— 語法安全的 AST 變換，失敗時**自動回滾**，不是正規表示式文字瞎改。 | ⭐ 未發現獨立的 AST 重構外掛——所有 AST 結果均為 AI Toolbox 或 Beledarian 工具的 fork（如 `puppytucker/lm-studio-toolbox` 的 `rename_symbol`） |
@@ -82,6 +88,12 @@ Hub 上最接近的直接競爭者：同樣的活兒（給本地 LLM 提供工�
 ---
 
 ## 功能概觀
+
+### Skills & Subagents（v1.9.29 / v1.9.30）
+
+**Skills** — 全域 SKILL.md 指令包，漸進式披露：緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 🧩 Skill used: 指示器顯示哪個 skill 觸發。開關：skills（預設 ON）。
+
+**Subagents** — delegate_task 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 llow_writes 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：SUBAGENTS.md。開關：subagentsEnabled（預設 OFF）。
 
 ### 安全檔案編輯與搜尋
 就地取代 · 按行錨定插入 · 超大檔案分塊讀取 · diff · 資料夾樹 —— 並且**每次寫入都先備份**（`.bak`，一次呼叫還原）。全專案物理上不可能掛起的搜尋（`ripgrep`：worker 隔離的原生掃描帶 3 秒牆鐘看門狗，預設修剪 `node_modules` 之類的目錄）外加多檔案 dry-run 取代。

@@ -16,7 +16,11 @@
 
 **123 herramientas. Un plugin. Sin nube.** El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente IA capaz y auto-gestionado con edición segura de archivos, búsqueda a prueba de cuelgues, builds en segundo plano, automatización de navegador headless, flujos de Git & GitHub, OCR, gráficos y RAG semántico; el **contexto auto-gestionado** mantiene vivas las sesiones maraton. Un plugin, cero código pegajoso, totalmente offline por defecto.
 
-> `v1.9.30` · `123 herramientas listas` · `1828 tests en verde (127 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
+> 1.9.30 · 123 herramientas listas · 1828 tests en verde (127 suites) · 5 localizaciones · MIT · Node 20+
+
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Nuevo en v1.9.30: Delegación de tareas a subagentes</b><br/>Delega una subtarea autocontenida a una ejecución hija aislada con su propia lista de herramientas restringida (<code>delegate_task</code>). Ejecución paralela (hasta 8 simultáneas), timeouts configurables, solo lectura por defecto. Guía: <a href="SUBAGENTS.md">SUBAGENTS.md</a>.</td></tr></table></div>
+
+<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 Nuevo en v1.9.29: Skills</b><br/>Packs de instrucciones globales <code>SKILL.md</code> — catálogo compacto inyectado por turno, instrucciones completas bajo demanda (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 16 packs iniciales incluidos. Indicador por turno <code>🧩 Skill usado:</code>.</td></tr></table></div>
 
 > ⚠️ **Traducción** — Versión española de [README.md](README.md). El inglés es la versión canónica; en caso de divergencia prevalece README.md. Mantener esta archivo sincronizado cuando el original cambie.
 
@@ -38,6 +42,8 @@
 | Capacidad | Qué hace por ti | Posición en el campo |
 |---|---|---|
 | 🧠 **Contexto auto-gestionado** (`AutoTracker` + `ContextGuard`) | Los umbrales de tokens se disparan *a mitad de la cadena de herramientas* (75 % / 90 %), resumir y comprimir automáticamente la conversación antes del desborde — las sesiones largas del agente siguen funcionando en vez de morir. Detección de palabras clave del proyecto en el pipeline de prompts. | ⭐ Ya existen compresores de contexto dedicados (p. ej. `rootmonster/context-compressor`: por umbral, a mitad de la tarea) — este está integrado en el mismo plugin que el rastreador de memoria y dispara a mitad de la cadena de herramientas |
+| 🧩 **Skills** (`list_skills` · `load_skill` · `manage_skills`) | Packs de instrucciones globales `SKILL.md` — catálogo compacto inyectado por turno, instrucciones completas bajo demanda. 16 packs iniciales incluidos (documentación, debugging, planificación, security-review, testing…). Indicador por turno `🧩 Skill usado:`. | ⭐ Ningún plugin de Skills independiente encontrado en la revisión del Hub |
+| 🤖 **Subagents** (`delegate_task`) | Delega una subtarea autocontenida a una ejecución hija aislada con su propia lista de herramientas restringida (solo lectura por defecto, writes gating por `allow_writes`). Ejecución paralela hasta 8 simultáneas, timeouts configurables (10s–10min), caps de iteraciones (1–50). Guía: `SUBAGENTS.md`. | ⭐ Ningún plugin de delegación a subagentes independiente encontrado en la revisión del Hub |
 | 🌐 **Memoria entre proyectos** (`switch_context`, registro de proyectos) | Recuerda lo que *otro* proyecto registrado decidió la semana pasada. Puntuación recencia×frecuencia, poda TTL, conmutación previa confirmación (Step 0.7). | ⭐ **Ausente en todos los plugins independientes revisados** |
 | 🏷️ **Resultados etiquetados por confianza + selección de herramientas consciente de clusters** (`confidenceTypes`, `toolPriority`) | Cada hecho auto-seguido se etiqueta EXTRACTED vs INFERRED vs AMBIGUOUS — así separas lo que el agente *sabe* de lo que está adivinando; y cuando 123 herramientas compiten por un turno, la prioridad consciente de clusters mantiene a las correctas al alcance bajo los límites gramaticales. | ⭐ La confianza numérica existe en otros sitios (p. ej. la línea `persistent-memory`) — el etiquetado categórico EXTRACTED/INFERRED/AMBIGUOUS con selección consciente de clusters no se encontró en listados independientes |
 | 🧬 **Refactorización basada en AST** (`refactor_code`) | Rename / mover-función / extraer-función / limpieza de imports muertos — transformaciones AST seguras sintácticamente con **rollback automático ante fallo**, no hackeo textual con regex. | ⭐ No se encontró ningún plugin de refactorización AST independiente — todo resultado AST fue un fork de AI Toolbox o de las herramientas de Beledarian (p. ej. `puppytucker/lm-studio-toolbox` `rename_symbol`) |
@@ -82,6 +88,12 @@ Nuestra brecha de i18n anterior está cerrada: **ahora publicamos 5 localizacion
 ---
 
 ## Resumen de funciones
+
+### Skills & Subagentes (v1.9.29 / v1.9.30)
+
+**Skills** — packs de instrucciones globales SKILL.md con divulgación progresiva: catálogo compacto inyectado por turno, instrucciones completas cargadas bajo demanda. 16 packs iniciales incluidos (documentación, debugging, planificación, security-review, testing…). Indicador por turno 🧩 Skill usado: muestra qué skill se activó. Toggle: skills (default ON).
+
+**Subagentes** — delegate_task envía una subtarea autocontenida a una ejecución hija aislada con su propia lista de herramientas restringida (solo lectura por defecto, writes gating por llow_writes). Ejecución paralela hasta 8 simultáneas, timeouts configurables (10s–10min), caps de iteraciones (1–50). Guía: SUBAGENTS.md. Toggle: subagentsEnabled (default OFF).
 
 ### Edición y búsqueda de archivos seguras
 Reemplazo in-place · inserciones ancladas por línea · lecturas por chunks en archivos enormes · diffs · árboles de directorio — y **cada escritura se respalda primero** (`.bak`, restauración en una llamada). Búsqueda en todo el proyecto que físicamente no puede colgarse (`ripgrep`: escaneo nativo aislado en worker con watchdog de 3 s, directorios podados por defecto como `node_modules`) más reemplazo multi-archivo en modo prueba.

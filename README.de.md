@@ -16,7 +16,11 @@
 
 **123 Tools. Ein Plugin. Keine Cloud nötig.** Das vollständigste Plugin im LM Studio Hub — verwandelt jedes lokale Modell in einen fähigen, selbstverwaltenden KI-Agenten mit sicherer Dateibearbeitung, hang-sicherer Codebase-Suche, Hintergrund-Builds, headloser Browser-Automatisierung, Git- & GitHub-Workflows, OCR, Chart-Erstellung und semantischem RAG; **selbstverwaltender Kontext** hält Marathon-Sitzungen am Leben. Ein Plugin, null Klebcode, standardmäßig vollständig offline.
 
-> `v1.9.30` · `123 fertige Tools` · `1828 Tests grün (127 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
+> 1.9.30 · 123 fertige Tools · 1828 Tests grün (127 Suiten) · 5 Lokalisationen · MIT · Node 20+
+
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Neu in v1.9.30: Subagent-Delegation</b><br/>Übertrage eine selbstständige Teilaufgabe an einen isolierten Child-Run mit eigener eingeschränkter Tool-Allowlist (<code>delegate_task</code>). Parallele Ausführung (bis zu 8 gleichzeitig), konfigurierbare Timeouts, standardmäßig schreibgeschützt. Anleitung: <a href="SUBAGENTS.md">SUBAGENTS.md</a>.</td></tr></table></div>
+
+<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 Neu in v1.9.29: Skills</b><br/>Globale <code>SKILL.md</code>-Anweisungspacks — kompakter Katalog pro Turn injiziert, volle Anweisungen auf Abruf (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 16 Starter-Packs eingebunden. Per-Turn <code>🧩 Skill verwendet:</code>-Indikator.</td></tr></table></div>
 
 > ⚠️ **Übersetzung** — Deutsche Fassung von [README.md](README.md). Englisch ist die maßgebliche Version (canonical); bei Abweichungen gilt README.md. Diese Datei bei Änderungen am Original mit synchronisieren.
 
@@ -38,6 +42,8 @@
 | Fähigkeit | Was es für Sie tut | Stellung im Feld |
 |---|---|---|
 | 🧠 **Selbstverwaltender Kontext** (`AutoTracker` + `ContextGuard`) | Token-Schwellen feuern *mitten in der Tool-Kette* (75 % / 90 %), fassen das Gespräch automatisch zusammen und komprimieren es vor dem Overflow — lange Agenten-Sitzungen funktionieren weiter statt zu sterben. Projekt-Keyword-Erkennung in der Prompt-Pipeline. | ⭐ Dedizierte Kontext-Kompressoren existieren inzwischen (z. B. `rootmonster/context-compressor`: schwellengetrieben, mitten in der Aufgabe) — dieses ist in dasselbe Plugin wie der Memory-Tracker eingebaut und feuert mitten in der Tool-Kette |
+| 🧩 **Skills** (`list_skills` · `load_skill` · `manage_skills`) | Globale `SKILL.md`-Anweisungspacks — kompakter Katalog pro Turn injiziert, volle Anweisungen auf Abruf. 16 Starter-Packs eingebunden (Dokumentation, Debugging, Planung, Security-Review, Testing…). Per-Turn `🧩 Skill verwendet:`-Indikator. | ⭐ Kein unabhängiges Skills-Plugin in der Hub-Prüfung gefunden |
+| 🤖 **Subagents** (`delegate_task`) | Übertrage eine selbstständige Teilaufgabe an einen isolierten Child-Run mit eigener eingeschränkter Tool-Allowlist (standardmäßig schreibgeschützt, Writes durch `allow_writes` gegated). Parallele Ausführung bis zu 8 gleichzeitig, konfigurierbare Timeouts (10s–10min), Iterations-Caps (1–50). Anleitung: `SUBAGENTS.md`. | ⭐ Kein unabhängiges Subagent-Delegations-Plugin in der Hub-Prüfung gefunden |
 | 🌐 **Projektübergreifender Speicher** (`switch_context`, Projekt-Registry) | Rufen Sie ab, was *ein anderes* registriertes Projekt letzte Woche entschieden hat. Recency×Frequency-Scoring, TTL-Pflege, wechseln erst nach Bestätigung (Step 0.7). | ⭐ **In keinem unabhängigen geprüften Plugin vorhanden** |
 | 🏷️ **Konfidenz-getaggte Ergebnisse + cluster-bewusste Tool-Auswahl** (`confidenceTypes`, `toolPriority`) | Jedes automatisch erfasste Faktum wird EXTRACTED vs INFERRED vs AMBIGUOUS gelabelt — so trennen Sie, was der Agent *weiß*, von dem, was er ratet; und wenn 123 Tools um einen Zug konkurrieren, hält cluster-bewusste Priorität die richtigen unter Grammatik-Limits in Reichweite. | ⭐ Numerische Konfidenz gibt es anderswo (z. B. die `persistent-memory`-Linie) — das kategoriale EXTRACTED/INFERRED/AMBIGUOUS-Tagging plus cluster-bewusste Auswahl wurde in unabhängigen Listings nicht gefunden |
 | 🧬 **AST-basiertes Refactoring** (`refactor_code`) | Rename / move-function / extract-function / Dead-Import-Cleanup — syntaksichere AST-Transformationen mit **automatischem Rollback bei Fehlschlag**, kein Regex-Text-Hacking. | ⭐ Kein unabhängiges AST-Refactoring-Plugin gefunden — jedes AST-Ergebnis war ein Fork von AI Toolbox oder von Beledarians Tools (z. B. `puppytucker/lm-studio-toolbox` `rename_symbol`) |
@@ -82,6 +88,12 @@ Unsere frühere i18n-Lücke ist geschlossen: **wir liefern jetzt 5 Lokalisatione
 ---
 
 ## Funktionen im Überblick
+
+### Skills & Subagents (v1.9.29 / v1.9.30)
+
+**Skills** — globale SKILL.md-Anweisungspacks mit progressiver Preisgabe: kompakter Katalog pro Turn injiziert, volle Anweisungen auf Abruf geladen. 16 Starter-Packs eingebunden (Dokumentation, Debugging, Planung, Security-Review, Testing…). Per-Turn 🧩 Skill verwendet:-Indikator zeigt welches Skill gefeuert hat. Toggle: skills (default ON).
+
+**Subagents** — delegate_task shippt eine selbstständige Teilaufgabe an einen isolierten Child-Run mit eigener eingeschränkter Tool-Allowlist (standardmäßig schreibgeschützt, Writes gegated durch llow_writes). Parallele Ausführung bis zu 8 gleichzeitig, konfigurierbare Timeouts (10s–10min), Iterations-Caps (1–50). Anleitung: SUBAGENTS.md. Toggle: subagentsEnabled (default OFF).
 
 ### Sichere Dateibearbeitung & Suche
 In-place-Ersetzung · zeilenverankerte Einfügungen · Chunked-Reads auf riesigen Dateien · Diffs · Verzeichnisbäume — und **jeder Schreibvorgang wird zuerst gesichert** (`.bak`, Wiederherstellung in einem Aufruf). Projektweite Suche, die physisch nicht hängen kann (`ripgrep`: worker-isolierte native Scan mit 3-s-Wallclock-Überwachung, standardmäßig ausgeblüdete Verzeichnisse wie `node_modules`) plus Dry-Run-Multifilen-Ersetzung.
