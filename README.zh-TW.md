@@ -1,7 +1,7 @@
 <div align="center">
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一體化自主 AI Agent & 工具外掛</h1><hr/>
-<b>123 個工具、一個外掛、無需雲端。</b> 最完整的 LM Studio Hub 外掛——把任意本地模型變成能幹、自管理的 AI 智能體，具備 **Skills**（全域指令包）和 **Subagents**（任務委派）。自管理上下文讓馬拉松式會話保持存活 · 一個外掛，零膠水程式碼，預設完全離線。
+<b>123 個工具、一個外掛、無需雲端。</b> 最完整的 LM Studio Hub 外掛——把任意本地模型變成能幹、自管理的 AI 智能體，具備 **Skills**（全域指令包）和 **Subagents**（任務委派）。<br/>自管理上下文讓馬拉松式會話保持存活 · 一個外掛，零膠水程式碼，預設完全離線。
 <br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#the-tool-arsenal-123-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-123%20ready--made-7c3aed?style=plastic" alt="tools 123 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-127%20suites%20%C2%B7%201828%20green-3fb950?style=plastic" alt="tests 127 個套件 · 1828 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
@@ -14,9 +14,9 @@
 
 **LM Studio 的 AI Agent 工具箱** —— 123 個本地 LLM 工具：檔案編輯、程式庫搜尋、RAG、瀏覽器自動化、Git & GitHub、Skills、Subagents。
 
-**123 個工具、一個外掛、無需云端。** LM Studio Hub 上最完整的外掛 —— 把任意本地模型變成一個有能力、自我管理的 AI Agent，具備安全的檔案編輯、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、圖表產生和語意 RAG、**Skills**（全域指令包）、**Subagents**（任務委派）；**自管理上下文**讓馬拉松式會話保持存活。一個外掛，零膠水程式碼，預設完全離線。
+**123 個工具、一個外掛、無需雲端。** LM Studio Hub 上最完整的外掛 —— 把任意本地模型變成一個有能力、自我管理的 AI Agent，具備安全的檔案編輯、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、圖表產生和語意 RAG、**Skills**（全域指令包）、**Subagents**（任務委派）；**自管理上下文**讓馬拉松式會話保持存活。一個外掛，零膠水程式碼，預設完全離線。
 
-> 1.9.30 · 123 個即用工具 · 1828 項測試通過（127 個套件） · 5 種語言本機化 · MIT · Node 20+
+> `v1.9.30` · `123 個即用工具` · `1828 項測試通過（127 個套件）` · `5 種語言本機化` · `MIT` · `Node 20+`
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.30 新增：子代理任務委派</b><br/>將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（<code>delegate_task</code>）。並行執行（最多 8 個同時），可配置超時，預設唯讀。指南：<a href="SUBAGENTS.md">SUBAGENTS.md</a>。</td></tr></table></div>
 
@@ -41,9 +41,9 @@
 
 ### 🌟 核心亮點 —— 沒有競爭對手同時擁有兩者
 
-**Skills**（v1.9.29）— 全域 SKILL.md 指令包，漸進式披露。緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 🧩 Skill used: 指示器顯示哪個 skill 觸發。開關：skills（預設 ON）。
+**Skills**（v1.9.29）— 全域 `SKILL.md` 指令包，漸進式披露。緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器顯示哪個 skill 觸發。開關：`skills`（預設 ON）。
 
-**Subagents**（v1.9.30）— delegate_task 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 llow_writes 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：SUBAGENTS.md。開關：subagentsEnabled（預設 OFF）。
+**Subagents**（v1.9.30）— `delegate_task` 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 `allow_writes` 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。開關：`subagentsEnabled`（預設 OFF）。
 
 *Hub 檢查中沒有獨立外掛同時提供 Skills 和子代理委派。AI Toolbox 是唯一同時擁有兩者的外掛。*
 
@@ -99,9 +99,9 @@ Hub 上最接近的直接競爭者：同樣的活兒（給本地 LLM 提供工�
 
 ### Skills & Subagents（v1.9.29 / v1.9.30）
 
-**Skills** — 全域 SKILL.md 指令包，漸進式披露：緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 🧩 Skill used: 指示器顯示哪個 skill 觸發。開關：skills（預設 ON）。
+**Skills** — 全域 `SKILL.md` 指令包，漸進式披露：緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器顯示哪個 skill 觸發。開關：`skills`（預設 ON）。
 
-**Subagents** — delegate_task 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 llow_writes 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：SUBAGENTS.md。開關：subagentsEnabled（預設 OFF）。
+**Subagents** — `delegate_task` 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 `allow_writes` 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。開關：`subagentsEnabled`（預設 OFF）。
 
 ### 安全檔案編輯與搜尋
 就地取代 · 按行錨定插入 · 超大檔案分塊讀取 · diff · 資料夾樹 —— 並且**每次寫入都先備份**（`.bak`，一次呼叫還原）。全專案物理上不可能掛起的搜尋（`ripgrep`：worker 隔離的原生掃描帶 3 秒牆鐘看門狗，預設修剪 `node_modules` 之類的目錄）外加多檔案 dry-run 取代。

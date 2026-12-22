@@ -1,7 +1,7 @@
 <div align="center">
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一体化自主 AI Agent & 工具插件</h1><hr/>
-<b>123 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体，具备 **Skills**（全局指令包）和 **Subagents**（任务委派）。自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
+<b>123 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体，具备 **Skills**（全局指令包）和 **Subagents**（任务委派）。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
 <br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#the-tool-arsenal-123-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-123%20ready--made-7c3aed?style=plastic" alt="tools 123 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-127%20suites%20%C2%B7%201828%20green-3fb950?style=plastic" alt="tests 127 个套件 · 1828 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
@@ -16,7 +16,7 @@
 
 **123 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG、**Skills**（全局指令包）、**Subagents**（任务委派）；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> 1.9.30 · 123 个即用工具 · 1828 项测试通过（127 个套件） · 5 种语言本地化 · MIT · Node 20+
+> `v1.9.30` · `123 个即用工具` · `1828 项测试通过（127 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.30 新增：子代理任务委派</b><br/>将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（<code>delegate_task</code>）。并行执行（最多 8 个同时），可配置超时，默认只读。指南：<a href="SUBAGENTS.md">SUBAGENTS.md</a>。</td></tr></table></div>
 
@@ -41,9 +41,9 @@
 
 ### 🌟 核心亮点 —— 没有竞争对手同时拥有两者
 
-**Skills**（v1.9.29）— 全局 SKILL.md 指令包，渐进式披露。紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 🧩 Skill used: 指示器显示哪个 skill 触发。开关：skills（默认 ON）。
+**Skills**（v1.9.29）— 全局 `SKILL.md` 指令包，渐进式披露。紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器显示哪个 skill 触发。开关：`skills`（默认 ON）。
 
-**Subagents**（v1.9.30）— delegate_task 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 llow_writes 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：SUBAGENTS.md。开关：subagentsEnabled（默认 OFF）。
+**Subagents**（v1.9.30）— `delegate_task` 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 `allow_writes` 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。开关：`subagentsEnabled`（默认 OFF）。
 
 *Hub 检查中没有独立插件同时提供 Skills 和子代理委派。AI Toolbox 是唯一同时拥有两者的插件。*
 
@@ -99,9 +99,9 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 
 ### Skills & Subagents（v1.9.29 / v1.9.30）
 
-**Skills** — 全局 SKILL.md 指令包，渐进式披露：紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 🧩 Skill used: 指示器显示哪个 skill 触发。开关：skills（默认 ON）。
+**Skills** — 全局 `SKILL.md` 指令包，渐进式披露：紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器显示哪个 skill 触发。开关：`skills`（默认 ON）。
 
-**Subagents** — delegate_task 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 llow_writes 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：SUBAGENTS.md。开关：subagentsEnabled（默认 OFF）。
+**Subagents** — `delegate_task` 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 `allow_writes` 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。开关：`subagentsEnabled`（默认 OFF）。
 
 ### 安全文件编辑与搜索
 就地替换 · 按行锚定插入 · 超大文件分块读取 · diff · 目录树 —— 并且**每次写入都先备份**（`.bak`，一次调用恢复）。全项目物理上不可能挂起的搜索（`ripgrep`：worker 隔离的原生扫描带 3 秒墙钟看门狗，默认剪掉 `node_modules` 之类的目录）外加多文件 dry-run 替换。

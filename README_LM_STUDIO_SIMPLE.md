@@ -2,7 +2,7 @@
 <h1>AI Toolbox — All-in-One Autonomous AI Agent & Tool Plugin for Local LLMs in LM Studio</h1><hr/>
 <p><b>English</b> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.de.md">Deutsch</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.es.md">Español</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.zh-CN.md">简体中文</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.zh-TW.md">繁體中文</a></p>
 
-<b>123 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with **Skills** (global instruction packs) and **Subagents** (task delegation). Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
+<b>123 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with **Skills** (global instruction packs) and **Subagents** (task delegation).<br/>Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
 <p><code>Install: copy the <b>dist/</b> folder into LM Studio → enable under Plugins (Node.js 20+)</code>
 </div>
 
@@ -11,7 +11,7 @@
 
 **123 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> 1.9.30 · 123 ready-made tools · 1828 tests green (127 suites) · 5 locales · MIT · Node 20+
+> `v1.9.30` · `123 ready-made tools` · `1828 tests green (127 suites)` · `5 locales` · `MIT` · `Node 20+`
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.30: Subagent Task Delegation</b><br/>Delegate one self-contained subtask to an isolated child run with its own limited tool allowlist (<code>delegate_task</code>). Parallel execution (up to 8 concurrent), configurable timeouts, read-only by default. Guide: <a href="SUBAGENTS.md">SUBAGENTS.md</a>.</td></tr></table></div>
 
@@ -33,9 +33,9 @@
 
 ### 🌟 Headline Features — No Rival Has Both
 
-**Skills** (v1.9.29) — Global SKILL.md instruction packs with progressive disclosure. Compact catalog injected per turn, full instructions loaded on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn 🧩 Skill used: indicator shows which skill fired. Toggle: skills (default ON).
+**Skills** (v1.9.29) — Global `SKILL.md` instruction packs with progressive disclosure. Compact catalog injected per turn, full instructions loaded on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator shows which skill fired. Toggle: `skills` (default ON).
 
-**Subagents** (v1.9.30) — delegate_task ships one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by llow_writes). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: SUBAGENTS.md. Toggle: subagentsEnabled (default OFF).
+**Subagents** (v1.9.30) — `delegate_task` ships one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by `allow_writes`). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: `SUBAGENTS.md`. Toggle: `subagentsEnabled` (default OFF).
 
 *No independent plugin in the Hub check ships both Skills AND subagent delegation. AI Toolbox is the only plugin with both.*
 
@@ -91,9 +91,9 @@ Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh
 
 ### Skills & Subagents (v1.9.29 / v1.9.30)
 
-**Skills** — global SKILL.md instruction packs with progressive disclosure: compact catalog injected per turn, full instructions loaded on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn 🧩 Skill used: indicator shows which skill fired. Toggle: skills (default ON).
+**Skills** — global `SKILL.md` instruction packs with progressive disclosure: compact catalog injected per turn, full instructions loaded on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator shows which skill fired. Toggle: `skills` (default ON).
 
-**Subagents** — delegate_task ships one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by llow_writes). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: SUBAGENTS.md. Toggle: subagentsEnabled (default OFF).
+**Subagents** — `delegate_task` ships one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by `allow_writes`). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: `SUBAGENTS.md`. Toggle: `subagentsEnabled` (default OFF).
 
 ### Safe File Editing & Search
 In-place replace · line-anchored inserts · chunked reads on huge files · diffs · directory trees — and **every write is backed up first** (`.bak`, one-call restore). Project-wide search that physically cannot hang (`ripgrep`: worker-isolated native scan with a 3 s wall-clock watchdog, default-pruned dirs such as `node_modules`) plus dry-run multi-file replace.
