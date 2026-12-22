@@ -80,8 +80,8 @@ Der nächstliegende direkte Wettbewerber im Hub: gleiche Aufgabe (Tools für lok
 | **Hintergrundbefehle** | ✅ Dediziertes Start-/Monitor-/Cancel-Trio | ✅ `execute_command (Background)` nativ | 🟡 **Unentschieden** — ihres ist für Einmalaufgaben einfacher |
 | **Browser-Automatisierung** | ✅ Persistente Puppeteer-Sessions | ✅ Persistente Puppeteer-Sessions (`browser_session_open` / `control` / `close`) | 🟡 **Unentschieden** |
 | **Workspace-File-RAG** | ⚠️ Dokumentfokussiert (PDF / DOCX / XLSX) + Web | ✅ `rag_local_files` für Workspace-Dateien | 🔴 **Verlust** — ihre Nische |
-| **Skills** | ✅ Globale `SKILL.md`-Packs, progressive Preisgabe, 16 Starter, Per-Turn-Indikator | ❌ Kein Skills-System in ihren Auflistungen gefunden | 🟢 **Sieg** |
-| **Subagent-Delegation** | ✅ `delegate_task` — isolierte Child-Runs, parallel (≤8), Tool-Allowlists | ❌ Kein Subagent-Delegations-Tool in ihren Auflistungen gefunden | 🟢 **Sieg** |
+| **Skills** | ✅ Globale `SKILL.md`-Packs, progressive Preisgabe, 16 Starter, Per-Turn-Indikator — und Subagents können sie über `delegate_task` nutzen (`list_skills`/`load_skill` im Read-only-Standard) | ❌ Kein Skills-System im gesamten Quellcode (0 Erwähnungen repo-weit) | 🟢 **Sieg** |
+| **Subagent-Delegation** | ✅ `delegate_task` — isolierte Child-Runs, nativer Tool-Loop, parallel (≤8), Allowlists pro Tool — Child nutzt Skills standardmäßig (`list_skills`/`load_skill`) — Iterations- & Timeout-Caps | ⚠️ `consult_secondary_agent` vorhanden (Profile, Auto-Save, Reviewer-Loop) — aber sequenziell, textbasiert geparste Tool-Calls, grobe Kategorie-Toggles, hartcodierter Cap von 8 Iterationen, kein Request-Timeout, und kein Skills-System, das es nutzen könnte | 🟢 **Sieg** — tieferes Engineering |
 | **Selbstverwaltender Kontext** | ✅ Mid-Chain-Auto-Summary bei 75 % / 90 % — Sessions überstehen Overflow | ⚠️ Kein Mid-Chain-Kontext-Guard in ihren Auflistungen gefunden | 🟢 **Sieg** |
 | **Projektübergreifender Speicher** | ✅ Projekte registrieren / suchen / wechseln + Ein-Call-Session-Restore | ⚠️ Kein projektübergreifendes Speichersystem in ihren Auflistungen gefunden | 🟢 **Sieg** |
 

@@ -76,8 +76,8 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | **Background commands** | ✅ Dedicated start / monitor / cancel trio | ✅ `execute_command (Background)` natively | 🟡 **Tie** — theirs is simpler for one-off jobs |
 | **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
 | **Workspace-file RAG** | ⚠️ Document-focused (PDF / DOCX / XLSX) + web | ✅ `rag_local_files` for workspace files | 🔴 **Loss** — their niche |
-| **Skills** | ✅ Global `SKILL.md` packs, progressive disclosure, 16 starters, per-turn indicator | ❌ No Skills system found in their listings | 🟢 **Win** |
-| **Subagent delegation** | ✅ `delegate_task` — isolated child runs, parallel (≤8), tool allowlists | ❌ No subagent-delegation tool found in their listings | 🟢 **Win** |
+| **Skills** | ✅ Global `SKILL.md` packs, progressive disclosure, 16 starters, per-turn indicator — and subagents can consume them via `delegate_task` (`list_skills`/`load_skill` in the read-only default) | ❌ No Skills system anywhere in their source (0 mentions repo-wide) | 🟢 **Win** |
+| **Subagent delegation** | ✅ `delegate_task` — isolated child runs, native tool loop, parallel (≤8), per-tool allowlists — child consumes Skills by default (`list_skills`/`load_skill`) — iteration & timeout caps | ⚠️ `consult_secondary_agent` exists (profiles, auto-save, reviewer loop) — but sequential, text-parsed tool calls, coarse category toggles, hardcoded 8-iteration cap, no request timeout, and no Skills system exists for it to consume | 🟢 **Win** — deeper engineering |
 | **Self-managing context** | ✅ Mid-chain auto-summarize at 75% / 90% — sessions survive overflow | ⚠️ No mid-chain context guard found in their listings | 🟢 **Win** |
 | **Cross-project memory** | ✅ Register / search / switch projects + one-call session restore | ⚠️ No cross-project memory system found in their listings | 🟢 **Win** |
 
