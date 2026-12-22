@@ -17,6 +17,11 @@ import type { PluginConfig } from '../config.js';
 import { htmlToText } from 'html-to-text';
 import { fetchWithRetry, readCappedText } from '../performanceUtils.js';
 import { validateUrl, validateUrlAsync } from './httpClientTools.js';
+// COMPETITIVE (22.12, COMPETITIVE_LOSSES Move 1): rag_index_workspace needs the house path-containment
+// gate + working-dir default root. Both jest-map to the REAL src modules (jest.config.cjs L45/L52), so
+// the containment behavior is testable hermetically.
+import { validatePath } from '../security.js';
+import { getWorkingDir } from '../workingDir.js';
 
 // ==================== Typed Params Interfaces ====================
 
@@ -24,6 +29,13 @@ interface RagIndexFilesParams {
   directoryPath: string;
   filePattern?: string;
   batchSize?: number;
+}
+
+interface RagIndexWorkspaceParams {
+  directoryPath?: string;
+  filePattern?: string;
+  respectGitignore?: boolean;
+  maxFileSizeKB?: number;
 }
 
 interface RagIndexPdfParams {
@@ -674,6 +686,293 @@ async function ragIndexFiles({
   }
 }
 
+// ==================== Workspace-tree RAG (rag_index_workspace) ====================
+// COMPETITIVE (22.12, COMPETITIVE_LOSSES Move 1): flips the workspace-file RAG loss vs Beledarian's
+// `rag_local_files`. Differences that make this strictly stronger, all verified from their source:
+//   - PERSISTENT index: their side re-embeds every chunk on EVERY query; ours indexes once into the
+//     shared store and `rag_query_vector` serves cosine hits without re-embedding.
+//   - No fake scores: their degraded fallback returns `{score: 1}` when embeddings are unavailable;
+//     our store skips un-embedded entries in search (structural, never a fabricated hit).
+//   - .gitignore-aware walk + house 12-dir junk prune + per-call ceilings (same doctrine as the
+//     20.12 discovery audit: roots fail loudly, cuts are reported, never silent).
+
+const WORKSPACE_ALLOWED_EXTS = [
+  ...DEFAULT_ALLOWED_EXTS,
+  '.py', '.go', '.rs', '.c', '.cpp', '.h', '.hpp', '.cs', '.rb', '.php',
+  '.html', '.css', '.scss', '.less', '.sql', '.xml', '.ini', '.cfg',
+  '.sh', '.bat', '.ps1', '.vue', '.svelte', '.gradle', '.properties',
+];
+
+const GITIGNORE_MAX_BYTES = 64 * 1024; // stat gate BEFORE reading a .gitignore (same doctrine as file reads)
+
+interface GitignoreRule {
+  regex: RegExp;
+  basename: boolean; // pattern contains no '/' → matches at any depth by basename (git semantics)
+  negated: boolean;  // leading '!' re-includes
+  dirOnly: boolean;  // trailing '/' → directories only
+  // REVIEW FIX (22.12 code review #2): anchored patterns (containing '/') resolve relative to the
+  // OWNING .gitignore's directory, not the walk root (git semantics). '' = unanchored or root-owned;
+  // otherwise '<dirRel>/' and the rule applies only to paths under that prefix.
+  prefix: string;
+}
+
+/** Compile one .gitignore line to a matcher. Bounded subset: '*' (within segment), '**' (any depth),
+ *  '?' (single char), leading '/' anchors to the owning dir, trailing '/' = dir-only. Returns null for unusable lines. */
+function gitignorePatternToRegex(pattern: string): { regex: RegExp; basename: boolean; dirOnly: boolean } | null {
+  let p = pattern;
+  const dirOnly = p.endsWith('/');
+  if (dirOnly) p = p.slice(0, -1);
+  // REVIEW FIX (22.12 code review round 2): git anchors a leading-'/' pattern to the OWNING
+  // .gitignore's directory. Stripping it silently degraded the rule to a BASENAME match (any
+  // depth, prefix bypassed) - nested same-name dirs were wrongly ignored. Keep it anchored.
+  const leadingSlash = p.startsWith('/');
+  p = p.replace(/^\//, '');
+  if (p === '') return null;
+  const anchored = p.includes('/') || leadingSlash;
+  let re = '';
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i];
+    if (ch === '*') {
+      if (p[i + 1] === '*') { re += '.*'; i++; if (p[i + 1] === '/') i++; continue; } // '**/' swallows the separator too
+      re += '[^/]*';
+      continue;
+    }
+    if (ch === '?') { re += '[^/]'; continue; }
+    re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  try {
+    return { regex: new RegExp('^' + re + '$'), basename: !anchored, dirOnly };
+  } catch {
+    return null;
+  }
+}
+
+/** Parse .gitignore content into bounded rules. Malformed lines are skipped, never fatal.
+ *  `prefix` stamps the owning directory's rel path so anchored rules resolve against it (fix #2). */
+export function parseGitignore(content: string, prefix: string = ''): GitignoreRule[] {
+  const rules: GitignoreRule[] = [];
+  for (const rawLine of content.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line === '' || line.startsWith('#')) continue;
+    let negated = false;
+    let body = line;
+    if (body.startsWith('!')) { negated = true; body = body.slice(1); }
+    const converted = gitignorePatternToRegex(body);
+    if (!converted) continue;
+    rules.push({ regex: converted.regex, basename: converted.basename, negated, dirOnly: converted.dirOnly, prefix });
+  }
+  return rules;
+}
+
+/** Last-match-wins ignore verdict for one path (git semantics). `relPosixPath` is relative to the walk root. */
+function gitignoreIgnored(rules: GitignoreRule[], relPosixPath: string, isDir: boolean): boolean {
+  let ignored = false;
+  const base = relPosixPath.split('/').pop() ?? relPosixPath;
+  for (const r of rules) {
+    if (r.dirOnly && !isDir) continue; // dir-only rules verdict via directory pruning; files inherit by exclusion
+    if (r.basename) {
+      if (r.regex.test(base)) ignored = !r.negated;
+      continue;
+    }
+    // REVIEW FIX (#2): anchored rules apply ONLY under their owning directory's prefix; the match
+    // target is the path relative to that directory (git resolves slashed patterns there).
+    if (r.prefix && !relPosixPath.startsWith(r.prefix)) continue;
+    const target = r.prefix ? relPosixPath.slice(r.prefix.length) : relPosixPath;
+    if (r.regex.test(target)) ignored = !r.negated;
+  }
+  return ignored;
+}
+
+interface WorkspaceWalkResult {
+  files: string[];
+  // REVIEW FIX (22.12 code review #3 — documented semantics): an ignored DIRECTORY counts once (its
+  // contents are never counted individually — pruning happens before descent); ignored FILES count
+  // individually. House junk-set dirs are pruned before the gitignore check and never count here.
+  ignoredCount: number;
+  rulesParsed: number; // total .gitignore rules parsed across the walk (envelope field: gitignoreRules)
+}
+
+/** Recursive workspace walk: house junk-dir prune + optional .gitignore rules collected per directory.
+ *  Root readdir errors THROW (fail loud — 20.12 discovery doctrine); sub-directory errors stay lenient. */
+function walkWorkspace(root: string, opts: { respectGitignore: boolean; allowedExts: string[] }): WorkspaceWalkResult {
+  const files: string[] = [];
+  let ignoredCount = 0;
+  let rulesParsed = 0;
+
+  // REVIEW FIX (22.12 code review #1): rules travel DOWN as an immutable parameter — a .gitignore
+  // applies only to its own directory and below (git semantics). The previous shared mutable array
+  // leaked a subtree's rules into later-walked siblings and subsequent root entries (silent wrong
+  // verdicts: files skipped or indexed incorrectly).
+  const walkDir = (dir: string, rel: string, isRoot: boolean, parentRules: GitignoreRule[]): void => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch (error) {
+      if (isRoot) throw error; // root unreadable → loud failure, never a false-green empty result
+      console.error(`[AI Toolbox] Could not read directory ${dir}:`, error);
+      return;
+    }
+
+    // .gitignore in this directory contributes rules for its whole subtree (bounded read)
+    let rules = parentRules;
+    if (opts.respectGitignore) {
+      const giPath = path.join(dir, '.gitignore');
+      try {
+        const st = fs.statSync(giPath);
+        if (st.isFile() && st.size <= GITIGNORE_MAX_BYTES) {
+          const local = parseGitignore(fs.readFileSync(giPath, 'utf-8'), rel ? `${rel}/` : '');
+          rules = parentRules.concat(local);
+          rulesParsed += local.length;
+        }
+      } catch { /* absent or unreadable — no rules from this directory (lenient, logged elsewhere) */ }
+    }
+
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      const childRel = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        // House junk-set prune runs BEFORE the gitignore check — such dirs never count as gitignore-ignored.
+        if (RAG_INDEX_EXCLUDED_DIRS.has(entry.name.toLowerCase())) continue;
+        if (opts.respectGitignore && gitignoreIgnored(rules, childRel, true)) { ignoredCount++; continue; }
+        walkDir(full, childRel, false, rules);
+      } else if (entry.isFile()) {
+        if (opts.respectGitignore && gitignoreIgnored(rules, childRel, false)) { ignoredCount++; continue; }
+        const ext = path.extname(entry.name).toLowerCase();
+        if (opts.allowedExts.includes(ext)) files.push(full);
+      }
+    }
+  };
+
+  walkDir(root, '', true, []);
+  return { files, ignoredCount, rulesParsed };
+}
+
+/**
+ * Index the whole workspace tree for semantic search — .gitignore-aware, junk-pruned, bounded.
+ * Complements rag_index_files (source/markup allow-list): this tool's default set covers the broader
+ * workspace (py/go/rs/html/css/sql/config/...) and its root defaults to the current working directory.
+ */
+async function ragIndexWorkspace({
+  directoryPath,
+  filePattern,
+  respectGitignore = true,
+  maxFileSizeKB = 1024,
+}: RagIndexWorkspaceParams): Promise<unknown> {
+  try {
+    const wd = getWorkingDir();
+    const root = directoryPath ? path.resolve(wd, directoryPath) : wd;
+
+    // Discovery doctrine (20.12): a missing/non-dir root fails LOUDLY — never an empty false-green.
+    let rootStats: fs.Stats;
+    try {
+      rootStats = fs.statSync(root);
+    } catch {
+      return { success: false, error: `Workspace root not found: ${root}` };
+    }
+    if (!rootStats.isDirectory()) {
+      return { success: false, error: `Workspace root is not a directory: ${root}` };
+    }
+
+    // Containment (16.12 doctrine): the root must land inside an allowed base (plugin root or current wd).
+    if (!validatePath(root, wd)) {
+      return { success: false, error: `Workspace root outside allowed bases (plugin root / working dir): ${root}` };
+    }
+
+    const allowedExts = filePattern ? allowedExtsFromPattern(filePattern) : WORKSPACE_ALLOWED_EXTS;
+    const walk = walkWorkspace(root, { respectGitignore, allowedExts });
+    const files = walk.files;
+
+    if (files.length === 0) {
+      return {
+        success: true,
+        data: {
+          indexedChunks: 0,
+          filesProcessed: 0,
+          skippedFiles: 0,
+          ignoredByGitignore: walk.ignoredCount,
+          gitignoreRules: walk.rulesParsed,
+          totalDocuments: getSharedStore().count,
+          root,
+          respectGitignore,
+          message: 'No matching workspace files found',
+        },
+      };
+    }
+
+    const store = getSharedStore();
+    let indexedCount = 0;
+    let skippedCount = 0;
+    let replacedFiles = 0;
+    let filesTruncated = false;
+    let chunksTruncated = false;
+
+    // Same per-call ceilings as rag_index_files (M4): bounded scan work + bounded store growth, reported.
+    if (files.length > MAX_INDEX_FILES_PER_CALL) {
+      filesTruncated = true;
+      files.length = MAX_INDEX_FILES_PER_CALL;
+    }
+
+    const sizeCapBytes = Math.max(1, maxFileSizeKB) * 1024;
+    for (const filePath of files) {
+      if (indexedCount >= MAX_INDEX_CHUNKS_PER_CALL) {
+        chunksTruncated = true;
+        break;
+      }
+      try {
+        // SIZE GATE BEFORE THE READ (M3 doctrine): statSync rejects before any allocation.
+        const stats = fs.statSync(filePath);
+        if (stats.size > sizeCapBytes) {
+          skippedCount++;
+          continue;
+        }
+
+        const content = fs.readFileSync(filePath, 'utf-8');
+
+        // Re-index dedupe (M4): replace previous entries for this exact path.
+        const replaced = store.removeByFilePath(filePath);
+        if (replaced > 0) replacedFiles++;
+
+        const chunks = chunkText(content, 500, 50, filePath);
+        chunks.forEach(chunk => {
+          chunk.metadata.file_path = filePath;
+          chunk.metadata.file_name = path.basename(filePath);
+        });
+
+        const ids = chunks.map(c => c.id);
+        const embeddings = chunks.map(c => generateEmbedding(c.text));
+
+        store.add(chunks);
+        store.setEmbeddings(ids, embeddings);
+
+        indexedCount += chunks.length;
+      } catch (error) {
+        console.error(`[AI Toolbox] Could not index workspace file ${filePath}:`, error);
+        skippedCount++;
+      }
+    }
+
+    return {
+      success: true,
+      data: {
+        root,
+        indexedChunks: indexedCount,
+        filesProcessed: files.length,
+        skippedFiles: skippedCount,
+        ignoredByGitignore: walk.ignoredCount,
+        gitignoreRules: walk.rulesParsed,
+        respectGitignore,
+        replacedFiles,
+        filesTruncated,
+        chunksTruncated,
+        totalDocuments: store.count,
+      },
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { success: false, error: `Workspace indexing failed: ${message}` };
+  }
+}
+
 /**
  * Query the vector index for semantically similar documents.
  */
@@ -682,7 +981,7 @@ async function ragQueryVector({ query, topK = 5 }: RagQueryVectorParams): Promis
     const store = getSharedStore();
 
     if (store.count === 0) {
-      return { success: false, error: 'No documents indexed. Run rag_index_files, rag_index_pdf, rag_index_docx, or rag_index_xlsx first.' };
+      return { success: false, error: 'No documents indexed. Run rag_index_workspace, rag_index_files, rag_index_pdf, rag_index_docx, or rag_index_xlsx first.' };
     }
 
     // Generate embedding for the query
@@ -1129,6 +1428,19 @@ export function registerRagTools(_config: PluginConfig): Tool[] {
       batchSize: z.number().min(1).max(100).optional().default(10).describe('Batch size for progress reporting'),
     },
     implementation: async (params) => ragIndexFiles(params as RagIndexFilesParams),
+  }));
+
+  // rag_index_workspace tool (NEW 22.12 — COMPETITIVE_LOSSES Move 1): workspace-tree semantic indexing.
+  tools.push(tool({
+    name: 'rag_index_workspace',
+    description: 'Index the whole workspace tree for semantic search: broad default file set (source/markup/config/data incl. py, go, rs, html, css, sql), .gitignore-aware walk, house junk-dir pruning, persistent index — query results via rag_query_vector. Bounded per call; roots fail loudly.',
+    parameters: {
+      directoryPath: z.string().optional().describe('Workspace root to index (default: current working directory; must be inside an allowed base)'),
+      filePattern: z.string().optional().describe('Extension filter, e.g. "*.md" or "*.{ts,md}" (default: broad workspace set beyond the source/markup list)'),
+      respectGitignore: z.boolean().optional().default(true).describe('Honor .gitignore rules while walking (default: true)'),
+      maxFileSizeKB: z.number().min(1).max(10240).optional().default(1024).describe('Per-file size cap in KB, checked before read (default: 1024)'),
+    },
+    implementation: async (params) => ragIndexWorkspace(params as RagIndexWorkspaceParams),
   }));
 
   // rag_query_vector tool

@@ -191,7 +191,7 @@ npm test                        # full suite: 127 个套件 / 1828 tests green (
 | 📋 **任务规划** | 4 | 目标 + 步骤计划，经由真实状态机带实时完成度指标 —— blocked 步骤干净重试 · `remove_plan` 确认门控 + 自然完成自动移除（05.10） | ✅ |
 | ⚡ **执行** | 6 | JS & Python（文本黑名单拦截 eval/require/child_process 模式；非安全沙箱）· 完整 shell 与原生终端（opt-in）· **运行你项目的测试套件**（显式 runner：`jest` / `pytest` / `go-test`，带超时保护） | 混合 |
 | 🧠 **上下文与记忆** | 23 | 自动摘要、带 TTL 剪枝与启发式召回的类型化记忆、事件追踪 —— **外加跨项目**：注册/搜索/切换项目，会话索引浏览器 + 一次调用的只读恢复引导（`restore_session_context`，25.09） | ✅ |
-| 📊 **向量 RAG** | 7 | 对你的代码库*以及* PDF · Word 文档 · 电子表格做语义搜索 + 按查询相关的网页抽取 —— 本地、有界、OOM 免疫 | ✅ |
+| 📊 **向量 RAG** | 8 | 对你的代码库*以及* PDF · Word 文档 · 电子表格 · 工作区树（感知 `.gitignore`，`rag_index_workspace` 22.12）做语义搜索 + 按查询相关的网页抽取 —— 本地、有界、OOM 免疫 | ✅ |
 | 💾 **备份与恢复** | 5 | 全目录 ZIP 快照（`create_backup`/`restore_backup`）、列表、清理 —— 外加底层支撑一切的逐编辑 `.bak` 系统 | ✅ |
 | 📈 **数据可视化** | 1 | `generate_chart`：柱状 / 折线 / 饼图 / 环形 / 散点 / 雷达 → 图片文件带 HTML 回退 · 同一开关下的姊妹工具：`markdown_preview`、`get_repeat_tool_advice`（DOC-PIN） | ✅ |
 | 🖼️ **图像处理** | 4 | OCR（`image_to_text`）· 元数据检查（`describe_image`）· 桌面截图（`screenshot_desktop`）· 感知相似度对比（`compare_images`） | ✅ |

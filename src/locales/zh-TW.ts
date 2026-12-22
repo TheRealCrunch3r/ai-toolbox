@@ -170,6 +170,7 @@ export const zhTWTranslations: FullTranslationSet = {
     categoryTitle: '🔍 向量 RAG 工具',
     tools: [
       { toolName: 'rag_index_files', description: '將目錄中的 TS/JS/MD/JSON/YAML/文字檔案索引用於語意搜尋，支援批次處理', parameters: ['directoryPath, filePattern（選填）, batchSize（選填）'] },
+      { toolName: 'rag_index_workspace', description: '索引整個工作區樹用於語意搜尋：預設廣泛檔案集、感知 .gitignore 的走訪、垃圾目錄修剪、持久索引可透過 rag_query_vector 查詢', parameters: ['directoryPath（選填）, filePattern（選填）, respectGitignore（選填）, maxFileSizeKB（選填）'] },
       { toolName: 'rag_index_pdf', description: '以頁邊界分塊（每塊約 300 詞）索引 PDF，附 page_number 來源資訊——有界讀取防 OOM', parameters: ['filePath, chunkSize/overlap（選填）'] },
       { toolName: 'rag_index_docx', description: '透過 mammoth 擷取 DOCX 文字為以詞邊界的分塊，走與 PDF 相同的嵌入流水線', parameters: ['filePath, chunkSize/overlap（選填）'] },
       { toolName: 'rag_index_xlsx', description: '將試算表的所有工作表索引為列陣列，可加工作表名稱前綴以便追溯', parameters: ['filePath, chunkSize（選填）, includeSheetNames（選填）'] },

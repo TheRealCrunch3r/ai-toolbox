@@ -120,7 +120,7 @@ const TR_BOUNDARIES: Array<{ label: string; names: string[] }> = [
   { label: 'Execution', names: ['run_javascript','run_python','execute_command','run_in_terminal','run_tests','run_powershell'] },
   // The "Utilities" section is a DEAD-STATUS NOTE (superseded, re-audit 28.09) — deliberately not a counted boundary.
   { label: 'Image Processing', names: ['image_to_text','describe_image','screenshot_desktop','compare_images'] },
-  { label: 'Vector RAG', names: ['rag_index_files','rag_query_vector','rag_clear_index','rag_web_content','rag_index_pdf','rag_index_docx','rag_index_xlsx'] },
+  { label: 'Vector RAG', names: ['rag_index_files','rag_index_workspace','rag_query_vector','rag_clear_index','rag_web_content','rag_index_pdf','rag_index_docx','rag_index_xlsx'] },
   { label: 'UI Generation', names: ['generate_ui_component','render_and_preview_ui','extract_ui_data'] },
   { label: 'Context Management', names: ['auto_summarize_context','get_context_memory','search_context','context_summary','delete_context_entry','clear_context_memory','track_important_event','save_session_summary','get_session_summary','save_memory','get_memory','delete_memory','list_sessions','search_sessions','clear_session_index','manage_projects','register_project','get_project_info','list_projects','search_projects','switch_context','restore_session_context','memory_recall'] },
   { label: 'Text Processing', names: ['text_transform','text_extract','markdown_table_gen'] },
@@ -144,7 +144,7 @@ const RM_BOUNDARIES: Array<{ label: string; names: string[] }> = [
   { label: 'Task Planning', names: ['create_plan','get_plan','update_plan_step','remove_plan'] },
   { label: 'Execution', names: ['run_javascript','run_python','execute_command','run_in_terminal','run_tests','run_powershell'] },
   { label: 'Context & Memory', names: ['auto_summarize_context','get_context_memory','search_context','context_summary','delete_context_entry','clear_context_memory','track_important_event','save_session_summary','get_session_summary','save_memory','get_memory','delete_memory','list_sessions','search_sessions','clear_session_index','manage_projects','register_project','get_project_info','list_projects','search_projects','switch_context','restore_session_context','memory_recall'] },
-  { label: 'Vector RAG', names: ['rag_index_files','rag_query_vector','rag_clear_index','rag_web_content','rag_index_pdf','rag_index_docx','rag_index_xlsx'] },
+  { label: 'Vector RAG', names: ['rag_index_files','rag_index_workspace','rag_query_vector','rag_clear_index','rag_web_content','rag_index_pdf','rag_index_docx','rag_index_xlsx'] },
   // README "Backup & Restore" = 5 (does NOT count restore_from_bak in its row — that tool's doc home is TOOLS_REFERENCE §Backup & Restore).
   { label: 'Backup & Restore', names: ['create_backup','list_backups','restore_backup','delete_backup','cleanup_backups'] },
   // Data-Viz row Count=1 covers generate_chart only; sibling tools are pinned by inline backticked names (R4), not this count.

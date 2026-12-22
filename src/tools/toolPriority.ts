@@ -102,6 +102,7 @@ export const DEFAULT_TOOL_PRIORITIES: ToolPriority[] = [
   { name: 'http_get_json', tier: 'standard', category: 'httpClient', description: 'HTTP GET JSON' },
   { name: 'http_post_json', tier: 'standard', category: 'httpClient', description: 'HTTP POST JSON' },
   { name: 'rag_index_files', tier: 'standard', category: 'vectorRAG', description: 'Index files for RAG' },
+  { name: 'rag_index_workspace', tier: 'standard', category: 'vectorRAG', description: 'Index workspace tree for RAG' },
   { name: 'rag_query_vector', tier: 'standard', category: 'vectorRAG', description: 'Query vector index' },
   { name: 'rag_clear_index', tier: 'standard', category: 'vectorRAG', description: 'Clear RAG index' },
   { name: 'query_database', tier: 'standard', category: 'database', description: 'Query database' },

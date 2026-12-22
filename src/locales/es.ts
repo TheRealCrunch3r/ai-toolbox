@@ -170,6 +170,7 @@ export const esTranslations: FullTranslationSet = {
     categoryTitle: '🔍 Herramientas Vector RAG',
     tools: [
       { toolName: 'rag_index_files', description: 'Indexa un directorio de archivos TS/JS/MD/JSON/YAML/texto para búsqueda semántica con procesamiento por lotes', parameters: ['directoryPath, filePattern (opcional), batchSize (opcional)'] },
+      { toolName: 'rag_index_workspace', description: 'Indexa todo el árbol del espacio de trabajo para búsqueda semántica: conjunto amplio de archivos por defecto, recorrido consciente de .gitignore, purga de directorios basura, índice persistente consultable vía rag_query_vector', parameters: ['directoryPath (opcional), filePattern (opcional), respectGitignore (opcional), maxFileSizeKB (opcional)'] },
       { toolName: 'rag_index_pdf', description: 'Indexa un PDF en chunks limitados por página (~300 palabras cada uno) con procedencia page_number — lecturas acotadas seguras contra OOM', parameters: ['filePath, chunkSize/overlap (opcional)'] },
       { toolName: 'rag_index_docx', description: 'Extrae texto DOCX vía mammoth en chunks limitados por palabra a través del mismo pipeline de embeddings que PDF', parameters: ['filePath, chunkSize/overlap (opcional)'] },
       { toolName: 'rag_index_xlsx', description: 'Indexa todas las hojas de una hoja de cálculo como arrays de filas con prefijo opcional de nombre de hoja para trazabilidad', parameters: ['filePath, chunkSize (opcional), includeSheetNames (opcional)'] },

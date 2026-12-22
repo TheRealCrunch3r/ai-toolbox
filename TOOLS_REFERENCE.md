@@ -383,7 +383,7 @@ The file may be plain `gho_…` on one line, with optional `#` comments and blan
 
 ---
 
-## 🔍 Vector RAG (7)
+## 🔍 Vector RAG (8 — incl. `rag_index_workspace`, 22.12 COMPETITIVE Move 1)
 
 ### Indexing Tools (3 new in v1.9.2)
 
@@ -398,6 +398,7 @@ The file may be plain `gho_…` on one line, with optional `#` comments and blan
 | Tool | Description |
 |------|-------------|
 | `rag_index_files` | Index files for semantic search supporting TS/JS/MD/JSON/YAML/text formats with batch processing; skips node_modules/.git/dist/build and other heavy/junk directories |
+| `rag_index_workspace` | Index the whole workspace tree for semantic search (22.12, COMPETITIVE Move 1 — flips the workspace-file RAG row): broad default extension set beyond `rag_index_files` (incl. py/go/rs/html/css/sql/config), `.gitignore`-aware walk with negations and dir-only patterns (`respectGitignore`, default true), house 12-dir junk prune, root defaults to the working directory and is containment-gated (`validatePath`), per-file size cap before read (`maxFileSizeKB`, default 1024), per-call ceilings (500 files / 10 000 chunks) with reported truncation, re-index dedupe by path. Missing/non-dir root fails loudly; results query via `rag_query_vector` against the same persistent index |
 | `rag_query_vector` | Cosine similarity query returning top-k results (default 5, max 20) with chunk content and scores |
 | `rag_clear_index` | Clear entire vector index requiring confirm=true for safety; useful before full reindexing |
 | `rag_web_content` | RAG pipeline fetching URL content then extracting only text chunks relevant to query |
