@@ -1,6 +1,6 @@
 # Documentation Update Summary — AI Toolbox Plugin
 
-> `v1.9.30` · manifest revision 1 · canon **127 suites / 1828 tests** (16.12 code-review fix round + 21.12 Skills round: 18 High + ~60 Medium + ~35 Low resolved)
+> `v1.9.30` · manifest revision 1 · canon **128 suites / 1842 tests** (16.12 code-review fix round + 21.12 Skills round: 18 High + ~60 Medium + ~35 Low resolved)
 
 ---
 
@@ -8,7 +8,7 @@
 
 | Component | Status | Notes |
 |-----------|--------|-------|
-| **Tool Count** | ✅ Re-audited against live code: i18n locale reference `src/locales/en.ts` carries exactly **125 toolName entries / 123 distinct names per locale set — identical in all five sets (re-audited 22.12, `delegate_task` added; `read_document` and `rag_web_content` each listed in two categories)** · prior state 115/113 as of the 29.09 closure (locale↔code drift fully closed: 4 ghost-only entries purged + 4 unlisted utility tools added; `read_document` and `rag_web_content` appear in two categories each); code registration as of that audit — **113 live tool definitions across the 22 registered module files** (+ `apply_patch` shipped 07.11 → now 114; GOD MODE max ≈ 116 per canon) (ARCHITECTURE.md § "Tool Registration Summary"; per-category counts incl. cross-category duplicates: TOOLS_REFERENCE.md Overview); **locale sets re-audited 22.12** | All registered via declarative pattern (v1.8.2+) |
+| **Tool Count** | ✅ Re-audited against live code: i18n locale reference `src/locales/en.ts` carries exactly **126 toolName entries / 124 distinct names per locale set — identical in all five sets (re-audited 22.12, `delegate_task` added; `read_document` and `rag_web_content` each listed in two categories)** · prior state 115/113 as of the 29.09 closure (locale↔code drift fully closed: 4 ghost-only entries purged + 4 unlisted utility tools added; `read_document` and `rag_web_content` appear in two categories each); code registration as of that audit — **113 live tool definitions across the 22 registered module files** (+ `apply_patch` shipped 07.11 → now 114; GOD MODE max ≈ 116 per canon) (ARCHITECTURE.md § "Tool Registration Summary"; per-category counts incl. cross-category duplicates: TOOLS_REFERENCE.md Overview); **locale sets re-audited 22.12** | All registered via declarative pattern (v1.8.2+) |
 | **Context Management** | ✅ Scoping + Heuristic Scoring + TTL Pruning | v1.9.1+ improvements active |
 | **Token Counting** | ✅ Measured figures from ctx-zipper when installed (exact-count bridge, 13.12); density estimation otherwise | Exact where the companion runs; estimation fallback matches LM Studio sidebar <0.3% deviation |
 | **Graphify Intelligence Suite** | ✅ Fully Implemented (v1.9.5) | Confidence tags, hub-exclusion clustering, project auto-detection, tier provenance, cluster-aware priority |
@@ -349,7 +349,7 @@ All dangerous tool categories are **disabled by default**:
 
 | File | Changes Made |
 |------|-------------|
-| `README.md` | Rewritten 05.09.2026 (v1.9.15): SEO restructure + code-verified figures — test counts since superseded by the current canon (**127 suites / 1828 tests**, 21.12 re-stamp); Security Hardening bullet corrected for current `isSafeRegex` behavior; **130+ tools**; unverified "24 modules" convention dropped; `utilityTools` (~27 incl. secret_scan) footnoted as not yet registered |
+| `README.md` | Rewritten 05.09.2026 (v1.9.15): SEO restructure + code-verified figures — test counts since superseded by the current canon (**128 suites / 1842 tests**, 21.12 re-stamp); Security Hardening bullet corrected for current `isSafeRegex` behavior; **130+ tools**; unverified "24 modules" convention dropped; `utilityTools` (~27 incl. secret_scan) footnoted as not yet registered |
 | `ARCHITECTURE.md` | Gateway Pattern marked as ABANDONED; tool counts corrected to 20 modules |
 | `TOOLS_REFERENCE.md` | Up-to-date (~132 tools documented) |
 | `SKILLS.md` | End-user skills guide — added 21.12 (Skills feature arc: global `SKILL.md` packs, 3 tools, 16-folder starter library under `Skills/`) |

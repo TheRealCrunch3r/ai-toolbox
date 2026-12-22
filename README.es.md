@@ -1,8 +1,8 @@
 <div align="center">
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <b>Español</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — Plugin todo-en-uno de agentes y herramientas de IA autónomos para LLMs locales en LM Studio</h1><hr/>
-<b>123 herramientas. Un plugin. Sin nube.</b> El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente de IA capaz y autosuficiente con **Skills** (packs de instrucciones globales) y **Subagentes** (delegación de tareas).<br/>Contexto autogestionado mantiene vivas las sesiones maratón · un solo plugin, sin pegamento, completamente offline por defecto.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#the-tool-arsenal-120-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-123%20ready--made-7c3aed?style=plastic" alt="tools 123 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-127%20suites%20%C2%B7%201828%20green-3fb950?style=plastic" alt="tests 127 suites · 1828 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<b>124 herramientas. Un plugin. Sin nube.</b> El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente de IA capaz y autosuficiente con **Skills** (packs de instrucciones globales) y **Subagentes** (delegación de tareas).<br/>Contexto autogestionado mantiene vivas las sesiones maratón · un solo plugin, sin pegamento, completamente offline por defecto.
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#el-arsenal-124-herramientas-en-todas-las-familias-todas-para-conmutar"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-128%20suites%20%C2%B7%201842%20green-3fb950?style=plastic" alt="tests 128 suites · 1842 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -12,11 +12,11 @@
 </div>
 
 
-**Kit de herramientas de agentes IA para LM Studio** — 123 herramientas para LLMs locales: edición de archivos, búsqueda en la codebase, RAG, automatización del navegador, Git & GitHub, Skills, Subagentes.
+**Kit de herramientas de agentes IA para LM Studio** — 124 herramientas para LLMs locales: edición de archivos, búsqueda en la codebase, RAG, automatización del navegador, Git & GitHub, Skills, Subagentes.
 
-**123 herramientas. Un plugin. Sin nube.** El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente IA capaz y auto-gestionado con edición segura de archivos, búsqueda a prueba de cuelgues, builds en segundo plano, automatización de navegador headless, flujos de Git & GitHub, OCR, gráficos y RAG semántico, **Skills** (packs de instrucciones globales), **Subagentes** (delegación de tareas); el **contexto auto-gestionado** mantiene vivas las sesiones maraton. Un plugin, cero código pegajoso, totalmente offline por defecto.
+**124 herramientas. Un plugin. Sin nube.** El plugin más completo del Hub de LM Studio — convierte cualquier modelo local en un agente IA capaz y auto-gestionado con edición segura de archivos, búsqueda a prueba de cuelgues, builds en segundo plano, automatización de navegador headless, flujos de Git & GitHub, OCR, gráficos y RAG semántico, **Skills** (packs de instrucciones globales), **Subagentes** (delegación de tareas); el **contexto auto-gestionado** mantiene vivas las sesiones maraton. Un plugin, cero código pegajoso, totalmente offline por defecto.
 
-> `v1.9.30` · `123 herramientas listas` · `1828 tests en verde (127 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
+> `v1.9.30` · `124 herramientas listas` · `1842 tests en verde (128 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Nuevo en v1.9.30: Delegación de tareas a subagentes</b><br/>Delega una subtarea autocontenida a una ejecución hija aislada con su propia lista de herramientas restringida (<code>delegate_task</code>). Ejecución paralela (hasta 8 simultáneas), timeouts configurables, solo lectura por defecto. Guía: <a href="SUBAGENTS.md">SUBAGENTS.md</a>.</td></tr></table></div>
 
@@ -28,7 +28,7 @@
 
 ## Contenido
 
-[Por qué AI Toolbox (vs otros plugins)] · [Comparación directa] · [Resumen de funciones] · [Inicio rápido (2 minutos)] · [Configuración y conmutadores de herramientas — control total, cero código] · [Postura de seguridad — construido como si importara] · [Arquitectura para los curiosos] · [Arsenal: 123 herramientas] · [Destacados por release — historial completo → CHANGELOG_v5.md — activo; v1–v4 en docs/history/]
+[Por qué AI Toolbox (vs otros plugins)] · [Comparación directa] · [Resumen de funciones] · [Inicio rápido (2 minutos)] · [Configuración y conmutadores de herramientas — control total, cero código] · [Postura de seguridad — construido como si importara] · [Arquitectura para los curiosos] · [Arsenal: 124 herramientas] · [Destacados por release — historial completo → CHANGELOG_v5.md — activo; v1–v4 en docs/history/]
 
 *Lista de secciones sin enlaces ancla; los títulos corresponden a las cabeceras más abajo.*
 
@@ -53,7 +53,7 @@
 | 🧩 **Skills** (`list_skills` · `load_skill` · `manage_skills`) | Packs de instrucciones globales `SKILL.md` — catálogo compacto inyectado por turno, instrucciones completas bajo demanda. 16 packs iniciales incluidos (documentación, debugging, planificación, security-review, testing…). Indicador por turno `🧩 Skill usado:`. | ⭐ Ningún plugin de Skills independiente encontrado en la revisión del Hub |
 | 🤖 **Subagents** (`delegate_task`) | Delega una subtarea autocontenida a una ejecución hija aislada con su propia lista de herramientas restringida (solo lectura por defecto, writes gating por `allow_writes`). Ejecución paralela hasta 8 simultáneas, timeouts configurables (10s–10min), caps de iteraciones (1–50). Guía: `SUBAGENTS.md`. | ⭐ Ningún plugin de delegación a subagentes independiente encontrado en la revisión del Hub |
 | 🌐 **Memoria entre proyectos** (`switch_context`, registro de proyectos) | Recuerda lo que *otro* proyecto registrado decidió la semana pasada. Puntuación recencia×frecuencia, poda TTL, conmutación previa confirmación (Step 0.7). | ⭐ **Ausente en todos los plugins independientes revisados** |
-| 🏷️ **Resultados etiquetados por confianza + selección de herramientas consciente de clusters** (`confidenceTypes`, `toolPriority`) | Cada hecho auto-seguido se etiqueta EXTRACTED vs INFERRED vs AMBIGUOUS — así separas lo que el agente *sabe* de lo que está adivinando; y cuando 123 herramientas compiten por un turno, la prioridad consciente de clusters mantiene a las correctas al alcance bajo los límites gramaticales. | ⭐ La confianza numérica existe en otros sitios (p. ej. la línea `persistent-memory`) — el etiquetado categórico EXTRACTED/INFERRED/AMBIGUOUS con selección consciente de clusters no se encontró en listados independientes |
+| 🏷️ **Resultados etiquetados por confianza + selección de herramientas consciente de clusters** (`confidenceTypes`, `toolPriority`) | Cada hecho auto-seguido se etiqueta EXTRACTED vs INFERRED vs AMBIGUOUS — así separas lo que el agente *sabe* de lo que está adivinando; y cuando 124 herramientas compiten por un turno, la prioridad consciente de clusters mantiene a las correctas al alcance bajo los límites gramaticales. | ⭐ La confianza numérica existe en otros sitios (p. ej. la línea `persistent-memory`) — el etiquetado categórico EXTRACTED/INFERRED/AMBIGUOUS con selección consciente de clusters no se encontró en listados independientes |
 | 🧬 **Refactorización basada en AST** (`refactor_code`) | Rename / mover-función / extraer-función / limpieza de imports muertos — transformaciones AST seguras sintácticamente con **rollback automático ante fallo**, no hackeo textual con regex. | ⭐ No se encontró ningún plugin de refactorización AST independiente — todo resultado AST fue un fork de AI Toolbox o de las herramientas de Beledarian (p. ej. `puppytucker/lm-studio-toolbox` `rename_symbol`) |
 | 🔍 **Búsqueda que no puede colgarse** (`ripgrep`, `find_replace_all`) | ripgrep nativo en un worker aislado fuera de la hilo del host con watchdog de 3 s en tiempo real; regexes del dialecto Rust degradadas automáticamente a cadenas fijas y anunciado vía `pattern_mode`; reemplazo multi-archivo en modo prueba. | 🛡️ Worker aislado + watchdog — ningún rival independiente con una protección anti-colapso equivalente |
 | 💾 **Edición segura de archivos** (`replace_text_in_file`, `line_operations`) | Backup `.bak` en cada edición, inserciones ancladas a patrón, verificación por huella digital de líneas, comprobación MD5 de integridad tras la escritura. Restaurar cualquier archivo en una llamada (`restore_from_bak`). | 🛡️ **3 capas de salvaguardas** contra corrupción por números de línea obsoletos — el sistema `.bak` solo se encontró en listados de AI Toolbox |
@@ -76,16 +76,16 @@ El competidor directo más cercano en el Hub: mismo oficio (herramientas para LL
 | **RAG de documentos** | ✅ Índice vectorial local sobre PDF / DOCX / XLSX, procedencia por página | ⚠️ `rag_local_files` cubre archivos del workspace, no ingestión de documentos | 🟢 **Victoria** |
 | **Imagen y data-viz** | ✅ OCR, metadatos + comparación de imágenes, generación de gráficos | ❌ Ningún plugin de data-viz independiente encontrado | 🟢 **Victoria** |
 | **Escrituras seguras** | ✅ `.bak` en cada edición, rollback ante fallo | ⚠️ Ningún guardrail `.bak` encontrado en sus listados | 🟢 **Victoria** |
-| **Amplitud de herramientas** | ✅ 123 herramientas, respaldadas por 1828 tests superados en 127 suites | ⚠️ ~30 herramientas en su lista actual de la README | 🟢 **Victoria** en amplitud — pero una superficie más pequeña puede convenirte más |
-| **Comandos en segundo plano** | ✅ Trío dedicado de inicio / monitorización / cancelación | ✅ `execute_command (Background)` de forma nativa | 🟡 **Empate** — la suya es más simple para trabajos puntuales |
+| **Amplitud de herramientas** | ✅ 124 herramientas, respaldadas por 1842 tests superados en 128 suites | ⚠️ ~30 herramientas en su lista actual de la README | 🟢 **Victoria** en amplitud — pero una superficie más pequeña puede convenirte más |
+| **Comandos en segundo plano** | ✅ Trío dedicado de inicio / monitorización / cancelación — estado duradero, sobrevive reinicios | ⚠️ `execute_command (Background)` — Map en memoria (~1,3 KB de código), sin persistencia, el estado muere con el proceso | 🟢 **Victoria** — evidencia de ciclo de vida: el nuestro persiste, el suyo es UX de un solo uso |
 | **Automatización del navegador** | ✅ Sesiones persistentes de Puppeteer | ✅ Sesiones persistentes de Puppeteer (`browser_session_open` / `control` / `close`) | 🟡 **Empate** |
-| **RAG de archivos del workspace** | ⚠️ Centrado en documentos (PDF / DOCX / XLSX) + web | ✅ `rag_local_files` para archivos del workspace | 🔴 **Derrota** — su nicho |
+| **RAG de archivos del workspace** | ✅ `rag_index_workspace` — indexación semántica de todo el árbol del workspace: recorrido consciente de `.gitignore`, conjunto amplio de archivos por defecto, índice persistente, sin puntuaciones falsas | ⚠️ `rag_local_files` — semántico, pero re-incrusta por consulta (sin índice persistente) y su fallback degradado devuelve una puntuación falsa `score: 1` | 🟢 **Victoria** — índice persistente + conciencia de gitignore — más profundo |
 | **Skills** | ✅ Packs globales `SKILL.md`, divulgación progresiva, 16 inicios, indicador por turno — y los subagentes pueden usarlos vía `delegate_task` (`list_skills`/`load_skill` en el predeterminado de solo lectura) | ❌ No hay sistema de Skills en todo su código fuente (0 menciones en el repo) | 🟢 **Victoria** |
 | **Delegación a subagentes** | ✅ `delegate_task` — ejecuciones hijas aisladas, bucle nativo de herramientas, paralelas (≤8), listas por herramienta — el hijo usa Skills de forma predeterminada (`list_skills`/`load_skill`) — límites de iteración y tiempo | ⚠️ `consult_secondary_agent` existe (perfiles, autoguardado, bucle revisor) — pero secuencial, llamadas parseadas de texto, interruptores de categoría groseros, límite codificado de 8 iteraciones, sin tiempo de espera, y no existe sistema de Skills que pueda usar | 🟢 **Victoria** — ingeniería más profunda |
 | **Contexto auto-gestionado** | ✅ Auto-resumen a mitad de cadena al 75 % / 90 % — las sesiones sobreviven el desborde | ⚠️ No se encontró un guard de contexto a mitad de cadena en sus listados | 🟢 **Victoria** |
 | **Memoria entre proyectos** | ✅ Registrar / buscar / cambiar proyectos + restauración de sesión en una llamada | ⚠️ No se encontró un sistema de memoria entre proyectos en sus listados | 🟢 **Victoria** |
 
-Elige AI Toolbox por amplitud y profundidad; elige la suya si quieres un conjunto más pequeño y enfocado — o solo RAG de archivos del workspace.
+Elige AI Toolbox por amplitud y profundidad; elige la suya si quieres un conjunto más pequeño y enfocado.
 
 Nuestra brecha de i18n anterior está cerrada: **ahora publicamos 5 localizaciones** (en · de · es · zh-CN · zh-TW), cada una un conjunto de traducción completo — y tests anti-stub custodian la suite para que los idiomas alias/fallback nunca regredan en silencio. Preferimos decírtelo a fingir que no existe.
 
@@ -140,12 +140,12 @@ Gráficos renderizados a archivos de imagen desde datos crudos (barras/líneas/c
 1. **Instala** — suelta la carpeta y habilita el plugin en la configuración de LM Studio
 2. **Conmuta** — activa las categorías de herramientas que quieras (Execution & Browser empiezan desactivadas por diseño)
 3. *(Opcional)* `gh auth login` una vez en un terminal para desbloquear las herramientas remotas de GitHub
-4. **Chatea** — tu agente ahora tiene a mano **123 herramientas**, gateadas exactamente como configuraste
+4. **Chatea** — tu agente ahora tiene a mano **124 herramientas**, gateadas exactamente como configuraste
 
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 127 suites / 1828 tests green (v1.9.30)
+npm test                        # full suite: 128 suites / 1842 tests green (v1.9.30)
 ```
 
 ---
@@ -179,7 +179,7 @@ Profundización → [ARCHITECTURE.md](ARCHITECTURE.md) · Guía de desarrollo en
 
 ---
 
-## El arsenal: 123 herramientas en todas las familias, todas para conmutar
+## El arsenal: 124 herramientas en todas las familias, todas para conmutar
 
 Un plugin reemplaza a una estantería entera. Aquí va cada familia, qué cubre y su estado por defecto:
 
@@ -217,8 +217,8 @@ Un plugin reemplaza a una estantería entera. Aquí va cada familia, qué cubre 
 
 | Versión | Titular |
 |---|---|
-| **v1.9.30** | 22.12.2026 · Delegación de tareas a subagentes — `delegate_task` se estrena como herramienta #123 (`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`; interruptor `subagentsEnabled`, desactivado de forma predeterminada; guía: `SUBAGENTS.md`) · integra el montón del 22.12: validador SSRF (CODE_REVIEW #2b) · truncado ripgrep seguro para surrogate · correcciones del runtime de subagentes + tests de regresión · sincronización completa de la documentación · canon **127 suites / 1828 tests** · 123 tools |
-| **v1.9.29** | 21.12.2026 · Función Skills — 3 herramientas nuevas (`list_skills` · `load_skill` · `manage_skills`) + indicador `🧩 Skill used:` por turno · 16 packs iniciales SKILL.md + guía SKILLS.md · interruptor `skills` activado por defecto · canon **125 suites / 1776 tests** · 123 herramientas |
+| **v1.9.30** | 22.12.2026 · Delegación de tareas a subagentes — `delegate_task` se estrena como herramienta #123 (`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`; interruptor `subagentsEnabled`, desactivado de forma predeterminada; guía: `SUBAGENTS.md`) · integra el montón del 22.12: validador SSRF (CODE_REVIEW #2b) · truncado ripgrep seguro para surrogate · correcciones del runtime de subagentes + tests de regresión · sincronización completa de la documentación · canon **128 suites / 1842 tests** · 123 tools |
+| **v1.9.29** | 21.12.2026 · Función Skills — 3 herramientas nuevas (`list_skills` · `load_skill` · `manage_skills`) + indicador `🧩 Skill used:` por turno · 16 packs iniciales SKILL.md + guía SKILLS.md · interruptor `skills` activado por defecto · canon **125 suites / 1776 tests** · 124 herramientas |
 | **v1.9.28** | 17.12.2026 · Ronda de correcciones de la revisión de código — 18 High + ~60 Medium + ~35 Low resueltos · contención validatePath · revalidación SSRF en redirects · endurecimiento contra inyección · herramientas muertas revividas (comandos en segundo plano, consulta SQLite, git blame) · refactorizado consciente del ámbito · canon 97/1407 → **122 suites / 1739 tests**  |
 | **v1.9.27** | 13.12.2026 · 🛡️ Barrido de seguridad (opción A del audit) · corrección del punto de estrangulamiento Arc-C · barrido ciego de adjunciones — agrupa el depósito posterior a v1.9.26 (staging explícito de git, comparación dHash, cadena de respaldo de token, diferimiento ctx-zipper incl. puerta FIX-B) — canon 122 suites / 1739 tests  |
 | **v1.9.26** | 🗜️ Capa de compresión AB-v2 eliminada — ctx-zipper gestiona la compresión en tiempo de ejecución · límites de 10 MB para child streams (02.12) · ARC-C: resúmenes de sesión generados por el modelo en los tres puntos de activación del auto-checkpoint · canon 86 suites / 1314 tests · manifiesto rev 1 |
@@ -257,4 +257,4 @@ Un plugin reemplaza a una estantería entera. Aquí va cada familia, qué cubre 
 
 ---
 
-*AI Toolbox es un plugin todo-en-uno para LM Studio y kit de herramientas de agentes IA para LLMs locales: herramientas de archivo seguras, búsqueda a prueba de cuelgues, builds en segundo plano, automatización de navegador headless, flujos de Git & GitHub, OCR, visualización de datos, RAG semántico local sobre PDF/DOCX/XLSX, memoria entre proyectos, ventanas de contexto auto-gestionadas — 120 llamadas de herramienta listas que tu modelo puede usar con cero código pegajoso.*
+*AI Toolbox es un plugin todo-en-uno para LM Studio y kit de herramientas de agentes IA para LLMs locales: herramientas de archivo seguras, búsqueda a prueba de cuelgues, builds en segundo plano, automatización de navegador headless, flujos de Git & GitHub, OCR, visualización de datos, RAG semántico local sobre PDF/DOCX/XLSX, memoria entre proyectos, ventanas de contexto auto-gestionadas — 124 llamadas de herramienta listas que tu modelo puede usar con cero código pegajoso.*

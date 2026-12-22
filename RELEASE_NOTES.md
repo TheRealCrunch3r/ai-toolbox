@@ -1,6 +1,6 @@
 # Release Notes — ai_toolbox
 
-Current: **v1.9.30** (22.12.2026; ships subagent task delegation) · 123 tools · MIT · Node 20+
+Current: **v1.9.30** (22.12.2026; ships subagent task delegation) · 124 tools · MIT · Node 20+
 
 Full history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (v1–v4)
 

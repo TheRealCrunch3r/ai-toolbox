@@ -1,8 +1,8 @@
 <div align="center">
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一體化自主 AI Agent & 工具外掛</h1><hr/>
-<b>123 個工具、一個外掛、無需雲端。</b> 最完整的 LM Studio Hub 外掛——把任意本地模型變成能幹、自管理的 AI 智能體，具備 **Skills**（全域指令包）和 **Subagents**（任務委派）。<br/>自管理上下文讓馬拉松式會話保持存活 · 一個外掛，零膠水程式碼，預設完全離線。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#the-tool-arsenal-123-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-123%20ready--made-7c3aed?style=plastic" alt="tools 123 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-127%20suites%20%C2%B7%201828%20green-3fb950?style=plastic" alt="tests 127 個套件 · 1828 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<b>124 個工具、一個外掛、無需雲端。</b> 最完整的 LM Studio Hub 外掛——把任意本地模型變成能幹、自管理的 AI 智能體，具備 **Skills**（全域指令包）和 **Subagents**（任務委派）。<br/>自管理上下文讓馬拉松式會話保持存活 · 一個外掛，零膠水程式碼，預設完全離線。
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-128%20suites%20%C2%B7%201842%20green-3fb950?style=plastic" alt="tests 128 個套件 · 1842 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -12,11 +12,11 @@
 </div>
 
 
-**LM Studio 的 AI Agent 工具箱** —— 123 個本地 LLM 工具：檔案編輯、程式庫搜尋、RAG、瀏覽器自動化、Git & GitHub、Skills、Subagents。
+**LM Studio 的 AI Agent 工具箱** —— 124 個本地 LLM 工具：檔案編輯、程式庫搜尋、RAG、瀏覽器自動化、Git & GitHub、Skills、Subagents。
 
-**123 個工具、一個外掛、無需雲端。** LM Studio Hub 上最完整的外掛 —— 把任意本地模型變成一個有能力、自我管理的 AI Agent，具備安全的檔案編輯、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、圖表產生和語意 RAG、**Skills**（全域指令包）、**Subagents**（任務委派）；**自管理上下文**讓馬拉松式會話保持存活。一個外掛，零膠水程式碼，預設完全離線。
+**124 個工具、一個外掛、無需雲端。** LM Studio Hub 上最完整的外掛 —— 把任意本地模型變成一個有能力、自我管理的 AI Agent，具備安全的檔案編輯、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、圖表產生和語意 RAG、**Skills**（全域指令包）、**Subagents**（任務委派）；**自管理上下文**讓馬拉松式會話保持存活。一個外掛，零膠水程式碼，預設完全離線。
 
-> `v1.9.30` · `123 個即用工具` · `1828 項測試通過（127 個套件）` · `5 種語言本機化` · `MIT` · `Node 20+`
+> `v1.9.30` · `124 個即用工具` · `1842 項測試通過（128 個套件）` · `5 種語言本機化` · `MIT` · `Node 20+`
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.30 新增：子代理任務委派</b><br/>將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（<code>delegate_task</code>）。並行執行（最多 8 個同時），可配置超時，預設唯讀。指南：<a href="SUBAGENTS.md">SUBAGENTS.md</a>。</td></tr></table></div>
 
@@ -28,7 +28,7 @@
 
 ## 目錄
 
-[為什麼選 AI Toolbox（對比其他外掛）] · [正面對比評測] · [功能概觀] · [快速上手（2 分鐘）] · [設定與工具開關 —— 完全控制，零程式碼] · [安全姿態 —— 按重要標準打造] · [架構內幕（供好奇者）] · [工具軍火庫：123 個工具] · [版本亮點 —— 完整歷史 → CHANGELOG_v5.md —— 活躍；v1–v4 在 docs/history/]
+[為什麼選 AI Toolbox（對比其他外掛）] · [正面對比評測] · [功能概觀] · [快速上手（2 分鐘）] · [設定與工具開關 —— 完全控制，零程式碼] · [安全姿態 —— 按重要標準打造] · [架構內幕（供好奇者）] · [工具軍火庫：124 個工具] · [版本亮點 —— 完整歷史 → CHANGELOG_v5.md —— 活躍；v1–v4 在 docs/history/]
 
 *目錄為純文字列表（無錨點連結）；各節標題對應下文標題。*
 
@@ -53,7 +53,7 @@
 | 🧩 **Skills**（`list_skills` · `load_skill` · `manage_skills`） | 全域 `SKILL.md` 指令包 —— 緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器。 | ⭐ Hub 檢查中未發現獨立的 Skills 外掛 |
 | 🤖 **Subagents**（`delegate_task`） | 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 `allow_writes` 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。 | ⭐ Hub 檢查中未發現獨立的子代理委派外掛 |
 | 🌐 **跨專案記憶**（`switch_context`、專案登錄表） | 回憶*另一個*已註冊專案上週做了什麼決定。新近度×頻率評分、TTL 修剪、切換前先確認（Step 0.7）。 | ⭐ **所有被調研外掛中均不存在** |
-| 🏷️ **帶信心度標籤的結果 + 叢集感知的工具選擇**（`confidenceTypes`、`toolPriority`） | 每條自動追蹤的事實都標註 EXTRACTED / INFERRED / AMBIGUOUS —— 讓你能區分 Agent *知道*的和它在猜的；當 123 個工具競爭一個回合時，叢集感知優先級保證正確的工具在文法限制下依然可用。 | ⭐ 數值信心度已存在於別處（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 類別標籤 + 叢集感知選擇未在獨立外掛中找到 |
+| 🏷️ **帶信心度標籤的結果 + 叢集感知的工具選擇**（`confidenceTypes`、`toolPriority`） | 每條自動追蹤的事實都標註 EXTRACTED / INFERRED / AMBIGUOUS —— 讓你能區分 Agent *知道*的和它在猜的；當 124 個工具競爭一個回合時，叢集感知優先級保證正確的工具在文法限制下依然可用。 | ⭐ 數值信心度已存在於別處（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 類別標籤 + 叢集感知選擇未在獨立外掛中找到 |
 | 🧬 **基於 AST 的程式碼重構**（`refactor_code`） | 重新命名 / 移動函式 / 擷取函式 / 清理無用 import —— 語法安全的 AST 變換，失敗時**自動回滾**，不是正規表示式文字瞎改。 | ⭐ 未發現獨立的 AST 重構外掛——所有 AST 結果均為 AI Toolbox 或 Beledarian 工具的 fork（如 `puppytucker/lm-studio-toolbox` 的 `rename_symbol`） |
 | 🔍 **不可能掛起的搜尋**（`ripgrep`、`find_replace_all`） | 原生 ripgrep 跑在與宿主執行緒隔離的 worker 裡，帶 3 秒牆鐘看門狗；Rust 方言正規表示式自動降級為固定字串並透過 `pattern_mode` 說明；多檔案取代支援 dry-run。 | 🛡️ 競爭者提供的是無界 grep 迴圈 —— 這個在物理上不可能無限轉圈 |
 | 💾 **安全檔案編輯**（`replace_text_in_file`、`line_operations`） | 每次編輯都先寫 `.bak` 備份，模式錨定插入，行指紋校驗，寫入後 MD5 完整性檢查。一次呼叫即可還原任何檔案（`restore_from_bak`）。 | 🛡️ **三層護欄**防舊行號毀損 —— `.bak` 系統僅在 AI Toolbox 的列表中發現 |
@@ -76,16 +76,16 @@ Hub 上最接近的直接競爭者：同樣的活兒（給本地 LLM 提供工�
 | **文件 RAG** | ✅ 基於 PDF / DOCX / XLSX 的本機向量索引，帶頁級溯源 | ⚠️ `rag_local_files` 只涵蓋工作區檔案，不做文件攝入 | 🟢 **勝** |
 | **影像與資料視覺化** | ✅ OCR、圖片中繼資料 + 對比、圖表產生 | ❌ 未發現獨立的資料視覺化外掛 | 🟢 **勝** |
 | **安全寫入** | ✅ 每次編輯都寫 `.bak`，失敗自動回滾 | ⚠️ 其列表中未發現 `.bak` 防護 | 🟢 **勝** |
-| **工具廣度** | ✅ 123 個工具，由 127 個套件共 1828 項通過的測試支撐 | ⚠️ 目前 README 工具列表中約 ~30 個 | 🟢 **廣度勝** —— 但更小的介面可能更適合你 |
-| **背景命令** | ✅ 專用的啟動 / 監控 / 取消三件套 | ✅ 原生 `execute_command (Background)` | 🟡 **平手** —— 一次性任務用他們的更簡單 |
+| **工具廣度** | ✅ 124 個工具，由 128 個套件共 1842 項通過的測試支撐 | ⚠️ 目前 README 工具列表中約 ~30 個 | 🟢 **廣度勝** —— 但更小的介面可能更適合你 |
+| **背景命令** | ✅ 專用的啟動 / 監控 / 取消三件套 | ⚠️ `execute_command (Background)` —— 記憶體 Map（~1.3 KB 原始碼），無持久化，狀態隨程序消亡 | 🟢 **勝** |
 | **瀏覽器自動化** | ✅ 持久化 Puppeteer 工作階段 | ✅ 持久化 Puppeteer 工作階段（`browser_session_open` / `control` / `close`） | 🟡 **平手** |
-| **工作區檔案 RAG** | ⚠️ 以文件為主（PDF / DOCX / XLSX）+ 網頁 | ✅ `rag_local_files` 面向工作區檔案 | 🔴 **負** —— 他們的細分領域 |
+| **工作區檔案 RAG** | ✅ `rag_index_workspace` —— 對整個工作區樹做語意索引：感知 `.gitignore` 的走訪、寬泛的預設檔案集、持久化索引、無偽造分數 | ⚠️ `rag_local_files` —— 語意化，但每次查詢重新嵌入（無持久化索引），退化回退返回偽造 `score: 1` | 🟢 **勝** —— 持久化索引 + 感知 gitignore —— 更深 |
 | **Skills** | ✅ 全域 `SKILL.md` 指令包，漸進式披露，16 個入門包，每輪指示器 —— 且子代理可透過 `delegate_task` 消費（`list_skills`/`load_skill` 屬唯讀預設集） | ❌ 整個源碼中不存在 Skills 系統（全庫 0 處提及） | 🟢 **勝** |
 | **子代理委派** | ✅ `delegate_task` — 隔离子執行，原生工具循環，並行（≤8），逐工具允許清單 —— 子代理預設即可消費 Skills（`list_skills`/`load_skill`）—— 迭代與超時上限 | ⚠️ 存在 `consult_secondary_agent`（角色配置、自動保存、審查循環）—— 但順序執行、文本解析的工具調用、粗粒度類別開關、硬編碼 8 次迭代上限、無請求超時，且不存在可供其消費的 Skills 系統 | 🟢 **勝** —— 更深的工程 |
 | **自管理上下文** | ✅ 鏈中途 75% / 90% 自動摘要 —— 會話挺過溢出 | ⚠️ 其清單中發現無鏈中途上下文守衛 | 🟢 **勝** |
 | **跨專案記憶** | ✅ 註冊 / 搜尋 / 切換專案 + 一次呼叫會話恢復 | ⚠️ 其清單中發現無跨專案記憶系統 | 🟢 **勝** |
 
-要廣度和深度選 AI Toolbox；想要更小、更聚焦的工具集 —— 或只要工作區檔案 RAG —— 選他們的。
+要廣度和深度選 AI Toolbox；想要更小、更聚焦的工具集 —— 選他們的。
 
 我們此前的 i18n 缺口已關閉：**現在提供 5 種語言**（en · de · es · zh-CN · zh-TW），每種都是完整翻譯集 —— 並且有反 stub 測試守護套件，保證別名/回退語言不會靜默退化。我們寧可直接告訴你，也不假裝它不存在。
 
@@ -140,12 +140,12 @@ PDF、Word 文件與試算表 → **本機語意向量搜尋**（資料不出你
 1. **安裝** —— 把資料夾放進去，在 LM Studio 設定中啟用外掛
 2. **開關** —— 開啟你想要的工具類別（Execution & Browser 按設計預設關閉）
 3. *（可選）* 在終端執行一次 `gh auth login` 解鎖 GitHub 遠端工具
-4. **開始聊** —— 你的 Agent 現在手邊有 **123 個工具**，嚴格按你的設定門控
+4. **開始聊** —— 你的 Agent 現在手邊有 **124 個工具**，嚴格按你的設定門控
 
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 127 個套件 / 1828 tests green (v1.9.30)
+npm test                        # full suite: 128 個套件 / 1842 tests green (v1.9.30)
 ```
 
 ---
@@ -179,7 +179,7 @@ npm test                        # full suite: 127 個套件 / 1828 tests green (
 
 ---
 
-## 工具軍火庫：橫跨所有家族的 123 個工具，全部由你開關
+## 工具軍火庫：橫跨所有家族的 124 個工具，全部由你開關
 
 一個外掛替代一整面貨架。以下是每個家族、它覆蓋什麼、以及預設狀態：
 
@@ -257,4 +257,4 @@ npm test                        # full suite: 127 個套件 / 1828 tests green (
 
 ---
 
-*AI Toolbox 是一個一體化 LM Studio 外掛與本地 LLM 的 AI Agent 工具箱：安全的檔案工具、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、資料視覺化、覆蓋 PDF/DOCX/XLSX 的本機語意 RAG、跨專案記憶、自管理上下文視窗 —— 123 個即用工具呼叫，你的模型零膠水程式碼即可使用。*
+*AI Toolbox 是一個一體化 LM Studio 外掛與本地 LLM 的 AI Agent 工具箱：安全的檔案工具、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、資料視覺化、覆蓋 PDF/DOCX/XLSX 的本機語意 RAG、跨專案記憶、自管理上下文視窗 —— 124 個即用工具呼叫，你的模型零膠水程式碼即可使用。*

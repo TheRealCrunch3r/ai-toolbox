@@ -2,16 +2,16 @@
 <h1>AI Toolbox — All-in-One Autonomous AI Agent & Tool Plugin for Local LLMs in LM Studio</h1><hr/>
 <p><b>English</b> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.de.md">Deutsch</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.es.md">Español</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.zh-CN.md">简体中文</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.zh-TW.md">繁體中文</a></p>
 
-<b>123 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with **Skills** (global instruction packs) and **Subagents** (task delegation).<br/>Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
+<b>124 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with **Skills** (global instruction packs) and **Subagents** (task delegation).<br/>Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
 <p><code>Install: copy the <b>dist/</b> folder into LM Studio → enable under Plugins (Node.js 20+)</code>
 </div>
 
 
-**AI agent toolkit for LM Studio** — 123 local-LLM tools: file editing, codebase search, RAG, browser automation, Git & GitHub, Skills, Subagents.
+**AI agent toolkit for LM Studio** — 124 local-LLM tools: file editing, codebase search, RAG, browser automation, Git & GitHub, Skills, Subagents.
 
-**123 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
+**124 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.30` · `123 ready-made tools` · `1828 tests green (127 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.30` · `124 ready-made tools` · `1842 tests green (128 suites)` · `5 locales` · `MIT` · `Node 20+`
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.30: Subagent Task Delegation</b><br/>Delegate one self-contained subtask to an isolated child run with its own limited tool allowlist (<code>delegate_task</code>). Parallel execution (up to 8 concurrent), configurable timeouts, read-only by default. Guide: <a href="SUBAGENTS.md">SUBAGENTS.md</a>.</td></tr></table></div>
 
@@ -22,7 +22,7 @@
 
 ## Contents
 
-[Why AI Toolbox (vs other plugins)](#why-ai-toolbox-vs-other-lm-studio-plugins) · [Head-to-head comparison](#head-to-head-comparison-vs-beledarians-lm-studio-tools) · [Feature overview](#feature-overview) · [Quick start (2 minutes)](#quick-start-2-minutes) · [Configuration & tool toggles](#configuration--tool-toggles--total-control-zero-code) · [Security posture](#security-posture--built-like-it-matters) · [Architecture](#architecture-under-the-hood-for-the-curious) · [Tool arsenal (123 tools)](#the-tool-arsenal-123-tools-across-every-family-all-yours-to-toggle) · [Release highlights](#release-highlights)
+[Why AI Toolbox (vs other plugins)](#why-ai-toolbox-vs-other-lm-studio-plugins) · [Head-to-head comparison](#head-to-head-comparison-vs-beledarians-lm-studio-tools) · [Feature overview](#feature-overview) · [Quick start (2 minutes)](#quick-start-2-minutes) · [Configuration & tool toggles](#configuration--tool-toggles--total-control-zero-code) · [Security posture](#security-posture--built-like-it-matters) · [Architecture](#architecture-under-the-hood-for-the-curious) · [Tool arsenal (124 tools)](#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle) · [Release highlights](#release-highlights)
 
 ---
 
@@ -45,7 +45,7 @@
 | 🧩 **Skills** (`list_skills` · `load_skill` · `manage_skills`) | Global `SKILL.md` instruction packs — compact catalog injected per turn, full instructions on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator. | ⭐ No independent Skills plugin found in the Hub check |
 | 🤖 **Subagents** (`delegate_task`) | Delegate one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by `allow_writes`). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: `SUBAGENTS.md`. | ⭐ No independent subagent-delegation plugin found in the Hub check |
 | 🌐 **Cross-project memory** (`switch_context`, project registry) | Recall what *another* registered project decided last week. Recency×frequency scoring, TTL pruning, confirm-first switching (Step 0.7). | ⭐ **Absent from every independent plugin checked** |
-| 🏷️ **Confidence-tagged results + cluster-aware tool selection** (`confidenceTypes`, `toolPriority`) | Every auto-tracked fact is labeled EXTRACTED vs INFERRED vs AMBIGUOUS — so you can separate what the agent *knows* from what it's guessing; and when 123 tools compete for a turn, cluster-aware priority keeps the right ones in reach under grammar limits. | ⭐ Numeric confidence exists elsewhere (e.g. the `persistent-memory` lineage) — the categorical EXTRACTED/INFERRED/AMBIGUOUS tagging plus cluster-aware selection was not found in independent listings |
+| 🏷️ **Confidence-tagged results + cluster-aware tool selection** (`confidenceTypes`, `toolPriority`) | Every auto-tracked fact is labeled EXTRACTED vs INFERRED vs AMBIGUOUS — so you can separate what the agent *knows* from what it's guessing; and when 124 tools compete for a turn, cluster-aware priority keeps the right ones in reach under grammar limits. | ⭐ Numeric confidence exists elsewhere (e.g. the `persistent-memory` lineage) — the categorical EXTRACTED/INFERRED/AMBIGUOUS tagging plus cluster-aware selection was not found in independent listings |
 | 🧬 **AST-based code refactoring** (`refactor_code`) | Rename / move-function / extract-function / dead-import cleanup — syntax-safe AST transforms with **auto-rollback on failure**, not regex text hacking. | ⭐ No independent AST-refactoring plugin found — every AST result in the check was a fork of AI Toolbox or of Beledarian's tools (e.g. `puppytucker/lm-studio-toolbox` `rename_symbol`) |
 | 🔍 **Search that cannot hang** (`ripgrep`, `find_replace_all`) | Native ripgrep in an isolated worker off the host thread with a 3 s wall-clock watchdog; Rust-dialect regexes auto-demote to fixed strings and say so via `pattern_mode`; dry-run multi-file replace. | 🛡️ Worker-isolated + watchdog — no independent rival with an equivalent hang-proof watchdog found |
 | 💾 **Safe file editing** (`replace_text_in_file`, `line_operations`) | `.bak` backup on every edit, pattern-anchored inserts, line-fingerprint verification, MD5 post-write integrity check. Restore any file in one call (`restore_from_bak`). | 🛡️ **3-layer guardrails** against stale-line-number corruption — the `.bak` system was only found on AI Toolbox listings |
@@ -68,16 +68,16 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | **Document RAG** | ✅ Local vector index over PDF / DOCX / XLSX, page-level provenance | ⚠️ `rag_local_files` covers workspace files, not document ingestion | 🟢 **Win** |
 | **Image & data viz** | ✅ OCR, image metadata + comparison, chart generation | ❌ No independent data-viz plugin found | 🟢 **Win** |
 | **Safe writes** | ✅ `.bak` on every edit, rollback on failure | ⚠️ No `.bak` guardrail found in their listings | 🟢 **Win** |
-| **Tool breadth** | ✅ 123 tools, backed by 1828 passing tests across 127 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
-| **Background commands** | ✅ Dedicated start / monitor / cancel trio | ✅ `execute_command (Background)` natively | 🟡 **Tie** — theirs is simpler for one-off jobs |
+| **Tool breadth** | ✅ 124 tools, backed by 1842 passing tests across 128 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
+| **Background commands** | ✅ Dedicated start / monitor / cancel trio — durable state, survives restarts | ⚠️ `execute_command (Background)` — in-memory Map (~1.3 KB source), no persistence, state dies with the process | 🟢 **Win** — lifecycle evidence: ours persists, theirs is one-shot UX |
 | **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
-| **Workspace-file RAG** | ⚠️ Document-focused (PDF / DOCX / XLSX) + web | ✅ `rag_local_files` for workspace files | 🔴 **Loss** — their niche |
+| **Workspace-file RAG** | ✅ `rag_index_workspace` — semantic indexing of the whole workspace tree: .gitignore-aware walk, broad default file set, persistent index, no fake scores | ⚠️ `rag_local_files` — semantic, but re-embeds per query (no persistent index) and its degraded fallback returns a fake `score: 1` | 🟢 **Win** — persistent index + gitignore awareness — deeper |
 | **Skills** | ✅ Global `SKILL.md` packs, progressive disclosure, 16 starters, per-turn indicator — and subagents can consume them via `delegate_task` (`list_skills`/`load_skill` in the read-only default) | ❌ No Skills system anywhere in their source (0 mentions repo-wide) | 🟢 **Win** |
 | **Subagent delegation** | ✅ `delegate_task` — isolated child runs, native tool loop, parallel (≤8), per-tool allowlists — child consumes Skills by default (`list_skills`/`load_skill`) — iteration & timeout caps | ⚠️ `consult_secondary_agent` exists (profiles, auto-save, reviewer loop) — but sequential, text-parsed tool calls, coarse category toggles, hardcoded 8-iteration cap, no request timeout, and no Skills system exists for it to consume | 🟢 **Win** — deeper engineering |
 | **Self-managing context** | ✅ Mid-chain auto-summarize at 75% / 90% — sessions survive overflow | ⚠️ No mid-chain context guard found in their listings | 🟢 **Win** |
 | **Cross-project memory** | ✅ Register / search / switch projects + one-call session restore | ⚠️ No cross-project memory system found in their listings | 🟢 **Win** |
 
-Pick AI Toolbox for breadth and depth; pick theirs if you want a smaller, focused set — or just workspace-file RAG.
+Pick AI Toolbox for breadth and depth; pick theirs if you want a smaller, focused set
 
 Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh-CN · zh-TW), each a full translation set — and anti-stub tests guard the suite so alias/fallback languages can never silently regress. We'd rather tell you than pretend it doesn't exist.
 
@@ -132,12 +132,12 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 1. **Install** — drop the folder in, enable the plugin in LM Studio's settings
 2. **Toggle** — flip on the tool categories you want (Execution & Browser start disabled by design)
 3. *(Optional)* `gh auth login` once in a terminal to unlock GitHub remote tools
-4. **Chat** — your agent now has **123 tools** in reach, gated exactly as you configured
+4. **Chat** — your agent now has **124 tools** in reach, gated exactly as you configured
 
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 127 suites / 1828 tests green (v1.9.30)
+npm test                        # full suite: 128 suites / 1842 tests green (v1.9.30)
 ```
 
 ---
@@ -171,7 +171,7 @@ Deep dive → [ARCHITECTURE.md](ARCHITECTURE.md) · Dev guide in this file below
 
 ---
 
-## The Tool Arsenal: 123 Tools Across Every Family, All Yours to Toggle
+## The Tool Arsenal: 124 Tools Across Every Family, All Yours to Toggle
 
 One plugin replaces an entire shelf. Here's every family, what it covers, and its default state:
 
@@ -254,4 +254,4 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 
 ---
 
-*AI Toolbox is an all-in-one LM Studio plugin and AI agent toolkit for local LLMs: safe file tools, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, data visualization, local semantic RAG over PDF/DOCX/XLSX, cross-project memory, self-managing context windows — 123 ready-made tool calls your model can use with zero glue code.*
+*AI Toolbox is an all-in-one LM Studio plugin and AI agent toolkit for local LLMs: safe file tools, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, data visualization, local semantic RAG over PDF/DOCX/XLSX, cross-project memory, self-managing context windows — 124 ready-made tool calls your model can use with zero glue code.*
