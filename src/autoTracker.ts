@@ -37,7 +37,7 @@ const MID_LOOP_HYSTERESIS_CTX_FRACTION = 0.05; // or 5% of the model context win
 // 🔹 FIX-A-RACE (13.12, owner GO): quiet window for guardMidLoopThreshold() after a continuity predict dies on the
 // engine's "Context size has been exceeded" error — prevents instant re-fire of the same doomed full-transcript
 // predict against a saturated KV cache (incident 21:05). Time-based, survives _midLoopGuardedAt resets.
-const MID_LOOP_OVERFLOW_BACKOFF_MS = 120_000; // 2 minutes</arg_value><|mask_end|>
+const MID_LOOP_OVERFLOW_BACKOFF_MS = 120_000; // 2 minutes
 
 /** Maximum buffer size before forced auto-flush (safety cap) */
 const MAX_BUFFER_SIZE = 50;

@@ -388,6 +388,9 @@ async function ghApiRequest<T = unknown>(method: string, endpoint: string, body?
       'Content-Type': 'application/json',
     },
     body: body ? JSON.stringify(body) : undefined,
+    // 🔹 A13.2 FIX (hang-proof): a stalled GitHub response must not wedge the tool loop forever. 30 s is far
+    // above normal API latency; on expiry fetch rejects with a TimeoutError the callers surface as an error.
+    signal: AbortSignal.timeout(30_000),
   });
 
   if (!response.ok) {

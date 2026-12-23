@@ -31,7 +31,7 @@ import { getDataDir } from '../dataDir.js'; // 🔹 REG-MOVE (12.09): persistent
 // (persistGeneratedSessionSummary uses SessionIndexManager inside its body; save_session_summary uses this binding
 // only at tool-call time), never module-top-level evaluation. The existing mapper entry for '../sessionSummaryPersist.js'
 // covers this exact specifier from src/tools/ — no jest.config.cjs change needed.
-import { stripSummaryArtifacts } from '../sessionSummaryPersist.js';
+import { stripSummaryArtifacts, stripLsepTokens, truncateSessionSummaryField } from '../sessionSummaryPersist.js';
 import type { ContextOrigin, ContextNode } from '../contextTiers.js';
 import { replaceTier, createContextNode } from '../contextTiers.js';
 import type { Confidence } from '../types/confidenceTypes.js';
@@ -46,6 +46,25 @@ export interface SessionSummaryData {
   context_for_next_session?: string;
   timestamp?: number;
   date?: string;
+}
+
+/**
+ * 🔹 A11/P9 FIX (read-path contamination guard): the WRITE paths already run stripSummaryArtifacts() on every
+ * summary field before persisting, but rows saved BEFORE those guards existed (legacy .msgpack / sessions.json)
+ * can still carry __LM_STUDIO_INTERNAL_LSEP_* tokens, echoed placeholders, or a reasoning preamble. Strip on the
+ * way OUT so a contaminated stored summary is never re-injected into the model verbatim. Idempotent for clean
+ * summaries: the preamble strip only fires when a fixed section heading is present, and clean fields pass through
+ * (trimmed) unchanged.
+ */
+function sanitizeStoredSummary(summary: SessionSummaryData): SessionSummaryData {
+  return {
+    ...summary,
+    task_description: stripSummaryArtifacts(summary.task_description ?? ''),
+    accomplishments: stripSummaryArtifacts(summary.accomplishments ?? ''),
+    pending_tasks: stripSummaryArtifacts(summary.pending_tasks ?? ''),
+    decisions_made: stripSummaryArtifacts(summary.decisions_made ?? ''),
+    context_for_next_session: stripSummaryArtifacts(summary.context_for_next_session ?? ''),
+  };
 }
 
 // ==================== Context Management Types ====================
@@ -2143,7 +2162,7 @@ WHEN TO USE:
             console.log(`[ContextManagement.get_session_summary] ✅ Loaded from IN-MEMORY STATE (RAM).`);
             // 🔹 FIX #18: attach session-index metadata — a single-summary response must not look like "no history"
             const sessionIndexMeta = await getSessionIndexMeta(latest.task_description);
-            return { success: true, data: { ...latest, isStale, ...(sessionIndexMeta ? { session_index_meta: sessionIndexMeta } : {}) } };
+            return { success: true, data: { ...sanitizeStoredSummary(latest), isStale, ...(sessionIndexMeta ? { session_index_meta: sessionIndexMeta } : {}) } };
           }
         } catch (memErr) {
           const msg = memErr instanceof Error ? memErr.message : String(memErr);
@@ -2183,7 +2202,7 @@ WHEN TO USE:
             const sessionIndexMeta = await getSessionIndexMeta(parsedSummary.task_description);
             return { 
               success: true, 
-              data: { ...parsedSummary, isStale: (Date.now() - (parsedSummary.timestamp ?? 0)) > threeDaysMs, ...(sessionIndexMeta ? { session_index_meta: sessionIndexMeta } : {}) } 
+              data: { ...sanitizeStoredSummary(parsedSummary), isStale: (Date.now() - (parsedSummary.timestamp ?? 0)) > threeDaysMs, ...(sessionIndexMeta ? { session_index_meta: sessionIndexMeta } : {}) } 
             };
           } else if (summaryEntry && typeof summaryEntry.value === 'string') {
             // Legacy format: value stored as JSON string instead of object
@@ -2194,7 +2213,7 @@ WHEN TO USE:
               const sessionIndexMeta = await getSessionIndexMeta(parsedSummary.task_description);
               return { 
                 success: true, 
-                data: { ...parsedSummary, isStale: (Date.now() - (parsedSummary.timestamp ?? 0)) > threeDaysMs, ...(sessionIndexMeta ? { session_index_meta: sessionIndexMeta } : {}) } 
+                data: { ...sanitizeStoredSummary(parsedSummary), isStale: (Date.now() - (parsedSummary.timestamp ?? 0)) > threeDaysMs, ...(sessionIndexMeta ? { session_index_meta: sessionIndexMeta } : {}) } 
               };
             } catch {
               console.warn(`[ContextManagement.get_session_summary] Legacy string value not valid JSON.`);
@@ -2242,12 +2261,28 @@ WHEN TO USE:
           // 🔹 FIX #21 Part B (2026-08-28): Guard against fresh-start data loss.
           const preSaveKeys = await memoryStore.getAllKeys();
           if (preSaveKeys.length === 0) {
-            console.warn('[ContextManagement.save_memory] ⚠️ StateManager has ZERO prior entries in RAM. ' +
-              'This forceSave() will create a FRESH .msgpack file containing only this entry — any previously ' +
-              'persisted session summaries or context records WILL BE LOST.');
+            // 🔹 A13.1 FIX: an empty RAM store on a fresh start does NOT prove disk is empty — prior records may
+            // still be persisted there. Pull them into RAM before the forced save (the same forceLoad() the get_memory
+            // read path uses) so forceSave() writes the union (disk state + this fact) instead of a fresh file that
+            // drops them. Best-effort: a failed pre-load degrades to the old warn-and-proceed behavior below.
+            try {
+              await memoryStore.forceLoad();
+            } catch (loadErr) {
+              const loadMsg = loadErr instanceof Error ? loadErr.message : String(loadErr);
+              console.warn(`[ContextManagement.save_memory] Disk pre-load failed (${loadMsg}) — proceeding with RAM-only state.`);
+            }
+            const postLoadKeys = await memoryStore.getAllKeys();
+            if (postLoadKeys.length === 0) {
+              console.warn('[ContextManagement.save_memory] ⚠️ StateManager has ZERO prior entries even after a disk pre-load. ' +
+                'This forceSave() will create a FRESH .msgpack file containing only this entry — any previously ' +
+                'persisted session summaries or context records WILL BE LOST.');
+            }
           }
 
-          memoryStore.set(key, { fact, timestamp: Date.now(), date: new Date().toLocaleString() });
+          // 🔹 A12.2 FIX: strip host-internal contamination + cap before persisting — mirrors the summary writer
+          // guards so a memory fact can never carry __LM_STUDIO_INTERNAL_LSEP_* tokens or grow unbounded.
+          const cleanFact = truncateSessionSummaryField(stripLsepTokens(fact)).content;
+          memoryStore.set(key, { fact: cleanFact, timestamp: Date.now(), date: new Date().toLocaleString() });
           await memoryStore.forceSave(); // Immediate disk persistence
         } else {
           console.log('[ContextManagement] No StateManager provided. Memory saved to RAM only.');

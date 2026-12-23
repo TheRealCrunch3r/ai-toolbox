@@ -1009,6 +1009,20 @@ async function preprocessInner(
         contextGuard.updateConfig({ compressionPercent });
       }
 
+      // 🔹 A4/P6 FIX (summary-model wiring): re-seed the configured summary model every turn, mirroring the
+      // percent reseed above. ContextGuard is constructed in index.ts with summaryModel:'' (the SDK exposes no
+      // config at plugin init), so without this reseed the dedicated compressHistory branch
+      // (`if (lmClient && config.summaryModel)`) and generateSessionContinuity()'s configured-model preference
+      // stayed dead — the menu setting only ever reached a model via the continuity fallback. resolveSummaryModel()
+      // maps the '__current__' dropdown sentinel back to '' = "follow the active chat model" (legacy semantics).
+      // Default stays '' (no behavior change); a picked model is honored, with compressHistory's existing
+      // graceful deterministic fallback on load/prediction failure.
+      // Defensive: the real ContextGuard always exposes updateConfig(); a stub/partial guard without it would throw
+      // here and abort the surrounding auto-compression try-block before compressHistory() runs.
+      if (typeof contextGuard.updateConfig === 'function') {
+        contextGuard.updateConfig({ summaryModel: resolveSummaryModel(pluginConfig.get('contextGuardSummaryModel')) });
+      }
+
       // Re-seed the user's configured agentic chars-per-token DENSITY every turn (15.10 owner request). estimateTokensFromChars()
       // is a module-level function in tokenStatsManager WITHOUT config access, so — exactly like the percent above — a menu change
       // only takes effect via this per-turn reseed. Stub/plugin configs returning undefined keep the built-in default 3.6 (raised from 3.4 on 15.10 owner instruction).

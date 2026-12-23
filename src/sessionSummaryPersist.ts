@@ -61,8 +61,10 @@ export function truncateSessionSummaryField(text?: string): { content: string; t
 //   • "<one or two sentences...>"                                        ← prompt placeholder echoed verbatim
 //   • __LM_STUDIO_INTERNAL_LSEP_* host separators leaking into consumed text (never produced in src/ — grep-verified)
 
-/** Strip LM Studio internal message-separator tokens (__LM_STUDIO_INTERNAL_LSEP_*) from summary text. */
-function stripLsepTokens(text: string): string {
+/** Strip LM Studio internal message-separator tokens (__LM_STUDIO_INTERNAL_LSEP_*) from summary text.
+ * Exported (A11/A12) so the memory writers (save_memory) and read paths can strip the SAME host-internal
+ * contamination the summary writers strip — single source of truth for the LSEP regex. */
+export function stripLsepTokens(text: string): string {
   return text.replace(/__LM_STUDIO_INTERNAL_LSEP_[^\s"]*/g, '');
 }
 
