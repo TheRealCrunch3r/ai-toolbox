@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <b>Deutsch</b> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — All-in-One autonomes KI-Agenten- & Tool-Plugin für lokale LLMs in LM Studio</h1><hr/>
 <b>124 Tools. Ein Plugin. Keine Cloud nötig.</b> Das vollständigste LM-Studio-Hub-Plugin — macht jedes lokale Modell zu einem fähigen, selbstverwaltenden AI-Agenten mit **Skills** (globale Anweisungspacks) und **Subagents** (Aufgaben-Delegation).<br/>Selbstverwaltender Kontext hält Marathon-Sessions am Leben · ein Plugin, kein Glue-Code, standardmäßig vollständig offline.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.30-2f80ed?style=plastic" alt="version v1.9.30"/></a> <a href="#die-waffenkammer-124-tools-über-alle-familien-alles-zum-umschalten"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-128%20suites%20%C2%B7%201842%20green-3fb950?style=plastic" alt="tests 128 Suiten · 1842 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.31-2f80ed?style=plastic" alt="version v1.9.31"/></a> <a href="#die-waffenkammer-124-tools-über-alle-familien-alles-zum-umschalten"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-128%20suites%20%C2%B7%201842%20green-3fb950?style=plastic" alt="tests 128 Suiten · 1842 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,9 +16,9 @@
 
 **124 Tools. Ein Plugin. Keine Cloud nötig.** Das vollständigste Plugin im LM Studio Hub — verwandelt jedes lokale Modell in einen fähigen, selbstverwaltenden KI-Agenten mit sicherer Dateibearbeitung, hang-sicherer Codebase-Suche, Hintergrund-Builds, headloser Browser-Automatisierung, Git- & GitHub-Workflows, OCR, Chart-Erstellung und semantischem RAG, **Skills** (globale Anweisungspacks), **Subagents** (Aufgaben-Delegation); **selbstverwaltender Kontext** hält Marathon-Sitzungen am Leben. Ein Plugin, null Klebcode, standardmäßig vollständig offline.
 
-> `v1.9.30` · `124 fertige Tools` · `1842 Tests grün (128 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
+> `v1.9.31` · `124 fertige Tools` · `1842 Tests grün (128 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Neu in v1.9.30: Subagent-Delegation</b><br/>Übertrage eine selbstständige Teilaufgabe an einen isolierten Child-Run mit eigener eingeschränkter Tool-Allowlist (<code>delegate_task</code>). Parallele Ausführung (bis zu 8 gleichzeitig), konfigurierbare Timeouts, standardmäßig schreibgeschützt. Anleitung: <a href="SUBAGENTS.md">SUBAGENTS.md</a>.</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Neu in v1.9.31: Workspace-RAG-Indexierung</b><br/>Indexiert den gesamten Workspace-Baum für semantische Suche (<code>rag_index_workspace</code>, Tool #124): gitignore-bewusster Durchlauf, Junk-Verzeichnis-Pruning, Ceilings pro Aufruf, Dedupe beim Re-Indexieren. Dazu eine Härtungsrunde für die Plugin-Interop: Summary-Model-Wiring, Bereinigung auf den Lesepfad, save_memory-Disk-Preload-Guard, 30-s-Timeout für die GitHub-API.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 Neu in v1.9.29: Skills</b><br/>Globale <code>SKILL.md</code>-Anweisungspacks — kompakter Katalog pro Turn injiziert, volle Anweisungen auf Abruf (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 16 Starter-Packs eingebunden. Per-Turn <code>🧩 Skill verwendet:</code>-Indikator.</td></tr></table></div>
 
@@ -145,7 +145,7 @@ Charts aus Rohdaten gerendert zu Bilddateien (Balken/Linie/Kreis/Donut/Streuung/
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 128 Suiten / 1842 tests green (v1.9.30)
+npm test                        # full suite: 128 Suiten / 1842 tests green (v1.9.31)
 ```
 
 ---
@@ -217,6 +217,7 @@ Ein Plugin ersetzt eine ganze Regalwand. Hier ist jede Familie, was sie abdeckt 
 
 | Version | Schlagzeile |
 |---|---|
+| **v1.9.31** | 23.12.2026 · Workspace-RAG-Indexierung + Plugin-Interop-Härtung — `rag_index_workspace` erscheint als Tool #124 (`src/tools/vectorRagTools.ts`): gitignore-bewusste semantische Indexierung des Workspace-Baums, Ceilings pro Aufruf, Dedupe beim Re-Indexieren · beinhaltet die Plugin-Interop-Fixrunde: summaryModel-Reseed (compressHistory-Zweig erreichbar), Bereinigung auf dem Lesepfad + LSEP-Strip auf Memory-Fakten, save_memory-Disk-Preload-Guard, 30-s-GitHub-API-Timeout · Kanon **128 Suiten / 1842 Tests** · 124 Tools |
 | **v1.9.30** | 22.12.2026 · Subagent-Delegation — `delegate_task` erscheint als Tool #123 (`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`; `subagentsEnabled`-Schalter, standardmäßig AUS; Leitfaden: `SUBAGENTS.md`) · folded in the 22.12 pile: SSRF-Validator (CODE_REVIEW #2b) · surrogate-sichere ripgrep-Kürzung · Subagent-Runtime-Fixes + Regressionstests · vollständige Dokumentationssync · Kanon **127 Suiten / 1828 Tests** · 123 Tools |
 | **v1.9.29** | 21.12.2026 · Skills-Feature — 3 neue Tools (`list_skills` · `load_skill` · `manage_skills`) + `🧩 Skill used:`-Anzeige pro Turn · 16 Starter-SKILL.md-Packs + SKILLS.md-Anleitung · `skills`-Schalter standardmäßig AN · Kanon **125 Suiten / 1776 Tests** · 123 Tools |
 | **v1.9.28** | 17.12.2026 · Code-Review-Fix-Runde — 18 High + ~60 Medium + ~35 Low-Befunde behoben · validatePath-Eindämmung · SSRF-Redirect-Prüfung · Injektionshärtung · tote Tools wiederbelebt (Hintergrundbefehle, SQLite-Abfrage, git blame) · bereichsorientiertes Refactoring · Kanon 97/1407 → **122 Suiten / 1739 Tests**  |
