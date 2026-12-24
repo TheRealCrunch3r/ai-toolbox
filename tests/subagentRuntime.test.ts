@@ -28,6 +28,8 @@ import {
   __getSubagentToolPoolSize,
 } from '../src/tools/subagentTools.js';
 import { TokenStatsManager } from '../src/tokenStatsManager.js'; // BUG #2 FIX (22.12) regression test
+// Review fix 1 (24.12) regression test: the M1/M2 decision core, exercised inside a subagent ALS context.
+import { evaluatePreCallCost, evaluateBudgetSpill } from '../src/budgetGuard.js';
 import type { PluginConfig } from '../src/config.js';
 
 // ── Shared helpers ────────────────────────────────────────────────────────────────────────────────────────────
@@ -402,6 +404,74 @@ describe('runSubagent — act() loop integration (stubbed)', () => {
     expect(__getSubagentActiveCount()).toBe(0); // slot released cleanly
   });
 
+  // Review fix 2 (24.12): the zero-tools invariant must hold POST-FILTER — the raw-pool check in subagentTools.ts
+  // cannot see an allowlist that matches nothing in the pool.
+  test('Review fix 2: empty allowlist∩pool subset → honest error result BEFORE slot/model (no silent zero-tools run)', async () => {
+    let factoryCalls = 0;
+    __setSubagentTestOverrides({
+      modelFactory: async () => { factoryCalls++; return { act: async () => ({ rounds: 0, totalExecutionTimeSeconds: 0 }) }; },
+    });
+    // Case 1: explicit read-only name absent from a write-only pool (requestedTools route).
+    const run1 = await runSubagent(baseRunParams({ candidateTools: [fakeTool('save_file')], requestedTools: ['read_file'] }));
+    expect(run1.result).toBeNull();
+    expect(run1.error).toMatch(/zero tools/);
+    expect(run1.iterations).toBe(0);
+    // Case 2: default read-only allowlist vs a write-only pool (omitted-tools route).
+    const run2 = await runSubagent(baseRunParams({ candidateTools: [fakeTool('save_file')] }));
+    expect(run2.error).toMatch(/zero tools/);
+    expect(factoryCalls).toBe(0);               // the model handle was never resolved
+    expect(__getSubagentActiveCount()).toBe(0); // no concurrency slot was consumed
+  });
+
+  // Review fix 4 (24.12): a ceiling lowered mid-run must stop slot hand-off until a release drops _active below it.
+  test('Review fix 4: lowering the ceiling mid-run stops hand-off; the next release below the new ceiling wakes one waiter', async () => {
+    setSubagentMaxConcurrent(2);
+    const entered: string[] = [];
+    const gates: Record<string, () => void> = {};
+    __setSubagentTestOverrides({
+      modelFactory: async () => ({
+        act: async (chat: unknown, _tools: Tool[], opts?: unknown) => {
+          const text = JSON.stringify(chat);
+          const task = text.includes('task-A') ? 'A' : text.includes('task-B') ? 'B' : text.includes('task-C') ? 'C' : '?';
+          entered.push(task);
+          // Gate per task: the run holds its slot until the test releases it.
+          await new Promise<void>(resolve => { gates[`task-${task}`] = resolve; });
+          const o = asOpts(opts);
+          o.onRoundStart?.(0);
+          o.onPredictionCompleted?.({ roundIndex: 0, content: `done-${task}` });
+          return { rounds: 1, totalExecutionTimeSeconds: 0 };
+        },
+      }),
+    });
+    const pA = runSubagent(baseRunParams({ task: 'task-A' }));
+    const pB = runSubagent(baseRunParams({ task: 'task-B' }));
+    await new Promise(r => setTimeout(r, 20)); // A + B hold both slots; C would queue
+    const pC = runSubagent(baseRunParams({ task: 'task-C' }));
+    await new Promise(r => setTimeout(r, 20));
+    expect(entered).toEqual(['A', 'B']);
+    expect(__getSubagentActiveCount()).toBe(2);
+
+    setSubagentMaxConcurrent(1); // lower below the running count — no forced kill
+    await new Promise(r => setTimeout(r, 20));
+    expect(entered).toEqual(['A', 'B']); // C still queued: the lower took effect for future hand-offs
+
+    gates['task-A'](); // release A: _active 2→1; 1 < 1 is false → C must NOT wake
+    await pA;
+    await new Promise(r => setTimeout(r, 20));
+    expect(entered).toEqual(['A', 'B']);
+    expect(__getSubagentActiveCount()).toBe(1);
+
+    gates['task-B'](); // release B: _active 1→0 < 1 → C wakes and takes the freed slot
+    await pB;
+    await new Promise(r => setTimeout(r, 20));
+    expect(entered).toContain('C');
+
+    gates['task-C']();
+    const runs = await Promise.all([pA, pB, pC]);
+    expect(runs.map(r => r.result)).toEqual(['done-A', 'done-B', 'done-C']);
+    expect(__getSubagentActiveCount()).toBe(0);
+  });
+
   test('no client and no test override → honest "unavailable" error RESULT (§9 envelope, never a raw throw)', async () => {
     const run = await runSubagent(baseRunParams());
     expect(run.result).toBeNull();
@@ -454,6 +524,43 @@ describe('registerSubagentTools — delegate_task envelope', () => {
     expect(out.success).toBe(false);
     expect(String(out.error)).toContain('tool provider has not published');
     expect(__getSubagentToolPoolSize()).toBe(0);
+  });
+
+  // Review fix 2 (24.12): pool non-empty is not enough — the allowlist∩pool intersection can still be empty.
+  test('Review fix 2: allowlist with no pool intersection → honest error envelope (never a zero-tools child run)', async () => {
+    setLastBuiltToolSet([fakeTool('save_file')]); // write-only pool; the default allowlist is read-only
+    let factoryCalls = 0;
+    __setSubagentTestOverrides({ modelFactory: async () => { factoryCalls++; throw new Error('must never resolve'); } });
+    const [tool] = registerSubagentTools(testConfig()) as unknown as Impl[];
+    const out = (await tool.implementation!({ task: 'x' })) as Record<string, unknown>;
+    expect(out.success).toBe(false);
+    expect(String(out.error)).toContain('zero tools');
+    expect(factoryCalls).toBe(0);
+  });
+
+  // Review fix 3 (24.12): per-call timeout_ms override; omission falls back to the config default.
+  test('Review fix 3: per-call timeout_ms overrides the config default; omission uses it', async () => {
+    setLastBuiltToolSet([fakeTool('read_file')]);
+    const hangingAct = (_chat: unknown, _tools: Tool[], opts?: unknown) =>
+      new Promise((_resolve, reject) => {
+        const o = asOpts(opts);
+        const signal = o.signal as AbortSignal;
+        o.onRoundStart?.(0);
+        o.onPredictionCompleted?.({ roundIndex: 0, content: 'partial' });
+        signal.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    __setSubagentTestOverrides({ modelFactory: async () => ({ act: hangingAct }) });
+    // Per-call wins: config default 120000 could never fire in the test window — the explicit 1000ms must.
+    const [tool] = registerSubagentTools(testConfig()) as unknown as Impl[];
+    const out = (await tool.implementation!({ task: 'x', timeout_ms: 1000 })) as Record<string, unknown>;
+    expect(out.success).toBe(true);
+    const data = out.data as Record<string, unknown>;
+    expect(data.timed_out).toBe(true);
+    expect(String(data.note)).toContain('1000ms');
+    // Omission → config default (1000ms here): same mechanism, config-sourced number.
+    const [tool2] = registerSubagentTools(testConfig({ subagentsTimeoutMs: 1000 })) as unknown as Impl[];
+    const out2 = (await tool2.implementation!({ task: 'y' })) as Record<string, unknown>;
+    expect(String((out2.data as Record<string, unknown>).note)).toContain('1000ms');
   });
 
   test('happy path: success envelope with snake_case data; config default model flows through', async () => {
@@ -564,5 +671,32 @@ describe('BUG #2 — subagent execution-context isolation (ALS)', () => {
     TokenStatsManager.recordToolResult('control_tool', 'y'.repeat(500));
     expect(TokenStatsManager.getMidLoopDeltaChars()).toBeGreaterThan(0);
     TokenStatsManager.resetMidLoopDelta();
+  });
+
+  // Review fix 1 (24.12): the M1/M2 budget decisions price the PARENT turn's state, which a child run does not
+  // move. Inside a subagent run both must short-circuit to permissive even when the parent window looks exhausted.
+  test('Review fix 1: M1 advisory + M2 spill skip inside a subagent run; same inputs outside still fire', async () => {
+    const mkEnabled = { budgetGuard: { enabled: true } } as unknown as PluginConfig;
+    const hotState = () => ({ baselineTokens: 90_000, midLoopDeltaTokens: 5_000, maxContextTokens: 100_000 }); // 95% used — every gate would fire
+    let allowedInside: boolean | undefined;
+    let spillInside: boolean | undefined;
+    __setSubagentTestOverrides({
+      modelFactory: async () => ({
+        act: async (_chat: unknown, _tools: Tool[], opts?: unknown) => {
+          allowedInside = evaluatePreCallCost({ expectedChars: 500_000, toolName: 'read_file' }, { config: mkEnabled, getState: hotState }).allowed;
+          spillInside = evaluateBudgetSpill({ payloadChars: 500_000, toolName: 'read_file' }, { config: mkEnabled, getState: hotState }).shouldBudgetSpill;
+          const o = asOpts(opts);
+          o.onPredictionCompleted?.({ roundIndex: 0, content: 'ok' });
+          return { rounds: 1, totalExecutionTimeSeconds: 0 };
+        },
+      }),
+    });
+    await runSubagent(baseRunParams());
+    expect(allowedInside).toBe(true);  // child read never priced against parent state
+    expect(spillInside).toBe(false);   // child payload never budget-capped by parent state
+
+    // Control: identical inputs OUTSIDE any subagent context — both decisions fire on the hot parent state.
+    expect(evaluatePreCallCost({ expectedChars: 500_000, toolName: 'read_file' }, { config: mkEnabled, getState: hotState }).allowed).toBe(false);
+    expect(evaluateBudgetSpill({ payloadChars: 500_000, toolName: 'read_file' }, { config: mkEnabled, getState: hotState }).shouldBudgetSpill).toBe(true);
   });
 });

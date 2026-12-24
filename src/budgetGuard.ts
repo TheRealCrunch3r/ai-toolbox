@@ -15,6 +15,11 @@
  *   a guard must never break an otherwise valid read (legacy behavior stays reachable).
  * - NO FALSE-POSITIVE FLOOD: with no published baseline/limit (maxContextTokens = 0 before the first
  *   preprocess() run) the gate is silent, exactly like the wrapper mid-loop gates.
+ * - SUBAGENT EXEMPT (review fix 1, 24.12): inside a subagent run (ALS execution context) both decisions
+ *   short-circuit to permissive. The TokenStatsManager baseline/delta tracks the MAIN chat turn, which a child
+ *   run does not move; pricing a child's reads against parent state both stalls children on hot parent turns
+ *   (the delegate_task stall mechanism, BUGREPORT 24.12) and waves them through on cold ones. Child-window
+ *   protection is a future child-side tracker's job, not mispriced parent state.
  *
  * Config wiring (step 5): thresholds arrive via register*(config); when config.budgetGuard.enabled !== true
  * every entry point short-circuits to `allowed` — byte-identical legacy behavior without a code revert.
@@ -25,6 +30,9 @@ import { TokenStatsManager, estimateTokensFromCharsOfClass, getHighEntropyCharsP
 // M2 (05.11): the CTX-FOOTER's fixed self-size — the same term the wrapper's shared projection adds for its other consumers;
 // reserved inside M2's budget so a post-spill preview plus a later gated footer still lands under the gate edge.
 import { FOOTER_TOKEN_ESTIMATE } from './utils/contextUsageFooter.js';
+// Review fix 1 (24.12): execution-context gate for both decisions — the parent-turn state these functions price
+// does not exist inside a subagent run. Import is cycle-safe: subagentRuntime imports config only, never budgetGuard.
+import { isRunningInSubagent } from './utils/subagentRuntime.js';
 
 /** Advisory threshold default: 80% of the context limit (owner ruling 04.11 — "80"). */
 export const BUDGET_GUARD_ADVISORY_THRESHOLD_PCT = 80;
@@ -85,6 +93,10 @@ function defaultGateState(): { baselineTokens: number; midLoopDeltaTokens: numbe
 export function evaluatePreCallCost(input: PreCallCostInput, options: BudgetGuardOptions = {}): BudgetGateResult {
   const enabled = options.config?.budgetGuard?.enabled === true;
   if (!enabled) return { allowed: true }; // byte-identical legacy path — no math, no log, no behavior change
+
+  // Review fix 1 (24.12): execution-context gate — header invariant SUBAGENT EXEMPT. A child read is never
+  // priced against the parent turn's state (the mechanical stall path from BUGREPORT 24.12).
+  if (isRunningInSubagent()) return { allowed: true };
 
   const state = (options.getState ?? defaultGateState)();
   const limitTokens = Number.isFinite(state.maxContextTokens) ? Math.max(0, state.maxContextTokens) : 0;
@@ -199,6 +211,10 @@ export interface BudgetSpillOptions extends BudgetGuardOptions {
  */
 export function evaluateBudgetSpill(input: BudgetSpillInput, options: BudgetSpillOptions = {}): BudgetSpillDecision {
   if (options.config?.budgetGuard?.enabled !== true) return { shouldBudgetSpill: false }; // byte-identical legacy path
+
+  // Review fix 1 (24.12): execution-context gate — header invariant SUBAGENT EXEMPT. Budget-relative capping of
+  // child payloads is parent-state math; the wrapper's absolute-cap spill still applies to children untouched.
+  if (isRunningInSubagent()) return { shouldBudgetSpill: false };
 
   const state = (options.getState ?? defaultSpillState)();
   const limitTokens = Number.isFinite(state.maxContextTokens) ? Math.max(0, state.maxContextTokens) : 0;

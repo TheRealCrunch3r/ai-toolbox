@@ -911,17 +911,24 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
       }
 
       try {
-        if (!isRunningInSubagent()) TokenStatsManager.recordToolResult(raw.name ?? 'unknown_tool', result); // BUG #2 FIX (22.12): child payloads must never inflate the main turn's midLoopDelta
-        void autoTracker
-          .guardMidLoopThreshold(
-            TokenStatsManager.getTurnBaseline(),
-            TokenStatsManager.getMidLoopDeltaTokens(),
-            TokenStatsManager.getMaxContextTokens(),
-            // ARC-C full-summary wiring (owner request 05.12): the live turn's messages + model id exist ONLY here at this trigger site —
-            // forward them so the mid-loop checkpoint can persist a real model-generated session summary instead of boilerplate.
-            { fullSummaryMessages: TokenStatsManager.getTurnMessages() ?? [], fallbackModelId: TokenStatsManager.getActiveChatModelId() || undefined },
-          )
-          .catch((err) => console.error('[AutoTracker] [MIDLOOP] Guard evaluation failed (non-fatal):', err));
+        // Review fix 1 (24.12): ONE ALS guard covers BOTH main-turn-state consumers here — the payload booking
+        // AND the mid-loop threshold evaluation. Both price the PARENT turn's baseline/delta, which a child run
+        // does not move (child payloads are excluded from booking). Firing the checkpoint while delegate_task is
+        // pending would persist a session summary mid-delegation off stale numbers — the stall path from
+        // BUGREPORT 24.12. Every main-turn-state consumer (footer, booking, mid-loop, M1, M2) is now ALS-gated.
+        if (!isRunningInSubagent()) {
+          TokenStatsManager.recordToolResult(raw.name ?? 'unknown_tool', result); // BUG #2 FIX (22.12): child payloads must never inflate the main turn's midLoopDelta
+          void autoTracker
+            .guardMidLoopThreshold(
+              TokenStatsManager.getTurnBaseline(),
+              TokenStatsManager.getMidLoopDeltaTokens(),
+              TokenStatsManager.getMaxContextTokens(),
+              // ARC-C full-summary wiring (owner request 05.12): the live turn's messages + model id exist ONLY here at this trigger site —
+              // forward them so the mid-loop checkpoint can persist a real model-generated session summary instead of boilerplate.
+              { fullSummaryMessages: TokenStatsManager.getTurnMessages() ?? [], fallbackModelId: TokenStatsManager.getActiveChatModelId() || undefined },
+            )
+            .catch((err) => console.error('[AutoTracker] [MIDLOOP] Guard evaluation failed (non-fatal):', err));
+        }
       } catch (err) {
         // Measurement/guard must never break a successful tool call.
         console.warn('[AutoTracker] [DELTA] Payload recording failed (non-fatal):', err);

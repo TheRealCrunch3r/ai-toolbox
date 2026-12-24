@@ -50,7 +50,7 @@ export function registerSubagentTools(config: PluginConfig): Tool[] {
   const defaultMaxIterations = Number.isFinite(config.subagentsMaxIterations) && config.subagentsMaxIterations > 0
     ? config.subagentsMaxIterations
     : 10;
-  const timeoutMs = Number.isFinite(config.subagentsTimeoutMs) && config.subagentsTimeoutMs > 0
+  const defaultTimeoutMs = Number.isFinite(config.subagentsTimeoutMs) && config.subagentsTimeoutMs > 0
     ? config.subagentsTimeoutMs
     : 120000;
 
@@ -67,7 +67,7 @@ WHEN TO USE:
 CONSTRAINTS (by design):
 • The subagent is READ-ONLY by default — writes only when allow_writes=true; the "tools" list cannot bypass this
 • It cannot spawn further subagents or run background commands (hard-forbidden)
-• It runs synchronously: this call blocks until the answer is ready (bounded by max_iterations and a wall-clock timeout)
+• It runs synchronously: this call blocks until the answer is ready (bounded by max_iterations and a wall-clock timeout — timeout_ms may raise or lower the config default for this call)
 • "tools" is an ALLOWLIST of exact tool names; non-read-only names are only granted with allow_writes=true, and forbidden names (delegate_task, run_*, delete_*…) are always stripped`,
     parameters: {
       task: z.string().min(1).describe('The single self-contained task instruction for the subagent (include all context it needs — it cannot see this chat)'),
@@ -75,15 +75,20 @@ CONSTRAINTS (by design):
       tools: z.array(z.string().min(1)).max(64).optional().describe('Optional ALLOWLIST of exact tool names the child may call; omit for the default read-only subset. Read-only names are always granted; write/unclassified names require allow_writes=true; forbidden names (delegate_task, run_*, delete_*…) are always stripped. Stripped names are reported in the result note.'),
       model: z.string().optional().describe('Optional model key for the child run; omit/empty = the current chat model'),
       max_iterations: z.number().int().min(1).max(50).optional().describe('Max prediction rounds for the child loop (default from plugin config)'),
+      // Review fix 3 (24.12): per-call wall-clock override. The config default was captured once at registration
+      // and no caller could raise it — a large max_iterations could never fit inside the default 120s cap, so big
+      // delegations were silently truncated. Bounds: 1s floor (no instant-abort footgun), 600s ceiling (no forever-run).
+      timeout_ms: z.number().int().min(1000).max(600000).optional().describe('Wall-clock timeout for THIS run in ms (1000–600000); omit = config default (subagentsTimeoutMs). Raise it together with max_iterations — a larger round budget cannot fit inside a smaller wall clock.'),
       allow_writes: z.boolean().optional().describe('Allow write-capable tools into the child allowlist (default false — read-only)'),
     },
-    implementation: async ({ task, system_prompt, tools: allowlist, model, max_iterations, allow_writes }: {
+    implementation: async ({ task, system_prompt, tools: allowlist, model, max_iterations, allow_writes, timeout_ms }: {
       readonly task: string;
       readonly system_prompt?: string;
       readonly tools?: string[];
       readonly model?: string;
       readonly max_iterations?: number;
       readonly allow_writes?: boolean;
+      readonly timeout_ms?: number;
     }) => {
       // Honest failure when the provider has not (yet) pushed its pool — a child with an empty tool set would
       // just waste a model round, and pretending success would hide the wiring problem.
@@ -101,7 +106,7 @@ CONSTRAINTS (by design):
           // (BUG_REPORT 22.12: the literal previously reached llm.model() and threw).
           model: model && model.length > 0 ? model : resolveSummaryModel(config.subagentsModel),
           maxIterations: max_iterations ?? defaultMaxIterations,
-          timeoutMs,
+          timeoutMs: timeout_ms ?? defaultTimeoutMs, // Review fix 3 (24.12): per-call override wins; config default otherwise
           allowWrites: allow_writes === true,
           requestedTools: allowlist,
         });

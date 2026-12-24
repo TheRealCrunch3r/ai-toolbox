@@ -247,10 +247,16 @@ function makeReleaser(): () => void {
     if (released) return;
     released = true;
     _active--;
-    const next = _waiters.shift();
-    // The waking releaser transfers the slot to the waiter — hand over the count with the wake-up call,
-    // otherwise the waiter's eventual release() decrements a slot it never owned (underflow to -1).
-    if (next) { _active++; next(); }
+    // Review fix 4 (24.12): hand a queued waiter the freed slot ONLY while still under the CURRENT ceiling —
+    // a lowered config (setSubagentMaxConcurrent mid-run) must not keep admitting above the new cap. When the
+    // release drops _active below a lowered ceiling, one waiter is woken here; a later raise is covered by
+    // setSubagentMaxConcurrent's wake loop.
+    if (_active < _maxConcurrent && _waiters.length > 0) {
+      const next = _waiters.shift();
+      // The waking releaser transfers the slot to the waiter — hand over the count with the wake-up call,
+      // otherwise the waiter's eventual release() decrements a slot it never owned (underflow to -1).
+      if (next) { _active++; next(); }
+    }
   };
 }
 
@@ -351,6 +357,23 @@ export async function runSubagent(params: RunSubagentParams): Promise<SubagentRu
   // 1. Compute allowlist + the tool set actually offered to the model.
   const { allow: allowlist, stripped: strippedTools } = computeEffectiveAllowlist({ allowWrites, requestedTools: params.requestedTools });
   const tools = buildSubagentToolSubset(params.candidateTools, allowlist);
+
+  // Review fix 2 (24.12): enforce the "never a silent zero-tools run" invariant POST-FILTER, not just on the raw
+  // pool (subagentTools.ts checks the pool, not the intersection). When the allowlist matches nothing in the
+  // exposed pool — the caller named tools the user never exposed, or every requested tool is write-gated — the
+  // child would run with zero tools and burn its whole budget emitting text. Honest error, returned BEFORE any
+  // concurrency slot or model resolution; the delegate_task envelope maps run.error to {success:false}.
+  if (tools.length === 0) {
+    return {
+      result: null,
+      iterations: 0,
+      toolCalls: 0,
+      deniedToolCalls: 0,
+      invalidToolCalls: 0,
+      elapsedSeconds: 0,
+      error: `the effective allowlist matched no tool in the exposed pool (${(params.candidateTools ?? []).length} tool(s) exposed) — the child would run with zero tools. Name tools that exist in the pool, or expose the needed tools first.`,
+    };
+  }
 
   // 2. Concurrency slot (§6 maxConcurrent).
   const release = await acquireConcurrencySlot();
