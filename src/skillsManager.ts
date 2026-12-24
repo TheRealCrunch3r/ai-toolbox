@@ -19,11 +19,13 @@
  *
  * The bundled starter library (<extension root>/Skills) is auto-seeded into this dir on
  * first use (see seedStarterSkills()/maybeSeedStarterSkills()) — never overwriting an
- * existing SKILL.md.
+ * existing SKILL.md. In the hub package the library ships as a single Skills/Skills.zip
+ * (128-file hub limit) — seeding extracts it transparently; loose folders and zip may mix.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { unzipSync } from 'fflate';
 import { getDataDir } from './dataDir.js';
 
 /** Canonical skill folder-name slug: lowercase letters, digits, hyphens, underscores (max 64 chars, must start alnum). */
@@ -124,6 +126,9 @@ function serializeSkillMarkdown(name: string, description: string, instructions:
  */
 const STARTER_SEED_MARKER = '.starter-seeded.json';
 
+/** Bundled-library zip (hub-package layout): <source>/Skills.zip with '<slug>/SKILL.md' entries. */
+const STARTER_ZIP_NAME = 'Skills.zip';
+
 export interface StarterSeedResult {
   /** Starter slugs copied into the skills dir by this call. */
   seeded: string[];
@@ -139,10 +144,13 @@ function getBundledStarterSkillsDir(): string {
 }
 
 /**
- * Copy the bundled starter library into the global skills dir, once per data dir.
- * Only missing SKILL.md files are copied — an existing target is never overwritten.
- * Missing/unreadable source or per-file errors leave the seed marker absent so a later
- * listing retries; this function never throws into the catalog.
+ * Seed the bundled starter library into the global skills dir, once per data dir.
+ * Two bundle layouts are supported: loose folders <source>/<slug>/SKILL.md (dev repo)
+ * and a single <source>/Skills.zip with '<slug>/SKILL.md' entries (hub package — loose
+ * files would blow the 128-file hub limit). Loose folders win; the zip fills gaps.
+ * Only missing SKILL.md files are seeded — an existing target is never overwritten.
+ * Missing/unreadable source, corrupt zip or per-file errors leave the seed marker
+ * absent so a later listing retries; this function never throws into the catalog.
  */
 export function seedStarterSkills(sourceDir?: string): StarterSeedResult {
   const source = sourceDir ?? getBundledStarterSkillsDir();
@@ -164,19 +172,50 @@ export function seedStarterSkills(sourceDir?: string): StarterSeedResult {
   } catch {
     return { seeded, skipped, alreadySeeded: false };
   }
+  // Collect starter packs (slug -> SKILL.md bytes) from loose folders first (dev-repo layout).
+  const packs = new Map<string, Uint8Array>();
   for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
     if (!entry.isDirectory() || !isValidSkillName(entry.name)) continue;
     const sourceFile = path.join(source, entry.name, 'SKILL.md');
-    const targetFile = path.join(skillsDir, entry.name, 'SKILL.md');
     if (!fs.existsSync(sourceFile)) continue;
+    try {
+      packs.set(entry.name, new Uint8Array(fs.readFileSync(sourceFile)));
+    } catch {
+      failed = true; // unreadable source file -> no marker, retry next listing
+    }
+  }
+  // Zip bundle (hub-package layout): the slug guard doubles as a path-traversal guard
+  // ('../' and nested paths never match '<slug>/SKILL.md'). Backslash separators are
+  // normalized (PowerShell's Compress-Archive writes them on some hosts).
+  const zipPath = path.join(source, STARTER_ZIP_NAME);
+  if (fs.existsSync(zipPath)) {
+    try {
+      const unzipped = unzipSync(new Uint8Array(fs.readFileSync(zipPath)));
+      const zipPacks = new Map<string, Uint8Array>();
+      for (const [rawName, data] of Object.entries(unzipped)) {
+        const name = rawName.replace(/\\/g, '/');
+        const parts = name.split('/');
+        if (parts.length !== 2 || parts[1] !== 'SKILL.md') continue;
+        if (!isValidSkillName(parts[0])) continue;
+        if (!zipPacks.has(parts[0])) zipPacks.set(parts[0], data);
+      }
+      for (const [slug, data] of [...zipPacks.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+        if (!packs.has(slug)) packs.set(slug, data); // loose folders win over the zip
+      }
+    } catch {
+      failed = true; // corrupt/unreadable zip -> no marker, retry next listing
+    }
+  }
+  for (const [slug, data] of [...packs.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    const targetFile = path.join(skillsDir, slug, 'SKILL.md');
     if (fs.existsSync(targetFile)) {
-      skipped.push(entry.name);
+      skipped.push(slug);
       continue;
     }
     try {
       fs.mkdirSync(path.dirname(targetFile), { recursive: true });
-      fs.copyFileSync(sourceFile, targetFile);
-      seeded.push(entry.name);
+      fs.writeFileSync(targetFile, data);
+      seeded.push(slug);
     } catch {
       failed = true; // leave the marker absent so a later listing retries the rest
     }

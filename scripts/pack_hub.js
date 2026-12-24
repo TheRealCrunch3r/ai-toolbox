@@ -10,6 +10,8 @@ const { zipSync, strToU8, unzipSync } = require('fflate');
 const root = path.resolve(__dirname, '..');
 const outDir = path.join(root, 'publish', 'ai-toolbox');
 // Hub-Dateilimit (owner-Erinnerung); bei Überschreitung bricht der Pack-Step ab.
+// 24.12: Skills/ shippt als EINZELNES Skills/Skills.zip statt 18 loser SKILL.md-Ordner
+// (130 > 128 ABORT); seedStarterSkills() entpackt beim ersten Seed (src/skillsManager.ts).
 const LIMIT = 128;
 
 // Root-Dateien: Runtime + Build-Konfig (lms baut selbst) — bewusst kein .gitignore/.editorconfig,
@@ -69,11 +71,45 @@ copyTree(path.join(root, 'src'), path.join(outDir, 'src'));
 // Skills/ — Starter-Bibliothek (21.12 auto-seed): im installierten Paket unter <ext-root>/Skills,
 // damit seedStarterSkills() beim ersten listSkills()-Aufruf in <dataDir>/skills kopieren kann.
 // Fehlend = ABORT (wie referenzierte Doku).
+// 24.12: als EINZELNES Skills/Skills.zip shippen — 18 lose Ordner ergaben 130 > 128 (ABORT).
+// Entries '<slug>/SKILL.md' = genau das Layout, das seedStarterSkills() entpackt.
 if (!fs.existsSync(path.join(root, 'Skills'))) {
   console.error('[pack_hub] ABORT – Skills/ (Starter-Bibliothek) fehlt im Repo');
   process.exit(1);
 }
-copyTree(path.join(root, 'Skills'), path.join(outDir, 'Skills'));
+{
+  const skillsSrc = path.join(root, 'Skills');
+  const zipDst = path.join(outDir, 'Skills', 'Skills.zip');
+  try {
+    const packs = fs.readdirSync(skillsSrc, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort();
+    const entries = {};
+    for (const name of packs) {
+      const skillFile = path.join(skillsSrc, name, 'SKILL.md');
+      if (!fs.existsSync(skillFile)) continue; // seedStarterSkills()-Semantik: ohne SKILL.md kein Pack
+      entries[`${name}/SKILL.md`] = new Uint8Array(fs.readFileSync(skillFile));
+    }
+    if (Object.keys(entries).length === 0) throw new Error('Skills/ enthält kein einziges <slug>/SKILL.md');
+    fs.mkdirSync(path.join(outDir, 'Skills'), { recursive: true });
+    fs.writeFileSync(zipDst, zipSync(entries));
+    // Read-back statt Blindvertrauen (Muster changelog.zip): Einträge + Inhalte byte-exakt prüfen.
+    const back = unzipSync(fs.readFileSync(zipDst));
+    const expected = Object.keys(entries).sort();
+    const listed = Object.keys(back).sort();
+    if (listed.join('\0') !== expected.join('\0')) throw new Error(`Eintrag-Drift: ${JSON.stringify(listed)} vs ${JSON.stringify(expected)}`);
+    for (const k of expected) {
+      if (Buffer.compare(Buffer.from(back[k]), Buffer.from(entries[k])) !== 0) throw new Error(`Inhalt-Drift bei ${k}`);
+    }
+    console.log(`[pack_hub] Skills.zip: ${listed.length} Packs (Skills/, fflate)`);
+  } catch (err) {
+    try { fs.rmSync(zipDst, { force: true }); } catch (_) {} // kein halbes Zip im Paket
+    console.error('[pack_hub] ABORT – Skills.zip:', err && err.message ? String(err.message).slice(0, 400) : String(err));
+    process.exitCode = 1;
+    return;
+  }
+}
 
 // Paket-README: Remote-Badge-Zeile (img.shields.io) entfernen — Hub rendert externe Bilder nicht
 // zuverlässig; Versions-/Tools-Infos bleiben in der Quote-Zeile darunter. EOL byte-exakt erhalten.

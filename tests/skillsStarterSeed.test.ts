@@ -9,6 +9,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
+import { zipSync } from 'fflate';
+
 import { getSkillsDir, listSkills, seedStarterSkills } from '../src/skillsManager.js';
 import { setDataDirOverride } from '../src/dataDir.js';
 
@@ -49,6 +51,27 @@ function makeFixtureSource(): string {
   fs.writeFileSync(path.join(bad, 'SKILL.md'), 'invalid slug — must never seed', 'utf-8');
   fs.mkdirSync(path.join(source, 'nofile'), { recursive: true }); // no SKILL.md
   fs.writeFileSync(path.join(source, 'stray.txt'), 'not a skill', 'utf-8');
+  return source;
+}
+
+/**
+ * Zip-based starter source (hub-package layout): a single Skills.zip with
+ * '<slug>/SKILL.md' entries plus junk that must never seed (invalid slug,
+ * too-deep path, stray file, backslash-separated entry).
+ */
+function makeFixtureZipSource(): string {
+  const source = fs.mkdtempSync(path.join(os.tmpdir(), 'atb-starter-zip-'));
+  const enc = (s: string) => new TextEncoder().encode(s);
+  const entries: Record<string, Uint8Array> = {
+    'alpha/SKILL.md': enc('---\nname: alpha\ndescription: Alpha pack\n---\n\nInstructions for alpha.'),
+    'beta/SKILL.md': enc('---\nname: beta\ndescription: Beta pack\n---\n\nInstructions for beta.'),
+    'gamma/SKILL.md': enc('---\nname: gamma\ndescription: Gamma pack\n---\n\nInstructions for gamma.'),
+    'eps\\SKILL.md': enc('backslash-separated entry — normalized to eps/SKILL.md'),
+    'Bad Slug/SKILL.md': enc('invalid slug — must never seed'),
+    'deep/nested/SKILL.md': enc('too deep — must never seed'),
+    'stray.txt': enc('not a skill'),
+  };
+  fs.writeFileSync(path.join(source, 'Skills.zip'), zipSync(entries, { level: 6 }));
   return source;
 }
 
@@ -98,6 +121,48 @@ describe('seedStarterSkills', () => {
     expect(listSkills()).toHaveLength(18);
     expect(listSkills().map((s) => s.name)).toContain('debugging');
     expect(seedStarterSkills().alreadySeeded).toBe(true);
+  });
+});
+
+describe('seedStarterSkills — zipped bundle (Skills.zip)', () => {
+  test('seeds packs from Skills.zip, sorted; junk entries ignored', () => {
+    const source = makeFixtureZipSource();
+    const result = seedStarterSkills(source);
+    expect(result.alreadySeeded).toBe(false);
+    expect(result.seeded).toEqual(['alpha', 'beta', 'eps', 'gamma']);
+    expect(result.skipped).toEqual([]);
+    expect(listSkills().map((s) => s.name)).toEqual(['alpha', 'beta', 'eps', 'gamma']);
+    expect(fs.readFileSync(path.join(getSkillsDir(), 'alpha', 'SKILL.md'), 'utf-8')).toContain('Alpha pack');
+    expect(fs.existsSync(path.join(getSkillsDir(), MARKER))).toBe(true);
+    expect(fs.existsSync(path.join(getSkillsDir(), 'Bad Slug'))).toBe(false);
+    expect(fs.existsSync(path.join(getSkillsDir(), 'deep'))).toBe(false);
+  });
+
+  test('never overwrites an existing SKILL.md from a zip — reports it as skipped', () => {
+    const source = makeFixtureZipSource();
+    fs.mkdirSync(path.join(getSkillsDir(), 'beta'), { recursive: true });
+    fs.writeFileSync(path.join(getSkillsDir(), 'beta', 'SKILL.md'), 'MY OWN BETA', 'utf-8');
+    const result = seedStarterSkills(source);
+    expect(result.seeded).toEqual(['alpha', 'eps', 'gamma']);
+    expect(result.skipped).toEqual(['beta']);
+    expect(fs.readFileSync(path.join(getSkillsDir(), 'beta', 'SKILL.md'), 'utf-8')).toBe('MY OWN BETA');
+  });
+
+  test('loose folders win over the zip; the zip fills the gaps', () => {
+    const source = makeFixtureZipSource();
+    fs.mkdirSync(path.join(source, 'alpha'), { recursive: true });
+    fs.writeFileSync(path.join(source, 'alpha', 'SKILL.md'), 'DIR WINS', 'utf-8');
+    const result = seedStarterSkills(source);
+    expect(result.seeded).toEqual(['alpha', 'beta', 'eps', 'gamma']);
+    expect(fs.readFileSync(path.join(getSkillsDir(), 'alpha', 'SKILL.md'), 'utf-8')).toBe('DIR WINS');
+  });
+
+  test('corrupt zip: no throw, nothing seeded, no marker (retries next listing)', () => {
+    const source = fs.mkdtempSync(path.join(os.tmpdir(), 'atb-starter-bad-'));
+    fs.writeFileSync(path.join(source, 'Skills.zip'), 'not a zip');
+    const result = seedStarterSkills(source);
+    expect(result).toEqual({ seeded: [], skipped: [], alreadySeeded: false });
+    expect(fs.existsSync(path.join(getSkillsDir(), MARKER))).toBe(false);
   });
 });
 
