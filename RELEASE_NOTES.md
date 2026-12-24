@@ -1,11 +1,12 @@
 # Release Notes — ai_toolbox
 
-Current: **v1.9.31** (23.12.2026; ships workspace RAG indexing + plugin-interop hardening) · 124 tools · MIT · Node 20+
+Current: **v1.9.32** (24.12.2026; checkpoint false-urgency fix + subagent stall fixes + bundled skill packs) · 124 tools · MIT · Node 20+
 
 Full history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (v1–v4)
 
 | Version | Date | What shipped |
 |---|---|---|
+| **v1.9.32** | 24.12.2026 | Version-move release: checkpoint false-urgency fix (decline-suppress watermark + opening-turn gate), subagent stall fixes (ALS-exempt budget guards, per-call `timeout_ms`, zero-tools guard, concurrency-ceiling wake), bundled `release` + `file-encoding` skill packs (16->18) · +15 regression tests. Canon restamp pending owner gate run. |
 | **v1.9.31** | 23.12.2026 | Version-move release shipping workspace RAG indexing (`rag_index_workspace`, tool #124 — gitignore-aware workspace-tree semantic indexing with per-call ceilings and re-index dedupe) + plugin-interop hardening (summaryModel reseed, read-path sanitization, save_memory disk pre-load guard, 30 s GitHub API timeout). Canon 128 suites / 1842 tests · 124 tools |
 | **v1.9.30** | 22.12.2026 | Version-move release shipping subagent task delegation: `delegate_task` (tool #123; `src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`; `subagentsEnabled` toggle, default OFF; `SUBAGENTS.md` guide + settings UI) · folds the 22.12 pile: CODE_REVIEW #2b SSRF validator · surrogate-safe ripgrep truncation · subagent runtime fixes + regression tests · full documentation sync (123 tools / 125 locale entries / 127 suites / 1828 tests). |
 | — | 22.12.2026 | Additions logged pre-bump — folded into v1.9.30 above: CODE_REVIEW #2b — `fetchWithRetry` SSRF mode (optional `validateUrlForSsrf` validator; manual redirects ≤5 hops, per-hop + pre-body re-validation, 303→GET without body, non-retryable SSRF failures; callers `fetch_web_content` + `rag_web_content`) · Subagent feature: `delegate_task` tool (`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`) delegates one self-contained task to an isolated subagent running its own tool loop and returning a single final answer. |

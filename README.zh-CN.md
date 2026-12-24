@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一体化自主 AI Agent & 工具插件</h1><hr/>
 <b>124 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体，具备 **Skills**（全局指令包）和 **Subagents**（任务委派）。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.31-2f80ed?style=plastic" alt="version v1.9.31"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-128%20suites%20%C2%B7%201842%20green-3fb950?style=plastic" alt="tests 128 个套件 · 1842 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.32-2f80ed?style=plastic" alt="version v1.9.32"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-128%20suites%20%C2%B7%201842%20green-3fb950?style=plastic" alt="tests 128 个套件 · 1842 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,9 +16,9 @@
 
 **124 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG、**Skills**（全局指令包）、**Subagents**（任务委派）；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> `v1.9.31` · `124 个即用工具` · `1842 项测试通过（128 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
+> `v1.9.32` · `124 个即用工具` · `1842 项测试通过（128 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.31 新增：工作区 RAG 索引</b><br/>对整个工作区树进行语义搜索索引（<code>rag_index_workspace</code>，工具 #124）：gitignore 感知遍历、垃圾目录裁剪、单次调用上限、重新索引去重。另含插件互操作加固：摘要模型接线、摘要与记忆事实的读取路径净化、save_memory 磁盘预加载防护、GitHub API 30 秒超时。</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.32 新增：检查点虚假紧急修复 + 子代理停滞修复</b><br/>会话记忆检查点不再在全新会话的开场回合打扰，也不会在你拒绝后叠加第二条警告（仅当用量超过 max(4096 token, 窗口的 5%) 时才再次询问）。子代理运行不再按父回合预算计价，`delegate_task` 支持单次调用 `timeout_ms`（1 秒–600 秒），空工具允许清单现在会明确报错而不是零工具空耗预算。内置技能包：release + file-encoding（16 -> 18）。</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全局 <code>SKILL.md</code> 指令包 —— 紧凑目录每轮注入，完整指令按需加载（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。16 个入门包已内置。每轮 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 
@@ -145,7 +145,7 @@ PDF、Word 文档与电子表格 → **本地语义向量搜索**（数据不出
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 128 个套件 / 1842 tests green (v1.9.31)
+npm test                        # full suite: 128 个套件 / 1842 tests green (v1.9.32)
 ```
 
 ---
@@ -217,6 +217,7 @@ npm test                        # full suite: 128 个套件 / 1842 tests green (
 
 | 版本 | 头条 |
 |---|---|
+| **v1.9.32** | 24.12.2026 · 检查点虚假紧急修复 + 子代理停滞修复 + 内置技能包 — 拒绝抑制水位 + 开场回合检查点门控；ALS 豁免预算守卫、单次调用 `timeout_ms`（1 秒–600 秒）、零工具守卫、并发上限唤醒；技能包 `release` + `file-encoding`（16→18）· +15 项回归测试 |
 | **v1.9.31** | 23.12.2026 · 工作区 RAG 索引 + 插件互操作加固 — `rag_index_workspace` 作为第 124 个工具上线（`src/tools/vectorRagTools.ts`）：gitignore 感知的工作区树语义索引、单次调用上限、重新索引去重 · 合并插件互操作修复轮：summaryModel 接线（compressHistory 分支可达）、读取路径净化 + 记忆事实 LSEP 剥离、save_memory 磁盘预加载防护、GitHub API 30 秒超时 · canon **128 个套件 / 1842 tests** · 124 tools |
 | **v1.9.30** | 22.12.2026 · 子代理任务委派 — `delegate_task` 作为第 123 个工具上线（`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`；`subagentsEnabled` 开关，默认关闭；指南：`SUBAGENTS.md`）· 合并 22.12 累积改动：SSRF 校验器（CODE_REVIEW #2b）· ripgrep 截断代理对安全 · 子代理运行时修复 + 回归测试 · 完整文档同步 · canon **127 个套件 / 1828 tests** · 123 tools |
 | **v1.9.29** | 21.12.2026 · Skills 功能 — 3 个新工具（`list_skills` · `load_skill` · `manage_skills`）+ 每轮 `🧩 Skill used:` 指示 · 16 个入门 SKILL.md 包 + SKILLS.md 指南 · `skills` 开关默认开启 · 正典 **125 个套件 / 1776 项测试** · 123 个工具 |

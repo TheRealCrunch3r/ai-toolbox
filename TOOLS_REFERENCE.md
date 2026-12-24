@@ -1,6 +1,6 @@
 # 🛠️ AI Toolbox — Complete Tool Reference
 
-> **Current state:** v1.9.31 · manifest rev 1 · canon **128 suites / 1842 tests** · **124 distinct tool names** across the categories (re-counted 22.12: `delegate_task` shipped — locale catalog now 125 entries / 123 distinct names, identical in all five locales; prior re-count 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; 07.11: `apply_patch`) — see the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
+> **Current state:** v1.9.32 · manifest rev 1 · canon **128 suites / 1842 tests** · **124 distinct tool names** across the categories (re-counted 22.12: `delegate_task` shipped — locale catalog now 125 entries / 123 distinct names, identical in all five locales; prior re-count 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; 07.11: `apply_patch`) — see the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
 > Audited against live code (`src/tools/*.ts` + `toolsProvider.ts`): 124 tool definitions across 27 module files (re-audited 22.12 by `tool({` anchor count — 123 distinct names, full code↔catalog parity; `subagentTools.ts` added 22.12), declarative registry pattern; per-module tables last fully re-audited 28.09 and kept current through v1.9.24.
 > Version history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (older volumes).
 

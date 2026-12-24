@@ -2,7 +2,7 @@
 <b>English</b> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — All-in-One Autonomous AI Agent & Tool Plugin for Local LLMs in LM Studio</h1><hr/>
 <b>124 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with **Skills** (global instruction packs) and **Subagents** (task delegation).<br/>Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.31-2f80ed?style=plastic" alt="version v1.9.31"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-128%20suites%20%C2%B7%201842%20green-3fb950?style=plastic" alt="tests 128 suites · 1842 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.32-2f80ed?style=plastic" alt="version v1.9.32"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-128%20suites%20%C2%B7%201842%20green-3fb950?style=plastic" alt="tests 128 suites · 1842 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,9 +16,9 @@
 
 **124 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.31` · `124 ready-made tools` · `1842 tests green (128 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.32` · `124 ready-made tools` · `1842 tests green (128 suites)` · `5 locales` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.31: Workspace RAG Indexing</b><br/>Index the entire workspace tree for semantic search (<code>rag_index_workspace</code>, tool #124): gitignore-aware walk, junk-dir prune, per-call ceilings, re-index dedupe. Plus a plugin-interop hardening round: summary-model wiring, read-path sanitization of summaries and memory facts, save_memory disk pre-load guard, 30 s GitHub API timeout.</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.32: Checkpoint False-Urgency Fix + Subagent Stall Fixes</b><br/>The session-memory checkpoint no longer nags on a fresh session's opening turn or stacks a second warning after you decline (re-ask only past max(4096 tokens, 5% of the window)). Subagent runs are exempt from parent-turn budget math, `delegate_task` accepts a per-call `timeout_ms` (1 s–600 s), and an empty tool allowlist now fails loudly instead of burning a budget with zero tools. Bundled skill packs: release + file-encoding (16 -> 18).</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 New in v1.9.29: Skills</b><br/>Global <code>SKILL.md</code> instruction packs — compact catalog injected per turn, full instructions on demand (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 16 starter packs bundled. Per-turn <code>🧩 Skill used:</code> indicator.</td></tr></table></div>
 
@@ -141,7 +141,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 128 suites / 1842 tests green (v1.9.31)
+npm test                        # full suite: 128 suites / 1842 tests green (v1.9.32)
 ```
 
 ---
@@ -213,6 +213,7 @@ One plugin replaces an entire shelf. Here's every family, what it covers, and it
 
 | Version | Headline |
 |---|---|
+| **v1.9.32** | 24.12.2026 · Checkpoint false-urgency fix + subagent stall fixes + bundled skill packs — decline-suppress ask watermark + opening-turn checkpoint gate; ALS-exempt budget guards, per-call `timeout_ms` (1 s–600 s), zero-tools guard, concurrency-ceiling wake; `release` + `file-encoding` skill packs (16→18) · +15 regression tests |
 | **v1.9.31** | 23.12.2026 · Workspace RAG indexing + plugin-interop hardening — `rag_index_workspace` ships as tool #124 (`src/tools/vectorRagTools.ts`): gitignore-aware workspace-tree semantic indexing, per-call ceilings, re-index dedupe · folds the plugin-interaction fix round: summaryModel reseed (compressHistory branch reachable), read-path summary sanitization + LSEP strip on memory facts, save_memory disk pre-load wipe-guard, 30 s GitHub API timeout · canon **128 suites / 1842 tests** · 124 tools |
 | **v1.9.30** | 22.12.2026 · Subagent task delegation — `delegate_task` ships as tool #123 (`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`; `subagentsEnabled` toggle, default OFF; guide: `SUBAGENTS.md`) · folds the 22.12 pile: SSRF validator (CODE_REVIEW #2b) · surrogate-safe ripgrep truncation · subagent runtime fixes + regression tests · full documentation sync · canon **127 suites / 1828 tests** · 123 tools |
 | **v1.9.29** | 21.12.2026 · Skills feature — 3 new tools (`list_skills` · `load_skill` · `manage_skills`) + per-turn `🧩 Skill used:` indicator · 16 starter SKILL.md packs + SKILLS.md guide · `skills` toggle default ON · canon **125 suites / 1776 tests** · 123 tools |
