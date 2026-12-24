@@ -144,6 +144,101 @@ describe('AutoTracker FSM & Core Functionality', () => {
     });
   });
 
+  // ==================== TOKEN-LIMIT FALSE URGENCY (23.12) — decline-suppress hysteresis ====================
+  // Pins the fix for BUG-report-token-limit-warning-false-urgency.md suggested fix #3 ("ask at most once per
+  // session unless usage crosses a higher threshold"). After a NO decline the FSM returns to IDLE; the very next
+  // checkAndGeneratePrompt() must NOT re-fire the checkpoint gate at the SAME usage — only once usage grows past
+  // the hysteresis floor max(4096 tokens, 5% of window). Mirrors the F2 mid-loop guard floor.
+
+  describe('Checkpoint decline-suppress hysteresis (token-limit false urgency, 23.12)', () => {
+    it('suppresses the checkpoint re-prompt at the SAME usage after a NO decline', () => {
+      const first = tracker.checkAndGeneratePrompt(8000, 10000); // IDLE → fires, records ask watermark
+      expect(first.triggered).toBe(true);
+      expect(tracker.getState()).toBe(AutoTrackState.THRESHOLD_REACHED);
+
+      tracker.processUserReply('NO'); // → IDLE; watermark deliberately kept
+      expect(tracker.getState()).toBe(AutoTrackState.IDLE);
+
+      // Same usage next turn: growth 0 < floor → suppressed (this was the "second stacked banner" bug).
+      const again = tracker.checkAndGeneratePrompt(8000, 10000);
+      expect(again.triggered).toBe(false);
+      expect(tracker.hasPendingWarning()).toBe(false);
+    });
+
+    it('re-asks once usage grows past the hysteresis floor after a decline', () => {
+      // maxTokens=50000 → floor = max(4096, 2500) = 4096.
+      const first = tracker.checkAndGeneratePrompt(40000, 50000); // 80% → fires, watermark=39992
+      expect(first.triggered).toBe(true);
+
+      tracker.processUserReply('NO');
+      expect(tracker.getState()).toBe(AutoTrackState.IDLE);
+
+      // Growth 44992-39992 = 5000 ≥ 4096 floor → re-fires and records the new ask point.
+      const grown = tracker.checkAndGeneratePrompt(45000, 50000);
+      expect(grown.triggered).toBe(true);
+      expect(tracker.hasPendingWarning()).toBe(true);
+    });
+
+    it('still suppresses when post-decline growth is BELOW the floor', () => {
+      tracker.checkAndGeneratePrompt(40000, 50000);
+      tracker.processUserReply('NO');
+
+      // Growth 41992-39992 = 2000 < 4096 floor → suppressed.
+      const small = tracker.checkAndGeneratePrompt(42000, 50000);
+      expect(small.triggered).toBe(false);
+    });
+
+    it('a YES reply is unaffected — CONFIRMED stays silent while usage is still above threshold', () => {
+      tracker.checkAndGeneratePrompt(8000, 10000);
+      tracker.processUserReply('YES'); // → CONFIRMED
+      expect(tracker.getState()).toBe(AutoTrackState.CONFIRMED);
+
+      // CONFIRMED + above threshold → FIX #21 silent (line above the suppression check), NOT the decline-suppress path.
+      const silent = tracker.checkAndGeneratePrompt(8000, 10000);
+      expect(silent.triggered).toBe(false);
+    });
+
+    it('usage dropping below threshold re-arms the watermark so a later re-crossing asks again', () => {
+      tracker.checkAndGeneratePrompt(8000, 10000);           // fires, watermark=7992
+      tracker.consumePendingConfirmation();                  // clear the pending prompt (state stays THRESHOLD_REACHED)
+      expect(tracker.checkAndGeneratePrompt(3000, 10000).triggered).toBe(false); // below threshold → watermark cleared
+      expect(tracker.checkAndGeneratePrompt(8000, 10000).triggered).toBe(true);  // watermark=0 → fresh ask
+    });
+
+    it('resetCounter() re-arms the watermark so a new session re-asks at the same usage', () => {
+      tracker.checkAndGeneratePrompt(8000, 10000);
+      tracker.processUserReply('NO'); // IDLE, watermark kept
+
+      tracker.resetCounter(); // new session → watermark cleared
+      expect(tracker.getState()).toBe(AutoTrackState.IDLE);
+
+      const reAsk = tracker.checkAndGeneratePrompt(8000, 10000);
+      expect(reAsk.triggered).toBe(true); // watermark was cleared → fires again
+    });
+
+    it('resetTokenThreshold() re-arms the watermark (suite beforeEach hygiene)', () => {
+      tracker.checkAndGeneratePrompt(8000, 10000);
+      tracker.processUserReply('NO');
+
+      tracker.resetTokenThreshold(); // full reset → watermark cleared
+      expect(tracker.getState()).toBe(AutoTrackState.IDLE);
+
+      const reAsk = tracker.checkAndGeneratePrompt(8000, 10000);
+      expect(reAsk.triggered).toBe(true);
+    });
+
+    it('onContextCompressed() with no live confirmation re-arms the watermark', () => {
+      tracker.checkAndGeneratePrompt(8000, 10000);
+      tracker.processUserReply('NO'); // IDLE, pending cleared, watermark kept
+
+      tracker.onContextCompressed(); // no live pending → IDLE-reset path clears watermark
+      expect(tracker.getState()).toBe(AutoTrackState.IDLE);
+
+      const reAsk = tracker.checkAndGeneratePrompt(8000, 10000);
+      expect(reAsk.triggered).toBe(true);
+    });
+  });
+
   // ==================== BUFFER OVERFLOW & SAFETY CAP ====================
 
   describe('Buffer Overflow Safety Cap', () => {

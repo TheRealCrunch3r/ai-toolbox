@@ -189,6 +189,15 @@ export class AutoTracker {
   // 🔹 Prevent repeated near-threshold console spam — only warn once per IDLE→THRESHOLD cycle
   private _nearThresholdWarned = false;
 
+  // 🔹 FIX (token-limit false urgency, 23.12 — BUG-report-token-limit-warning-false-urgency.md, suggested fix #3:
+  // "ask at most once per session unless usage crosses a higher threshold"). Effective-token watermark of the last
+  // checkpoint ask. After a NO decline the FSM returns to IDLE; without this watermark the very next turn re-fired
+  // the YES/NO gate at the SAME usage, stacking a second "⚠️ SESSION WARNING" banner on an unchanged context. We
+  // re-ask only once usage grows past a hysteresis floor (max(4096 tokens, 5% of window)) — the same floor shape
+  // the F2 mid-loop guard uses. Cleared on below-threshold re-arm, resetCounter(), resetTokenThreshold(), and the
+  // onContextCompressed() IDLE-reset path (NOT the RC-1 live-confirmation path — that cycle stays alive).
+  private _askedAtEffectiveTokens = 0;
+
   // 🔹 FIX #20 (A2): cumulative tokens at which this turn's mid-loop guard already fired.
   // Re-fires only if usage grows beyond that point again (e.g., one more huge tool payload).
   private _midLoopGuardedAt = 0;
@@ -359,6 +368,10 @@ export class AutoTracker {
    * Reset token threshold flag (call on new session or after trigger fires).
    */
   resetTokenThreshold(): void {
+    // 🔹 FIX (token-limit false urgency, 23.12): a full reset re-arms the ask watermark so the next cycle can ask
+    // again. (No production callers today — test-suite beforeEach hygiene; keeps hermetic suites from leaking a
+    // stale watermark across cases.)
+    this._askedAtEffectiveTokens = 0;
     if (this.currentState !== AutoTrackState.IDLE) {
       debugLog('[RESET]', `Explicit reset from ${this.currentState} → IDLE`);
       this.transitionTo(AutoTrackState.IDLE, 'explicit_reset');
@@ -406,6 +419,10 @@ export class AutoTracker {
         debugLog('[PROMPT]', 'CONFIRMED with usage below threshold — resetting to IDLE for next cycle');
         this.transitionTo(AutoTrackState.IDLE, 'confirmed_below_threshold');
       }
+      // 🔹 FIX (token-limit false urgency, 23.12): usage fell below threshold → the cycle is over; clear the ask
+      // watermark so a later re-crossing asks again (keeps the RC-2 re-arm intact — a fresh ask must not be
+      // suppressed by a stale watermark from the previous cycle).
+      this._askedAtEffectiveTokens = 0;
       return { triggered: false };
     }
 
@@ -427,8 +444,19 @@ export class AutoTracker {
       return { triggered: true, warning: this.pendingCheckpointWarning };
     }
 
+    // 🔹 FIX (token-limit false urgency, 23.12 — suggested fix #3): decline-suppress hysteresis. If we already
+    // asked at a nearby usage and growth since then is below the floor, do NOT re-ask — a NO decline returns the
+    // FSM to IDLE, and without this the next turn would stack a second checkpoint banner on an unchanged context.
+    // Floor mirrors the F2 mid-loop guard: max(4096 tokens, 5% of the window). Usage growing past it re-asks.
+    const hysteresisFloor = Math.max(MID_LOOP_HYSTERESIS_MIN_TOKENS, Math.round(maxTokens * MID_LOOP_HYSTERESIS_CTX_FRACTION));
+    if (this._askedAtEffectiveTokens > 0 && effectiveTokens - this._askedAtEffectiveTokens < hysteresisFloor) {
+      debugLog('[PROMPT]', `Checkpoint already asked at ${this._askedAtEffectiveTokens} tokens; growth ${effectiveTokens - this._askedAtEffectiveTokens} < floor ${hysteresisFloor} — suppressing re-prompt`);
+      return { triggered: false };
+    }
+
     // First trigger — generate new prompt
     this.transitionTo(AutoTrackState.THRESHOLD_REACHED, `first_trigger=${usagePercentage.toFixed(1)}%`);
+    this._askedAtEffectiveTokens = effectiveTokens; // 🔹 record the ask point (23.12 decline-suppress watermark)
     
     const bufferedCount = this.actionBuffer.length;
     // UNIFIED LANGUAGE v2 (step 4): render from per-turn RuntimeTexts when supplied — the pre-v2 literal EXACTLY as
@@ -1033,6 +1061,7 @@ export class AutoTracker {
     this._localeDriftWarned = false; // UNIFIED LANGUAGE v2 (step 4): one drift warn per cycle — new session re-arms it
     this.lastWarningLanguage = '';
     this._midLoopGuardedAt = 0; // FIX #20 A2 — new session, guard re-arms from zero
+    this._askedAtEffectiveTokens = 0; // 🔹 FIX (23.12): new session re-arms the checkpoint ask watermark
     // 🔹 REVIEW FIX (16.12, LOW): a new session must NOT carry over a mid-loop crossing notice armed in the previous
     // one — pre-fix the notice survived resetCounter() and preprocess() injected the stale "previous turn" text into
     // the fresh session's first message. (onContextCompressed() deliberately does NOT clear it — pinned by
@@ -1105,6 +1134,10 @@ export class AutoTracker {
 
     // Clear pending warning so it doesn't trigger again on the fresh context (only when not live)
     this.pendingCheckpointWarning = undefined;
+    // 🔹 FIX (token-limit false urgency, 23.12): fresh context → re-arm the ask watermark so a new cycle can ask
+    // again. Placed AFTER the RC-1 early return on purpose: a LIVE pending confirmation keeps the cycle alive and
+    // must not lose its watermark (the user was already asked; re-asking would stack banners).
+    this._askedAtEffectiveTokens = 0;
   }
 }
 

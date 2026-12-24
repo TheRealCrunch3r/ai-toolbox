@@ -308,6 +308,103 @@ describe('21.12 quoted/log contexts — detectDirectoryPath must not treat a quo
   });
 });
 
+// ==================== TOKEN-LIMIT FALSE URGENCY (23.12) — fresh-session checkpoint suppression ====================
+// Pins suggested fix #2 ("skip the warning when the session has few/no turns"). The reported repro fired the 77%
+// checkpoint YES/NO gate on the OPENING turn of a fresh session, where occupancy is almost entirely fixed
+// structural overhead. The Step 0.5b gate now counts user-role messages and skips checkAndGeneratePrompt() until
+// the session is past its opening turn (≥ CHECKPOINT_MIN_USER_MESSAGES = 2). The spy asserts the gate decision
+// directly; tokenCount stays low (5_000) so no compression or forced save interferes.
+
+describe('Checkpoint fresh-session suppression (token-limit false urgency, 23.12 — fix #2)', () => {
+  const MAX_TOKENS = 30_000;
+  let flushSpy: jest.SpyInstance;
+  let saveSpy: jest.SpyInstance;
+
+  /** Minimal ContextGuard — counts BELOW the compression threshold so no compression runs; the gate is what we pin. */
+  function makeGuard(): unknown {
+    return {
+      updateConfig: () => {},
+      countTokens: async () => 5_000,
+      getTokenLimit: () => MAX_TOKENS,
+      getThreshold: () => 25_000,
+      compressHistory: async () => [],
+      resetTokenCache: () => {},
+    };
+  }
+
+  /** History whose getMessagesArray() holds `pastUserMessages` past user turns (each paired with an assistant
+   *  reply); append() adds the CURRENT turn's user message, mirroring preprocess()'s history.append(userMessage). */
+  function makeHistoryWithUserCount(pastUserMessages: number): Record<string, unknown> {
+    const msgs: Array<{ role?: string; content?: unknown; getText?: () => string }> = [];
+    for (let i = 0; i < pastUserMessages; i++) {
+      msgs.push({ role: 'user', content: `past user ${i}`, getText: () => `past user ${i}` });
+      msgs.push({ role: 'assistant', content: `past reply ${i}`, getText: () => `past reply ${i}` });
+    }
+    return {
+      append: () => { msgs.push({ role: 'user', content: 'current turn', getText: () => 'current turn' }); },
+      pop: () => msgs.pop(),
+      getLength: () => msgs.length,
+      at: (i: number) => msgs[i] ?? null,
+      getMessagesArray: () => msgs,
+    };
+  }
+
+  function makeCtl(history: Record<string, unknown>): Parameters<typeof preprocess>[0] {
+    const values: Record<string, unknown> = {
+      contextGuardCompressionPercent: 90,
+      documentRAG: false,
+      temporalAwareness: false,
+      language: 'en',
+      autoTrackingEnabled: true,
+      autoTrackTokenThreshold: 75,
+    };
+    return {
+      client: undefined,
+      abortSignal: new AbortController().signal,
+      pullHistory: async () => history,
+      getGlobalPluginConfig: (_schematics: unknown) => ({ get: (k: string): unknown => values[k] }),
+    } as unknown as Parameters<typeof preprocess>[0];
+  }
+
+  function makeUserMessage(text: string): Parameters<typeof preprocess>[1] {
+    return { getText: async () => text, getFiles: () => [] } as unknown as Parameters<typeof preprocess>[1];
+  }
+
+  beforeEach(() => {
+    mockEnv.projects = [];
+    mockEnv.cwd = '/fake/current/cwd';
+    autoTracker.resetTokenThreshold();
+    autoTracker.consumePendingConfirmation();
+    flushSpy = jest.spyOn(autoTracker, 'flushActionsToMemory').mockResolvedValue(0);
+    saveSpy = jest.spyOn(autoTracker, 'autoSaveSessionMemory').mockResolvedValue({ saved: true, sessionId: 'sess_test' });
+  });
+
+  afterEach(() => {
+    flushSpy.mockRestore();
+    saveSpy.mockRestore();
+    setContextGuard(null);
+  });
+
+  it('does NOT call checkAndGeneratePrompt on the opening turn (1 user message)', async () => {
+    setContextGuard(makeGuard() as never);
+    const spy = jest.spyOn(autoTracker, 'checkAndGeneratePrompt');
+    // Fresh session: only the current user message → 1 user-role message → gate floor (2) not met.
+    await preprocess(makeCtl(makeHistoryWithUserCount(0)), makeUserMessage('hello'));
+    expect(spy).not.toHaveBeenCalled();
+    expect(autoTracker.hasPendingWarning()).toBe(false); // nothing armed on the opening turn
+    spy.mockRestore();
+  });
+
+  it('calls checkAndGeneratePrompt once the session has 2 user messages', async () => {
+    setContextGuard(makeGuard() as never);
+    const spy = jest.spyOn(autoTracker, 'checkAndGeneratePrompt');
+    // One past user turn + the current message → 2 user-role messages → gate floor met.
+    await preprocess(makeCtl(makeHistoryWithUserCount(1)), makeUserMessage('hello'));
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+});
+
 describe('21.12 plain server-log paste — timestamped [Plugin] stdout: lines are data, not a switch request', () => {
   it('exact 20:07:44 log quoting C:\\\\Source Code path returns null', () => {
     const log = [

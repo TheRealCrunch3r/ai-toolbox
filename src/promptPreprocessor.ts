@@ -39,6 +39,13 @@ const SHIPPED_LANGUAGE_CODES: Readonly<Record<string, LanguageCode>> = {
   'zh-tw': 'zh-TW',
 };
 
+// 🔹 FIX (token-limit false urgency, 23.12 — BUG-report-token-limit-warning-false-urgency.md, suggested fix #2:
+// "skip the warning when the session has few/no turns"). Minimum number of user-role messages in the current
+// history before the session-memory checkpoint YES/NO nudge may fire. The opening turn has exactly 1 (the current
+// user message), so this suppresses the nudge on a fresh session's first turn — see the Step 0.5b gate for the
+// full rationale. Deliberately small; raise it to suppress the nudge across more of the early session.
+const CHECKPOINT_MIN_USER_MESSAGES = 2;
+
 /**
  * UNIFIED LANGUAGE v2 (step 4): resolve the language for THIS turn's injected runtime texts.
  * Chain: (a) a concretely configured language (trimmed/lowercased, matched against the shipped set — ANY
@@ -1121,7 +1128,14 @@ async function preprocessInner(
       
       // 🔹 WIRE UP AUTO-TRACKER THRESHOLD PROMPT — Step 0.5b (uses correct maxTokens)
       const autoTrackingConfig = ctl.getGlobalPluginConfig(configSchematics);
-      if ((autoTrackingConfig.get('autoTrackingEnabled') ?? true) && maxTokens > 0) {
+      // 🔹 FIX (token-limit false urgency, 23.12 — suggested fix #2 "skip the warning when the session has few/no
+      // turns"): the reported repro fired the 77% checkpoint YES/NO gate on the OPENING turn of a fresh session,
+      // where occupancy is almost entirely fixed structural overhead (system prompt + tool schemas + skills catalog)
+      // and there is no conversation to save yet. Count user-role messages and skip the checkpoint check until the
+      // session is past its opening turn. Genuine overflow is still caught by the mid-loop guard and by compression,
+      // so suppressing this soft nudge on turn 1 is low-risk; the floor is deliberately small and tunable.
+      const checkpointUserMessageCount = safeMessages.filter((m) => m.role === 'user').length;
+      if ((autoTrackingConfig.get('autoTrackingEnabled') ?? true) && maxTokens > 0 && checkpointUserMessageCount >= CHECKPOINT_MIN_USER_MESSAGES) {
         console.log('[ContextGuard DEBUG] Step 9: calling checkAndGeneratePrompt()...');
         try {
           // i18n-CONFIRM arc (06.10): the checkpoint question is DISPLAYED in the user's configured
