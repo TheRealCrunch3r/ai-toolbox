@@ -92,10 +92,10 @@ describe('seedStarterSkills', () => {
     expect(fs.existsSync(path.join(getSkillsDir(), MARKER))).toBe(false);
   });
 
-  test('default source seeds the real bundled Skills/ (16 packs) exactly once', () => {
+  test('default source seeds the real bundled Skills/ (18 packs) exactly once', () => {
     const result = seedStarterSkills();
-    expect(result.seeded.length).toBe(16);
-    expect(listSkills()).toHaveLength(16);
+    expect(result.seeded.length).toBe(18);
+    expect(listSkills()).toHaveLength(18);
     expect(listSkills().map((s) => s.name)).toContain('debugging');
     expect(seedStarterSkills().alreadySeeded).toBe(true);
   });
@@ -107,7 +107,7 @@ describe('listSkills auto-seed hook', () => {
     delete process.env.JEST_WORKER_ID;
     try {
       const names = listSkills().map((s) => s.name);
-      expect(names).toHaveLength(16);
+      expect(names).toHaveLength(18);
       expect(names).toContain('testing');
     } finally {
       if (prev !== undefined) process.env.JEST_WORKER_ID = prev;
