@@ -127,6 +127,9 @@ This repository ships a ready-made library under [`Skills/`](Skills/):
 | `ui-review` | Heuristic-based UI critique ranked by user impact |
 | `error-handling` | Fail fast/loud/recoverably, one error shape, tested failure paths |
 | `accessibility` | Keyboard access, focus, WCAG contrast, semantics over ARIA |
+| `file-encoding` | EOL/encoding safety: check CRLF/LF/BOM before editing, verify invariants after |
+| `release` | ai_toolbox version-bump workflow: 5-file bump, stamp sweep, focused commits, owner gates |
+| `deep-code-audit` | Deep audit: architecture, races, timeouts, subtle bugs, edge cases, security |
 
 These are auto-seeded on first use: the first `list_skills` (or prompt-preprocessor catalog build)
 copies any starter pack that is not already present into the `skills\` data directory — an existing

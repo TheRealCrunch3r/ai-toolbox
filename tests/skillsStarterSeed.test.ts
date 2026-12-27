@@ -11,10 +11,30 @@ import * as path from 'path';
 
 import { zipSync } from 'fflate';
 
-import { getSkillsDir, listSkills, seedStarterSkills } from '../src/skillsManager.js';
+import { getSkillsDir, isValidSkillName, listSkills, seedStarterSkills } from '../src/skillsManager.js';
 import { setDataDirOverride } from '../src/dataDir.js';
 
 const MARKER = '.starter-seeded.json';
+
+/**
+ * Expected packs for the default (dev-repo, loose-folder) source, derived by
+ * walking ../Skills independently of seedStarterSkills(). Deliberately no
+ * hardcoded pack count: adding a skill must not break this suite — a dropped
+ * pack must. Zip-only packs are covered by the fixture tests below.
+ */
+function bundledStarterSlugs(): string[] {
+  const bundled = path.resolve(__dirname, '..', 'Skills');
+  return fs
+    .readdirSync(bundled, { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        isValidSkillName(entry.name) &&
+        fs.existsSync(path.join(bundled, entry.name, 'SKILL.md')),
+    )
+    .map((entry) => entry.name)
+    .sort((a, b) => a.localeCompare(b));
+}
 
 let tmp: string | undefined;
 
@@ -115,11 +135,12 @@ describe('seedStarterSkills', () => {
     expect(fs.existsSync(path.join(getSkillsDir(), MARKER))).toBe(false);
   });
 
-  test('default source seeds the real bundled Skills/ (18 packs) exactly once', () => {
+  test('default source seeds every bundled Skills/ pack exactly once', () => {
+    const expected = bundledStarterSlugs();
+    expect(expected.length).toBeGreaterThan(0); // helper must not silently find nothing
     const result = seedStarterSkills();
-    expect(result.seeded.length).toBe(18);
-    expect(listSkills()).toHaveLength(18);
-    expect(listSkills().map((s) => s.name)).toContain('debugging');
+    expect(result.seeded).toEqual(expected);
+    expect(listSkills().map((s) => s.name).sort((a, b) => a.localeCompare(b))).toEqual(expected);
     expect(seedStarterSkills().alreadySeeded).toBe(true);
   });
 });
@@ -171,9 +192,10 @@ describe('listSkills auto-seed hook', () => {
     const prev = process.env.JEST_WORKER_ID;
     delete process.env.JEST_WORKER_ID;
     try {
-      const names = listSkills().map((s) => s.name);
-      expect(names).toHaveLength(18);
-      expect(names).toContain('testing');
+      const expected = bundledStarterSlugs();
+      expect(expected.length).toBeGreaterThan(0); // helper must not silently find nothing
+      const names = listSkills().map((s) => s.name).sort((a, b) => a.localeCompare(b));
+      expect(names).toEqual(expected);
     } finally {
       if (prev !== undefined) process.env.JEST_WORKER_ID = prev;
     }

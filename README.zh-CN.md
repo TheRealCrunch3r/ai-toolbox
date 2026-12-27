@@ -20,7 +20,7 @@
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.33 新功能：按回合的 ctx-Zipper 中继</b><br/>`ctx_footer` 现在融合一条新鲜的回合起始中继测量（原始历史作用域、模型窗口与新鲜度均经校验），而非从过期的压缩前基线投影；循环内工具增量仍为加法，单机模式字节级一致。基准：131 个套件 / 1878 项测试。</td></tr></table></div>
 
-<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全局 <code>SKILL.md</code> 指令包 —— 紧凑目录每轮注入，完整指令按需加载（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。16 个入门包已内置。每轮 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全局 <code>SKILL.md</code> 指令包 —— 紧凑目录每轮注入，完整指令按需加载（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。19 个入门包已内置。每轮 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 
 > ⚠️ **译文声明** —— 本文件为 [README.md](README.md) 的简体中文版。英文版为准（canonical），如有出入以 README.md 为准；原文变更时请同步更新本文件。
 
@@ -41,7 +41,7 @@
 
 ### 🌟 核心亮点 —— 没有竞争对手同时拥有两者
 
-**Skills**（v1.9.29）— 全局 `SKILL.md` 指令包，渐进式披露。紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器显示哪个 skill 触发。开关：`skills`（默认 ON）。
+**Skills**（v1.9.29）— 全局 `SKILL.md` 指令包，渐进式披露。紧凑目录每轮注入，完整指令按需加载。19 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器显示哪个 skill 触发。开关：`skills`（默认 ON）。
 
 **Subagents**（v1.9.30）— `delegate_task` 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 `allow_writes` 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。开关：`subagentsEnabled`（默认 OFF）。
 
@@ -50,7 +50,7 @@
 | 能力 | 对你有什么用 | 领域地位 |
 |---|---|---|
 | 🧠 **自管理上下文**（`AutoTracker` + `ContextGuard`） | Token 阈值在*工具链中途*触发（75% / 90%），自动摘要并压缩对话，先于溢出 —— 长 Agent 会话持续工作而不是死掉。Prompt 流水线内置项目关键词检测。 | ⭐ 专用上下文压缩器已出现（如 `rootmonster/context-compressor`：阈值驱动、中途压缩）—— 这里内置在同一插件内，并在工具链中途触发 |
-| 🧩 **Skills**（`list_skills` · `load_skill` · `manage_skills`） | 全局 `SKILL.md` 指令包 —— 紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器。 | ⭐ Hub 检查中未发现独立的 Skills 插件 |
+| 🧩 **Skills**（`list_skills` · `load_skill` · `manage_skills`） | 全局 `SKILL.md` 指令包 —— 紧凑目录每轮注入，完整指令按需加载。19 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器。 | ⭐ Hub 检查中未发现独立的 Skills 插件 |
 | 🤖 **Subagents**（`delegate_task`） | 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 `allow_writes` 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。 | ⭐ Hub 检查中未发现独立的子代理委派插件 |
 | 🌐 **跨项目记忆**（`switch_context`、项目注册表） | 回忆*另一个*已注册项目上周做了什么决定。新近度×频率评分、TTL 剪枝、切换前先确认（Step 0.7）。 | ⭐ **所有被调研插件中均不存在** |
 | 🏷️ **带置信度标签的结果 + 聚类感知的工具选择**（`confidenceTypes`、`toolPriority`） | 每条自动追踪的事实都标注 EXTRACTED / INFERRED / AMBIGUOUS —— 让你能区分 Agent *知道*的和它在猜的；当 124 个工具竞争一个回合时，聚类感知优先级保证正确的工具在语法限制下依然可用。 | ⭐ 数值置信度已存在于别处（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 类别标签 + 聚类感知选择未在独立插件中找到 |
@@ -80,7 +80,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 | **后台命令** | ✅ 专用的启动 / 监控 / 取消三件套 | ⚠️ `execute_command (Background)` —— 内存 Map（~1.3 KB 源码），无持久化，状态随进程消亡 | 🟢 **胜** |
 | **浏览器自动化** | ✅ 持久化 Puppeteer 会话 | ✅ 持久化 Puppeteer 会话（`browser_session_open` / `control` / `close`） | 🟡 **平局** |
 | **工作区文件 RAG** | ✅ `rag_index_workspace` —— 对整个工作区树做语义索引：感知 `.gitignore` 的遍历、宽泛的默认文件集、持久化索引、无伪造分数 | ⚠️ `rag_local_files` —— 语义化，但每次查询重新嵌入（无持久化索引），退化回退返回伪造 `score: 1` | 🟢 **胜** —— 持久化索引 + 感知 gitignore —— 更深 |
-| **Skills** | ✅ 全局 `SKILL.md` 指令包，渐进式披露，16 个入门包，每轮指示器 —— 且子代理可通过 `delegate_task` 消费（`list_skills`/`load_skill` 属只读默认集） | ❌ 整个源代码中不存在 Skills 系统（全库 0 处提及） | 🟢 **胜** |
+| **Skills** | ✅ 全局 `SKILL.md` 指令包，渐进式披露，19 个入门包，每轮指示器 —— 且子代理可通过 `delegate_task` 消费（`list_skills`/`load_skill` 属只读默认集） | ❌ 整个源代码中不存在 Skills 系统（全库 0 处提及） | 🟢 **胜** |
 | **子代理委派** | ✅ `delegate_task` — 隔离子运行，原生工具循环，并行（≤8），逐工具允许列表 —— 子代理默认即可消费 Skills（`list_skills`/`load_skill`）—— 迭代与超时上限 | ⚠️ 存在 `consult_secondary_agent`（角色配置、自动保存、审查循环）—— 但顺序执行、文本解析的工具调用、粗粒度类别开关、硬编码 8 次迭代上限、无请求超时，且不存在可供其消费的 Skills 系统 | 🟢 **胜** —— 更深的工程 |
 | **自管理上下文** | ✅ 链中途 75% / 90% 自动摘要 —— 会话挺过溢出 | ⚠️ 其列表中发现无链中途上下文守卫 | 🟢 **胜** |
 | **跨项目记忆** | ✅ 注册 / 搜索 / 切换项目 + 一次调用会话恢复 | ⚠️ 其列表中发现无跨项目记忆系统 | 🟢 **胜** |
@@ -103,7 +103,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 
 ### Skills & Subagents（v1.9.29 / v1.9.30）
 
-**Skills** — 全局 `SKILL.md` 指令包，渐进式披露：紧凑目录每轮注入，完整指令按需加载。16 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器显示哪个 skill 触发。开关：`skills`（默认 ON）。
+**Skills** — 全局 `SKILL.md` 指令包，渐进式披露：紧凑目录每轮注入，完整指令按需加载。19 个入门包已内置（文档、调试、规划、安全审查、测试…）。每轮 `🧩 Skill used:` 指示器显示哪个 skill 触发。开关：`skills`（默认 ON）。
 
 **Subagents** — `delegate_task` 将一项自包含子任务委派给隔离的子运行，拥有自己受限的工具允许列表（默认只读，writes 由 `allow_writes` 门控）。并行执行最多 8 个同时，可配置超时（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。开关：`subagentsEnabled`（默认 OFF）。
 

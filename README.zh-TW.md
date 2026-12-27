@@ -20,7 +20,7 @@
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.33 新功能：依回合的 ctx-Zipper 中繼</b><br/>`ctx_footer` 現在融合一條新鮮的回合起始中繼量測（原始歷史作用域、模型視窗與新鮮度均經驗證），而非從過期的壓縮前基線投影；循環內工具增量仍為加法，單機模式位元組級一致。基準：131 個套件 / 1878 項測試。</td></tr></table></div>
 
-<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全域 <code>SKILL.md</code> 指令包 —— 緊湊目錄每輪注入，完整指令按需載入（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。16 個入門包已內建。每輪 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全域 <code>SKILL.md</code> 指令包 —— 緊湊目錄每輪注入，完整指令按需載入（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。19 個入門包已內建。每輪 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 
 > ⚠️ **譯文聲明** —— 本檔案為 [README.md](README.md) 的繁體中文版。英文版為準（canonical），如有出入以 README.md 為準；原文變更時請同步更新本檔案。
 
@@ -41,7 +41,7 @@
 
 ### 🌟 核心亮點 —— 沒有競爭對手同時擁有兩者
 
-**Skills**（v1.9.29）— 全域 `SKILL.md` 指令包，漸進式披露。緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器顯示哪個 skill 觸發。開關：`skills`（預設 ON）。
+**Skills**（v1.9.29）— 全域 `SKILL.md` 指令包，漸進式披露。緊湊目錄每輪注入，完整指令按需載入。19 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器顯示哪個 skill 觸發。開關：`skills`（預設 ON）。
 
 **Subagents**（v1.9.30）— `delegate_task` 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 `allow_writes` 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。開關：`subagentsEnabled`（預設 OFF）。
 
@@ -50,7 +50,7 @@
 | 能力 | 對你有什麼用 | 領域地位 |
 |---|---|---|
 | 🧠 **自管理上下文**（`AutoTracker` + `ContextGuard`） | Token 閾值在*工具鏈中途*觸發（75% / 90%），自動摘要並壓縮對話，先於溢出 —— 長 Agent 會話持續工作而不是死掉。Prompt 管線內建專案關鍵字偵測。 | ⭐ 專用上下文壓縮器已出現（如 `rootmonster/context-compressor`：閾值驅動、中途壓縮）—— 這裡內置在同一外掛內，並在工具鏈中途觸發 |
-| 🧩 **Skills**（`list_skills` · `load_skill` · `manage_skills`） | 全域 `SKILL.md` 指令包 —— 緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器。 | ⭐ Hub 檢查中未發現獨立的 Skills 外掛 |
+| 🧩 **Skills**（`list_skills` · `load_skill` · `manage_skills`） | 全域 `SKILL.md` 指令包 —— 緊湊目錄每輪注入，完整指令按需載入。19 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器。 | ⭐ Hub 檢查中未發現獨立的 Skills 外掛 |
 | 🤖 **Subagents**（`delegate_task`） | 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 `allow_writes` 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。 | ⭐ Hub 檢查中未發現獨立的子代理委派外掛 |
 | 🌐 **跨專案記憶**（`switch_context`、專案登錄表） | 回憶*另一個*已註冊專案上週做了什麼決定。新近度×頻率評分、TTL 修剪、切換前先確認（Step 0.7）。 | ⭐ **所有被調研外掛中均不存在** |
 | 🏷️ **帶信心度標籤的結果 + 叢集感知的工具選擇**（`confidenceTypes`、`toolPriority`） | 每條自動追蹤的事實都標註 EXTRACTED / INFERRED / AMBIGUOUS —— 讓你能區分 Agent *知道*的和它在猜的；當 124 個工具競爭一個回合時，叢集感知優先級保證正確的工具在文法限制下依然可用。 | ⭐ 數值信心度已存在於別處（如 `persistent-memory` 系列）—— EXTRACTED/INFERRED/AMBIGUOUS 類別標籤 + 叢集感知選擇未在獨立外掛中找到 |
@@ -80,7 +80,7 @@ Hub 上最接近的直接競爭者：同樣的活兒（給本地 LLM 提供工�
 | **背景命令** | ✅ 專用的啟動 / 監控 / 取消三件套 | ⚠️ `execute_command (Background)` —— 記憶體 Map（~1.3 KB 原始碼），無持久化，狀態隨程序消亡 | 🟢 **勝** |
 | **瀏覽器自動化** | ✅ 持久化 Puppeteer 工作階段 | ✅ 持久化 Puppeteer 工作階段（`browser_session_open` / `control` / `close`） | 🟡 **平手** |
 | **工作區檔案 RAG** | ✅ `rag_index_workspace` —— 對整個工作區樹做語意索引：感知 `.gitignore` 的走訪、寬泛的預設檔案集、持久化索引、無偽造分數 | ⚠️ `rag_local_files` —— 語意化，但每次查詢重新嵌入（無持久化索引），退化回退返回偽造 `score: 1` | 🟢 **勝** —— 持久化索引 + 感知 gitignore —— 更深 |
-| **Skills** | ✅ 全域 `SKILL.md` 指令包，漸進式披露，16 個入門包，每輪指示器 —— 且子代理可透過 `delegate_task` 消費（`list_skills`/`load_skill` 屬唯讀預設集） | ❌ 整個源碼中不存在 Skills 系統（全庫 0 處提及） | 🟢 **勝** |
+| **Skills** | ✅ 全域 `SKILL.md` 指令包，漸進式披露，19 個入門包，每輪指示器 —— 且子代理可透過 `delegate_task` 消費（`list_skills`/`load_skill` 屬唯讀預設集） | ❌ 整個源碼中不存在 Skills 系統（全庫 0 處提及） | 🟢 **勝** |
 | **子代理委派** | ✅ `delegate_task` — 隔离子執行，原生工具循環，並行（≤8），逐工具允許清單 —— 子代理預設即可消費 Skills（`list_skills`/`load_skill`）—— 迭代與超時上限 | ⚠️ 存在 `consult_secondary_agent`（角色配置、自動保存、審查循環）—— 但順序執行、文本解析的工具調用、粗粒度類別開關、硬編碼 8 次迭代上限、無請求超時，且不存在可供其消費的 Skills 系統 | 🟢 **勝** —— 更深的工程 |
 | **自管理上下文** | ✅ 鏈中途 75% / 90% 自動摘要 —— 會話挺過溢出 | ⚠️ 其清單中發現無鏈中途上下文守衛 | 🟢 **勝** |
 | **跨專案記憶** | ✅ 註冊 / 搜尋 / 切換專案 + 一次呼叫會話恢復 | ⚠️ 其清單中發現無跨專案記憶系統 | 🟢 **勝** |
@@ -103,7 +103,7 @@ Hub 上最接近的直接競爭者：同樣的活兒（給本地 LLM 提供工�
 
 ### Skills & Subagents（v1.9.29 / v1.9.30）
 
-**Skills** — 全域 `SKILL.md` 指令包，漸進式披露：緊湊目錄每輪注入，完整指令按需載入。16 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器顯示哪個 skill 觸發。開關：`skills`（預設 ON）。
+**Skills** — 全域 `SKILL.md` 指令包，漸進式披露：緊湊目錄每輪注入，完整指令按需載入。19 個入門包已內建（文件、除錯、規劃、安全審查、測試…）。每輪 `🧩 Skill used:` 指示器顯示哪個 skill 觸發。開關：`skills`（預設 ON）。
 
 **Subagents** — `delegate_task` 將一項自包含子任務委派給隔離的子執行，擁有自己受限的工具允許清單（預設唯讀，writes 由 `allow_writes` 門控）。並行執行最多 8 個同時，可配置超時（10s–10min），迭代上限（1–50）。指南：`SUBAGENTS.md`。開關：`subagentsEnabled`（預設 OFF）。
 

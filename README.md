@@ -20,7 +20,7 @@
 
 <div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.33: Turn-Scoped ctx-Zipper Relay</b><br/>The `ctx_footer` now fuses a fresh turn-start relay measurement (raw-history scope, model-window and freshness gated) instead of projecting from a stale pre-compaction baseline; mid-loop tool deltas stay additive and solo mode is byte-identical. Canon: 131 suites / 1878 tests.</td></tr></table></div>
 
-<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 New in v1.9.29: Skills</b><br/>Global <code>SKILL.md</code> instruction packs — compact catalog injected per turn, full instructions on demand (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 16 starter packs bundled. Per-turn <code>🧩 Skill used:</code> indicator.</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 New in v1.9.29: Skills</b><br/>Global <code>SKILL.md</code> instruction packs — compact catalog injected per turn, full instructions on demand (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 19 starter packs bundled. Per-turn <code>🧩 Skill used:</code> indicator.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #d1242f; padding:8px 16px;"><b>⚠️ LM Studio does NOT support automatic updates.</b><br/>If you encounter issues, update manually first: remove the current version and re-download from the plugin website. Note that LM Studio may show an "already installed" tooltip even if your version is outdated.</td></tr></table></div>
 
@@ -37,7 +37,7 @@
 
 ### 🌟 Headline Features — No Rival Has Both
 
-**Skills** (v1.9.29) — Global `SKILL.md` instruction packs with progressive disclosure. Compact catalog injected per turn, full instructions loaded on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator shows which skill fired. Toggle: `skills` (default ON).
+**Skills** (v1.9.29) — Global `SKILL.md` instruction packs with progressive disclosure. Compact catalog injected per turn, full instructions loaded on demand. 19 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator shows which skill fired. Toggle: `skills` (default ON).
 
 **Subagents** (v1.9.30) — `delegate_task` ships one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by `allow_writes`). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: `SUBAGENTS.md`. Toggle: `subagentsEnabled` (default OFF).
 
@@ -46,7 +46,7 @@
 | Capability | What it does for you | Field position |
 |---|---|---|
 | 🧠 **Self-managing context** (`AutoTracker` + `ContextGuard`) | Token thresholds fire *mid-tool-chain* (75% / 90%), auto-summarizing and compressing the conversation before overflow — long agent sessions keep working instead of dying. Project-keyword detection in the prompt pipeline. | ⭐ Dedicated context compressors now exist (e.g. `rootmonster/context-compressor`: threshold-driven, mid-task) — this one is built into the same plugin as the memory tracker, firing mid-tool-chain |
-| 🧩 **Skills** (`list_skills` · `load_skill` · `manage_skills`) | Global `SKILL.md` instruction packs — compact catalog injected per turn, full instructions on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator. | ⭐ No independent Skills plugin found in the Hub check |
+| 🧩 **Skills** (`list_skills` · `load_skill` · `manage_skills`) | Global `SKILL.md` instruction packs — compact catalog injected per turn, full instructions on demand. 19 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator. | ⭐ No independent Skills plugin found in the Hub check |
 | 🤖 **Subagents** (`delegate_task`) | Delegate one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by `allow_writes`). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: `SUBAGENTS.md`. | ⭐ No independent subagent-delegation plugin found in the Hub check |
 | 🌐 **Cross-project memory** (`switch_context`, project registry) | Recall what *another* registered project decided last week. Recency×frequency scoring, TTL pruning, confirm-first switching (Step 0.7). | ⭐ **Absent from every independent plugin checked** |
 | 🏷️ **Confidence-tagged results + cluster-aware tool selection** (`confidenceTypes`, `toolPriority`) | Every auto-tracked fact is labeled EXTRACTED vs INFERRED vs AMBIGUOUS — so you can separate what the agent *knows* from what it's guessing; and when 124 tools compete for a turn, cluster-aware priority keeps the right ones in reach under grammar limits. | ⭐ Numeric confidence exists elsewhere (e.g. the `persistent-memory` lineage) — the categorical EXTRACTED/INFERRED/AMBIGUOUS tagging plus cluster-aware selection was not found in independent listings |
@@ -76,7 +76,7 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | **Background commands** | ✅ Dedicated start / monitor / cancel trio — durable state, survives restarts | ⚠️ `execute_command (Background)` — in-memory Map (~1.3 KB source), no persistence, state dies with the process | 🟢 **Win** — lifecycle evidence: ours persists, theirs is one-shot UX |
 | **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
 | **Workspace-file RAG** | ✅ `rag_index_workspace` — semantic indexing of the whole workspace tree: .gitignore-aware walk, broad default file set, persistent index, no fake scores | ⚠️ `rag_local_files` — semantic, but re-embeds per query (no persistent index) and its degraded fallback returns a fake `score: 1` | 🟢 **Win** — persistent index + gitignore awareness — deeper |
-| **Skills** | ✅ Global `SKILL.md` packs, progressive disclosure, 16 starters, per-turn indicator — and subagents can consume them via `delegate_task` (`list_skills`/`load_skill` in the read-only default) | ❌ No Skills system anywhere in their source (0 mentions repo-wide) | 🟢 **Win** |
+| **Skills** | ✅ Global `SKILL.md` packs, progressive disclosure, 19 starters, per-turn indicator — and subagents can consume them via `delegate_task` (`list_skills`/`load_skill` in the read-only default) | ❌ No Skills system anywhere in their source (0 mentions repo-wide) | 🟢 **Win** |
 | **Subagent delegation** | ✅ `delegate_task` — isolated child runs, native tool loop, parallel (≤8), per-tool allowlists — child consumes Skills by default (`list_skills`/`load_skill`) — iteration & timeout caps | ⚠️ `consult_secondary_agent` exists (profiles, auto-save, reviewer loop) — but sequential, text-parsed tool calls, coarse category toggles, hardcoded 8-iteration cap, no request timeout, and no Skills system exists for it to consume | 🟢 **Win** — deeper engineering |
 | **Self-managing context** | ✅ Mid-chain auto-summarize at 75% / 90% — sessions survive overflow | ⚠️ No mid-chain context guard found in their listings | 🟢 **Win** |
 | **Cross-project memory** | ✅ Register / search / switch projects + one-call session restore | ⚠️ No cross-project memory system found in their listings | 🟢 **Win** |
@@ -99,7 +99,7 @@ Our previous i18n gap is closed: **we now ship 5 locales** (en · de · es · zh
 
 ### Skills & Subagents (v1.9.29 / v1.9.30)
 
-**Skills** — global `SKILL.md` instruction packs with progressive disclosure: compact catalog injected per turn, full instructions loaded on demand. 16 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator shows which skill fired. Toggle: `skills` (default ON).
+**Skills** — global `SKILL.md` instruction packs with progressive disclosure: compact catalog injected per turn, full instructions loaded on demand. 19 starter packs bundled (documentation, debugging, planning, security-review, testing…). Per-turn `🧩 Skill used:` indicator shows which skill fired. Toggle: `skills` (default ON).
 
 **Subagents** — `delegate_task` ships one self-contained subtask to an isolated child run with its own limited tool allowlist (read-only by default, writes gated by `allow_writes`). Parallel execution up to 8 concurrent, configurable timeouts (10s–10min), iteration caps (1–50). Guide: `SUBAGENTS.md`. Toggle: `subagentsEnabled` (default OFF).
 
