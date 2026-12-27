@@ -11,9 +11,9 @@
 
 **124 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.32` · `124 ready-made tools` · `1842 tests green (128 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.33` · `124 ready-made tools` · `1878 tests green (131 suites)` · `5 locales` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.32: Workspace RAG Indexing</b><br/>Index the entire workspace tree for semantic search (<code>rag_index_workspace</code>, tool #124): gitignore-aware walk, junk-dir prune, per-call ceilings, re-index dedupe. Plus a plugin-interop hardening round: summary-model wiring, read-path sanitization of summaries and memory facts, save_memory disk pre-load guard, 30 s GitHub API timeout.</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.33: Turn-Scoped ctx-Zipper Relay</b><br/>The `ctx_footer` now fuses a fresh turn-start relay measurement (raw-history scope, model-window and freshness gated) instead of projecting from a stale pre-compaction baseline; mid-loop tool deltas stay additive and solo mode is byte-identical. Canon: 131 suites / 1878 tests.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 New in v1.9.29: Skills</b><br/>Global <code>SKILL.md</code> instruction packs — compact catalog injected per turn, full instructions on demand (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 16 starter packs bundled. Per-turn <code>🧩 Skill used:</code> indicator.</td></tr></table></div>
 🌐 Full README (English): https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.md
@@ -68,7 +68,7 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | **Document RAG** | ✅ Local vector index over PDF / DOCX / XLSX, page-level provenance | ⚠️ `rag_local_files` covers workspace files, not document ingestion | 🟢 **Win** |
 | **Image & data viz** | ✅ OCR, image metadata + comparison, chart generation | ❌ No independent data-viz plugin found | 🟢 **Win** |
 | **Safe writes** | ✅ `.bak` on every edit, rollback on failure | ⚠️ No `.bak` guardrail found in their listings | 🟢 **Win** |
-| **Tool breadth** | ✅ 124 tools, backed by 1842 passing tests across 128 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
+| **Tool breadth** | ✅ 124 tools, backed by 1878 passing tests across 131 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
 | **Background commands** | ✅ Dedicated start / monitor / cancel trio — durable state, survives restarts | ⚠️ `execute_command (Background)` — in-memory Map (~1.3 KB source), no persistence, state dies with the process | 🟢 **Win** — lifecycle evidence: ours persists, theirs is one-shot UX |
 | **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
 | **Workspace-file RAG** | ✅ `rag_index_workspace` — semantic indexing of the whole workspace tree: .gitignore-aware walk, broad default file set, persistent index, no fake scores | ⚠️ `rag_local_files` — semantic, but re-embeds per query (no persistent index) and its degraded fallback returns a fake `score: 1` | 🟢 **Win** — persistent index + gitignore awareness — deeper |
@@ -137,7 +137,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 128 suites / 1842 tests green (v1.9.32)
+npm test                        # full suite: 131 suites / 1878 tests green (v1.9.33)
 ```
 
 ---
@@ -214,6 +214,7 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 
 | Version | Headline |
 |---|---|
+| **v1.9.33** | 27.12.2026 · Turn-scoped ctx-zipper relay — footer fuses a fresh turn-start relay measurement (raw-history scope, model-window and freshness gated; solo mode byte-identical), mid-loop deltas additive · folds `f78ef14`/`41d02fb` `ctx_footer` relay fusion (`pickFooterBaseTokens`) · +2 suites / +11 tests · canon **131 suites / 1878 tests** · 124 tools |
 | **v1.9.32** | 24.12.2026 · Checkpoint false-urgency fix + subagent stall fixes + bundled skill packs — decline-suppress ask watermark + opening-turn checkpoint gate; ALS-exempt budget guards, per-call `timeout_ms` (1 s–600 s), zero-tools guard, concurrency-ceiling wake; `release` + `file-encoding` skill packs (16→18) · +15 regression tests |
 | **v1.9.31** | 23.12.2026 · Workspace RAG indexing + plugin-interop hardening — `rag_index_workspace` ships as tool #124 (`src/tools/vectorRagTools.ts`): gitignore-aware workspace-tree semantic indexing, per-call ceilings, re-index dedupe · folds the plugin-interaction fix round: summaryModel reseed (compressHistory branch reachable), read-path summary sanitization + LSEP strip on memory facts, save_memory disk pre-load wipe-guard, 30 s GitHub API timeout · canon **128 suites / 1842 tests** · 124 tools |
 | **v1.9.30** | 22.12.2026 · Subagent task delegation — `delegate_task` ships as tool #123 (`src/tools/subagentTools.ts` + `src/utils/subagentRuntime.ts`; `subagentsEnabled` toggle, default OFF; guide: `SUBAGENTS.md`) · folds the 22.12 pile: SSRF validator (CODE_REVIEW #2b) · surrogate-safe ripgrep truncation · subagent runtime fixes + regression tests · full documentation sync · canon **127 suites / 1828 tests** · 123 tools |

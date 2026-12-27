@@ -1,6 +1,6 @@
 # Documentation Update Summary — AI Toolbox Plugin
 
-> `v1.9.32` · manifest revision 1 · canon **128 suites / 1842 tests** (16.12 code-review fix round + 21.12 Skills round: 18 High + ~60 Medium + ~35 Low resolved)
+> `v1.9.33` · manifest revision 1 · canon **131 suites / 1878 tests** (27.12 turn-scoped ctx-zipper relay round)
 
 ---
 
@@ -349,7 +349,7 @@ All dangerous tool categories are **disabled by default**:
 
 | File | Changes Made |
 |------|-------------|
-| `README.md` | Rewritten 05.09.2026 (v1.9.15): SEO restructure + code-verified figures — test counts since superseded by the current canon (**128 suites / 1842 tests**, 21.12 re-stamp); Security Hardening bullet corrected for current `isSafeRegex` behavior; **130+ tools**; unverified "24 modules" convention dropped; `utilityTools` (~27 incl. secret_scan) footnoted as not yet registered |
+| `README.md` | Rewritten 05.09.2026 (v1.9.15): SEO restructure + code-verified figures — test counts since superseded by the current canon (**131 suites / 1878 tests**, 27.12 re-stamp); Security Hardening bullet corrected for current `isSafeRegex` behavior; **130+ tools**; unverified "24 modules" convention dropped; `utilityTools` (~27 incl. secret_scan) footnoted as not yet registered |
 | `ARCHITECTURE.md` | Gateway Pattern marked as ABANDONED; tool counts corrected to 20 modules |
 | `TOOLS_REFERENCE.md` | Up-to-date (~132 tools documented) |
 | `SKILLS.md` | End-user skills guide — added 21.12 (Skills feature arc: global `SKILL.md` packs, 3 tools, 16-folder starter library under `Skills/`) |
