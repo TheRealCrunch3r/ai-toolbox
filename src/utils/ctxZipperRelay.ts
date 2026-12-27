@@ -1,8 +1,8 @@
 /**
  * CTX-ZIPPER MEASUREMENT-RELAY READER (13.12, owner directive) — companion-plugin bridge consumer side.
  *
- * WHEN ai-toolbox-ctx-zipper is installed it publishes its EXACT measured window figures every reply-loop
- * round to a stamped JSON relay file (writer contract pinned in the ctx-zipper repo's src/measurementRelay.ts).
+ * WHEN ai-toolbox-ctx-zipper is installed it publishes its existing turn-start measured window figure to a
+ * stamped JSON relay file (writer contract pinned in the ctx-zipper repo's src/measurementRelay.ts).
  * This module reads that figure so contextGuard.countTokens() can publish MEASURED counts through
  * TokenStatsManager — which is what budgetGuard's projections and every other guard consumer read. No
  * measurement here, no duplication of math: this file only locates, parses, validates, and freshness-gates.
@@ -31,22 +31,20 @@ const CTX_ZIPPER_PLUGIN_NAME = 'ai-toolbox-ctx-zipper';
 const RELAY_FORMAT_VERSION = 1;
 
 /**
- * Freshness window: ctx-zipper rewrites the relay at every message boundary, but a figure from the previous
- * round still describes THIS conversation's window contents accurately (nothing changed between rounds except
- * what ai_toolbox tracks separately as its own mid-loop delta). Idle chats may therefore legitimately carry
- * hours-old stamps — the gate exists to reject figures from OTHER conversations or dead installs, not to race
- * every write. Beyond this window a chat switch or config change makes the number untrustworthy → estimate.
+ * Freshness window: the writer publishes the measurement that shaped the current reply, before its tool
+ * rounds. ai_toolbox adds only the tool-payload delta recorded after that measurement. The processing/history scope,
+ * and the turn-start gate prevent cross-turn reuse; the freshness gate rejects old installs and dead writes.
+ * Beyond this window a chat switch or config change makes the number untrustworthy → estimate.
  */
 const FRESH_WINDOW_MS = 30 * 60 * 1000;
 
 /** Clock-skew allowance for stamps slightly ahead of now (same machine, but be honest about edge cases). */
 const STAMP_SKEW_MS = 60 * 1000;
 
-/** Read memoization window — guards may consult the bridge several times per turn; one disk read suffices. */
-const READ_CACHE_MS = 5 * 1000;
-
 /** A validated, fresh exact-count reading from the companion plugin's measurement relay. */
 export interface ExactTurnUsage {
+  /** Processing scope or history snapshot; required to prevent cross-turn reuse. */
+  historyHash: string;
   /** Measured prompt tokens in use (post-compaction where compaction ran — what was actually sent). */
   measuredUsed: number;
   /** Model context window limit the figure was measured against. */
@@ -59,9 +57,6 @@ export interface ExactTurnUsage {
 
 /** Test seam: explicit relay file path ('' = simulate missing); undefined restores location discovery. */
 let fileOverride: string | null = null;
-/** Memoized read result (hits AND misses) so repeated guard calls cost at most one disk read per window. */
-let cachedRead: { atMs: number; value: ExactTurnUsage | null } | null = null;
-
 /** Discovered owner dirs under the plugins tree, memoized — same probe as ctxZipperDetector, own cache. */
 let discoveredOwnerDirs: string[] | null = null;
 
@@ -90,19 +85,24 @@ function candidateRelayFiles(): string[] {
 }
 
 /** Validate + freshness-gate one parsed payload. Anything off-contract resolves to null — never a guess. */
-function parseRelay(raw: string, nowMs: number): ExactTurnUsage | null {
+function parseRelay(raw: string, nowMs: number, historyHash: string, notBeforeMs: number): ExactTurnUsage | null {
   try {
     const payload = JSON.parse(raw) as Record<string, unknown>;
     if (payload.v !== RELAY_FORMAT_VERSION) return null;
+    // Old unscoped payloads and another turn's payload read as absent so callers use their estimate.
+    if (typeof payload.historyHash !== 'string' || payload.historyHash !== historyHash) return null;
     const measuredUsed = payload.measuredUsed;
     const limit = payload.limit;
     const stampMs = payload.stampMs;
     if (typeof measuredUsed !== 'number' || !Number.isFinite(measuredUsed) || measuredUsed < 0) return null;
     if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) return null;
     if (typeof stampMs !== 'number' || !Number.isFinite(stampMs)) return null;
+    // A relay from before this preprocessing turn is never current, even if its scope is reused.
+    if (notBeforeMs > 0 && stampMs < notBeforeMs) return null;
     if (nowMs - stampMs > FRESH_WINDOW_MS) return null; // stale: another conversation, dead install, or long idle drift
     if (stampMs - nowMs > STAMP_SKEW_MS) return null; // stamped "in the future" beyond skew = corrupt clock data
     return {
+      historyHash,
       measuredUsed,
       limit,
       schemaIncluded: payload.schemaIncluded !== false, // absent marker = no definitions were offered; only explicit false is blind
@@ -116,7 +116,8 @@ function parseRelay(raw: string, nowMs: number): ExactTurnUsage | null {
 /**
  * Read the companion plugin's exact measured count, or null when unavailable/stale/unreadable (→ caller keeps
  * its estimation routine). Synchronous by design: every consumer (countTokens, guard projections) sits on a
- * hot path, and a memoized <200-byte read is cheaper than any async hop.
+ * hot path. Reads are deliberately uncached so an atomic replacement is visible immediately; `expectedLimit`
+ * optionally prevents a same-scope relay measured for another model window from winning the candidate probe.
  */
 /**
  * Hermetic-test default (house precedent, cf. dataDir.ts JEST_WORKER_ID fallback): under Jest WITHOUT an
@@ -126,39 +127,42 @@ function parseRelay(raw: string, nowMs: number): ExactTurnUsage | null {
  */
 const JEST_RUNTIME = typeof process !== 'undefined' && process.env.JEST_WORKER_ID !== undefined;
 
-export function readExactTurnUsage(nowMs: number = Date.now()): ExactTurnUsage | null {
-  if (cachedRead !== null && nowMs - cachedRead.atMs <= READ_CACHE_MS) return cachedRead.value;
+export function readExactTurnUsage(
+  historyHash: string,
+  nowMs: number = Date.now(),
+  expectedLimit?: number,
+  notBeforeMs: number = 0,
+): ExactTurnUsage | null {
+  if (historyHash.length === 0) return null;
   if (fileOverride === null && JEST_RUNTIME) {
-    cachedRead = { atMs: nowMs, value: null }; // opt-in required under Jest → estimation cascade stays byte-identical in every suite
+    // Opt-in required under Jest → estimation cascade stays byte-identical in every suite.
     return null;
   }
   let value: ExactTurnUsage | null = null;
+  // Do not memoize hits or misses: an atomic in-window replacement must be visible on the next read.
   for (const file of candidateRelayFiles()) {
     try {
       if (!existsSync(file)) continue;
-      const parsed = parseRelay(readFileSync(file, 'utf8'), nowMs);
-      if (parsed !== null) {
+      const parsed = parseRelay(readFileSync(file, 'utf8'), nowMs, historyHash, notBeforeMs);
+      if (parsed !== null && (expectedLimit === undefined || parsed.limit === expectedLimit)) {
         value = parsed;
-        break; // first valid + fresh candidate wins — data dir is the installed-mode authority, dev fallback second
+        break; // first valid, fresh, same-scope, same-window candidate wins
       }
     } catch {
       // Unreadable candidate: try the next location; absence anywhere is the safe default below.
     }
   }
-  cachedRead = { atMs: nowMs, value };
   return value;
 }
 
 /** Test hook (house convention): pin the relay file for hermetic suites; '' simulates a missing bridge. */
 export function setBridgeFileForTests(file?: string | null): void {
   fileOverride = typeof file === 'string' ? file : null;
-  cachedRead = null;
 }
 
-/** Test hook: clear discovery + memoization so the next read probes fresh state. */
+/** Test hook: clear discovery so the next read probes fresh state. Reads themselves are uncached. */
 export function resetCtxZipperRelayCachesForTests(): void {
   discoveredOwnerDirs = null;
-  cachedRead = null;
 }
 
 /**
@@ -166,9 +170,22 @@ export function resetCtxZipperRelayCachesForTests(): void {
  * Fuse the relay's measured window figure ONLY when it was measured against the CURRENT model window
  * (relay.limit === limit — never mix windows) AND included tool schemas (schemaIncluded — schema-blind
  * figures under-report and the footer has no flag channel; D1: skip fusion). Freshness is already
- * enforced upstream by readExactTurnUsage (null when stale/absent/garbage). Otherwise fall back to the
- * estimation baseline — byte-identical legacy behavior for solo operation (no ctx-zipper).
+ * enforced upstream by readExactTurnUsage (null when stale/absent/garbage), and the history hash must
+ * match the current raw turn. Otherwise fall back to the estimation baseline — byte-identical legacy
+ * behavior for solo operation (no ctx-zipper) or a different turn.
  */
-export function pickFooterBaseTokens(relay: ExactTurnUsage | null, limit: number, baseline: number): number {
-  return relay !== null && relay.limit === limit && relay.schemaIncluded ? relay.measuredUsed : baseline;
+export function pickFooterBaseTokens(
+  relay: ExactTurnUsage | null,
+  limit: number,
+  baseline: number,
+  historyHash: string,
+  notBeforeMs: number = 0,
+): number {
+  return relay !== null &&
+    relay.historyHash === historyHash &&
+    relay.limit === limit &&
+    relay.schemaIncluded &&
+    relay.stampMs >= notBeforeMs
+    ? relay.measuredUsed
+    : baseline;
 }

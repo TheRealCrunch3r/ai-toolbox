@@ -575,12 +575,15 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
           // LATER publish-skip on a future turn warns fresh instead of inheriting this flag.
           footerSuppressionNotified = false;
           const limit = TokenStatsManager.getMaxContextTokens();
-          // BUG 2 FIX (27.12, owner GO): fuse the ctx-zipper measurement relay into the footer numerator when fresh -
-          // mid-turn in-place compaction (CTX-ZIPPER DEFER 11.12) never republishes the baseline, so a pre-compaction
-          // baseline projected >100% while the wire had shrunk (153% vs 43.8% incident, BUGREPORT-ctx-footer). Gates:
-          // relay.limit === limit (never mix model windows) AND schemaIncluded (schema-blind figures under-report and
-          // the footer has no flag channel - skip fusion; the estimation fallback stays byte-identical otherwise).
-          const baseTokens = pickFooterBaseTokens(readExactTurnUsage(), limit, baseline); // D3 seam (option A): pure gate, hermetically tested in tests/bug2_footer_relay_fusion.test.ts
+          // BUG 2 FIX (27.12, owner GO): fuse the ctx-zipper turn-start measurement relay into the footer
+          // numerator when fresh. The relay is published before the tool rounds, so the accumulated mid-loop
+          // delta and this payload are still additive. Gates: same history scope and model window, plus
+          // schemaIncluded (schema-blind figures under-report and the footer has no flag channel - skip fusion;
+          // the estimation fallback stays byte-identical otherwise).
+          const historyHash = TokenStatsManager.getTurnHistoryHash();
+          const turnStartedAtMs = TokenStatsManager.getTurnRelayStartedAtMs();
+          const relay = readExactTurnUsage(historyHash, Date.now(), limit, turnStartedAtMs);
+          const baseTokens = pickFooterBaseTokens(relay, limit, baseline, historyHash, turnStartedAtMs); // D3 seam: scope + limit + schema gate
           // Payload self-size — mirrors TokenStatsManager.measurePayloadChars: raw length for strings,
           // JSON-serialized length for objects (with the same non-serializable fallback).
           let payloadChars: number;

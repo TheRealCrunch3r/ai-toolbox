@@ -24,6 +24,7 @@ import { getHostLocale, getOsLocale } from './hostLanguage.js';
 import { persistConcretePick } from './uiLabelBake';
 // CTX-ZIPPER DETECTOR (11.12, owner directive): companion plugin ai-toolbox-ctx-zipper hooks the prediction loop and compresses IN PLACE — when installed it is the single compression authority; PART B's boundary compression/recount/latch machinery defers to it. NOT installed ⇒ native behavior unchanged (solo operation stays fully supported).
 import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
+import { fingerprintRelayHistory, relayProcessingScope } from './utils/relayHistory';
 // 🧩 SKILLS (global SKILL.md folders): per-turn compact catalog injection — the wrapper preprocess() below appends
 // the catalog suffix AFTER the inner pipeline finishes (progressive disclosure: names + one-line descriptions only;
 // full instructions are loaded on demand via load_skill).
@@ -909,6 +910,8 @@ async function preprocessInner(
   // results are part of pullHistory() and get counted natively below — keeping them in the delta
   // would double-count them on the next mid-loop guard evaluation.
   TokenStatsManager.resetMidLoopDelta();
+  TokenStatsManager.markTurnRelayStart();
+  let relayHistoryHash = '';
 
   // 🧩 SKILL-USE (21.12, owner GO): new turn → clear the per-skill dedup set so the load_skill
   // "skill used" notice can fire again for this turn's first load of each skill.
@@ -947,6 +950,15 @@ async function preprocessInner(
       // { role, content } here so every downstream consumer (hasMeaningfulUserContent gate, system-prompt extraction,
       // summary input builder) finally sees real data. Plain/legacy shapes pass through byte-identically.
       const rawMessages = history.getMessagesArray();
+      if (Array.isArray(rawMessages)) {
+        try {
+          relayHistoryHash = relayProcessingScope(ctl) ?? fingerprintRelayHistory(rawMessages);
+          TokenStatsManager.setTurnHistoryHash(relayHistoryHash);
+        } catch (error) {
+          // A scope failure must preserve the legacy estimation path, not abort the turn.
+          console.warn('[ContextGuard] relay history fingerprint failed; using estimates:', error);
+        }
+      }
       const messages: { role?: string; content?: unknown; [key: string]: unknown }[] | undefined =
         Array.isArray(rawMessages) ? rawMessages.map(normalizeSdkHistoryMessage) : undefined;
       console.log('[ContextGuard DEBUG] Step 4: messages type:', typeof messages, 'isArray:', Array.isArray(messages));
@@ -1105,7 +1117,7 @@ async function preprocessInner(
       console.log('[ContextGuard DEBUG] Step 6: calling countTokens()...');
       
       try {
-        tokenCount = await contextGuard.countTokens(safeMessages, imageCount, activeModelId || undefined, extractedSystemPrompt, historyTextLength);
+        tokenCount = await contextGuard.countTokens(safeMessages, imageCount, activeModelId || undefined, extractedSystemPrompt, historyTextLength, relayHistoryHash);
         console.log('[ContextGuard DEBUG] Step 7: countTokens() succeeded, getting limits...');
       } catch (countError) {
         console.error('[ContextGuard DEBUG] STEP 6 FAILED:', countError);

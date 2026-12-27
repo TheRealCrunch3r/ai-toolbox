@@ -248,19 +248,22 @@ export class ContextGuard {
     imageCount: number = 0, 
     modelId?: string, 
     systemPrompt?: string,
-    historyTextLength?: number // ✅ New parameter: pre-calculated char count from native API
+    historyTextLength?: number, // ✅ New parameter: pre-calculated char count from native API
+    historyHash?: string // optional relay scope; omitted calls never consume another turn's measurement
   ): Promise<number> {
     // 🔹 P1 #3: Conditional logging
     debugLog('[COUNT]', `Processing ${messages.length} messages.`);
 
-    // 🎯 STEP 0 — EXACT-COUNT BRIDGE (13.12 owner directive): ai-toolbox-ctx-zipper publishes its MEASURED
-    // window figures every reply-loop round via the measurement-relay bridge. A fresh reading is a measured
-    // number of what was actually sent — it outranks every estimation tier below and flows through
-    // TokenStatsManager.setTurnEvaluation() to budgetGuard/context tiers unchanged (same publish seam as any
-    // count). Stale/missing/blind-schema-free relay ⇒ null ⇒ the existing cascade runs byte-identically, so
-    // solo operation without ctx-zipper stays exactly today's behavior. Schema-blind figures are still used
-    // but flagged loudly: they under-report what is really sent (template refused tool definitions).
-    const exact = readExactTurnUsage();
+    // 🎯 STEP 0 — EXACT-COUNT BRIDGE (13.12 owner directive): ai-toolbox-ctx-zipper publishes its existing
+    // turn-start MEASURED window figure via the measurement-relay bridge before the tool rounds. A fresh,
+    // same-history, same-window reading is a measured number of what was actually sent — it outranks every
+    // estimation tier below and flows through TokenStatsManager.setTurnEvaluation() to budgetGuard/context tiers
+    // unchanged (same publish seam as any count). Stale/missing/scope-mismatched relay ⇒ null ⇒ the existing
+    // cascade runs byte-identically, so solo operation without ctx-zipper stays exactly today's
+    // behavior. Schema-blind figures are still used but flagged loudly: they under-report what is really sent
+    // (template refused tool definitions).
+    const currentLimit = this.getTokenLimit();
+    const exact = readExactTurnUsage(historyHash ?? '', Date.now(), currentLimit, TokenStatsManager.getTurnRelayStartedAtMs());
     if (exact !== null) {
       let totalTokens = exact.measuredUsed;
       if (imageCount > 0) {

@@ -38,6 +38,11 @@ let midLoopDeltaChars = 0;
 /** Estimated token sum (shared agentic-density ratio — see estimateTokensFromChars() below) */
 let midLoopEstTokens = 0;
 
+// History scope for the current turn. The relay contains the turn-start measurement, so tool deltas
+// recorded after preprocess() remain additive to that measurement.
+let turnHistoryHash = '';
+let turnRelayStartedAtMs = 0;
+
 // FIX #20 A2 — turn-start baseline for the mid-loop guard, plus the model context limit it is
 // evaluated against. Set from promptPreprocessor.preprocess() right after ContextGuard computed
 // the authoritative count for this turn.
@@ -446,6 +451,8 @@ export class TokenStatsManager {
     }
     midLoopDeltaChars = 0;
     midLoopEstTokens = 0;
+    turnHistoryHash = '';
+    turnRelayStartedAtMs = 0;
     turnBaselineTokens = 0;
     maxContextTokens = 0;
     publishedTurnMessages = null; // FIX #21 (09.10) — stale-list hazard: previous turn's array would otherwise survive the reset window
@@ -458,6 +465,25 @@ export class TokenStatsManager {
   static setTurnEvaluation(baselineTokens: number, maxTokens: number): void {
     turnBaselineTokens = Math.max(0, baselineTokens);
     maxContextTokens = Math.max(0, maxTokens);
+  }
+
+  /** Publish the processing-context id or raw-history fingerprint scoping this turn's relay. */
+  static setTurnHistoryHash(historyHash: string): void {
+    turnHistoryHash = historyHash;
+  }
+
+  /** Earliest relay stamp eligible for this preprocessing turn. */
+  static markTurnRelayStart(startedAtMs: number = Date.now()): void {
+    turnRelayStartedAtMs = startedAtMs;
+  }
+
+  static getTurnRelayStartedAtMs(): number {
+    return turnRelayStartedAtMs;
+  }
+
+  /** Current turn's relay scope; empty means no relay value may be consumed. */
+  static getTurnHistoryHash(): string {
+    return turnHistoryHash;
   }
 
   /**
@@ -619,6 +645,8 @@ export class TokenStatsManager {
     cumulativeTotalTokens = 0; // 🔥 Reset cumulative tracker on new session
     midLoopDeltaChars = 0; // FIX #20 A1 — fresh session, no in-flight tool loop
     midLoopEstTokens = 0;
+    turnHistoryHash = '';
+    turnRelayStartedAtMs = 0;
     turnBaselineTokens = 0; // FIX #20 A2 — baseline/limit republished at next preprocess()
     maxContextTokens = 0;
     publishedTurnMessages = null; // FIX #21 (09.10) — chat reset ⇒ previous conversation's array must not leak into the new one
