@@ -160,3 +160,15 @@ export function resetCtxZipperRelayCachesForTests(): void {
   discoveredOwnerDirs = null;
   cachedRead = null;
 }
+
+/**
+ * BUG 2 FIX seam (27.12, owner GO — option A): pure selection of the ctx_footer projection base.
+ * Fuse the relay's measured window figure ONLY when it was measured against the CURRENT model window
+ * (relay.limit === limit — never mix windows) AND included tool schemas (schemaIncluded — schema-blind
+ * figures under-report and the footer has no flag channel; D1: skip fusion). Freshness is already
+ * enforced upstream by readExactTurnUsage (null when stale/absent/garbage). Otherwise fall back to the
+ * estimation baseline — byte-identical legacy behavior for solo operation (no ctx-zipper).
+ */
+export function pickFooterBaseTokens(relay: ExactTurnUsage | null, limit: number, baseline: number): number {
+  return relay !== null && relay.limit === limit && relay.schemaIncluded ? relay.measuredUsed : baseline;
+}

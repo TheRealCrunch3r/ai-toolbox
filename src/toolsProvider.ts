@@ -77,7 +77,7 @@ import { repeatReminder } from './utils/repeatToolReminder.js';
 import { spillTextIfNeeded } from './utils/toolPayloadSpill.js';
 // CTX-ZIPPER DETECTOR (11.12, owner directive): when the companion plugin is installed, its toolOffload stage moves oversized results out of context IN PLACE (hashed files + pointer previews) — ai_toolbox's inline spill cap defers to it instead of double-capping every result. Absent ⇒ native cap behavior unchanged.
 import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
-import { readExactTurnUsage } from './utils/ctxZipperRelay.js'; // BUG 2 FIX (27.12, owner GO): fresh measured window figure for the ctx_footer numerator - see the footer-block fusion gate below
+import { pickFooterBaseTokens, readExactTurnUsage } from './utils/ctxZipperRelay.js'; // BUG 2 FIX (27.12, owner GO): fresh measured window figure for the ctx_footer numerator - see the footer-block fusion gate below
 // Budget-Guard-Arc M2 (05.11, owner GO 04.11): budget-aware spill cap + self-describing marker — the FOURTH consumer of this wrapper's
 // shared projection (CTX-FOOTER / tier-2 / FIX-B are consumers 1–3); pure decision from src/budgetGuard.ts, no shared-state mutation.
 import { evaluateBudgetSpill, buildBudgetSpillMarker, resolveAutopauseThresholdPct, buildBudgetAutoPersistMarker } from './budgetGuard.js'; // + M3 (05.11): auto-persist threshold resolution & marker for the wrapper's session-scoped autopause rung
@@ -580,9 +580,7 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
           // baseline projected >100% while the wire had shrunk (153% vs 43.8% incident, BUGREPORT-ctx-footer). Gates:
           // relay.limit === limit (never mix model windows) AND schemaIncluded (schema-blind figures under-report and
           // the footer has no flag channel - skip fusion; the estimation fallback stays byte-identical otherwise).
-          const relay = readExactTurnUsage();
-          const fuseRelay = relay !== null && relay.limit === limit && relay.schemaIncluded;
-          const baseTokens = fuseRelay ? relay.measuredUsed : baseline;
+          const baseTokens = pickFooterBaseTokens(readExactTurnUsage(), limit, baseline); // D3 seam (option A): pure gate, hermetically tested in tests/bug2_footer_relay_fusion.test.ts
           // Payload self-size — mirrors TokenStatsManager.measurePayloadChars: raw length for strings,
           // JSON-serialized length for objects (with the same non-serializable fallback).
           let payloadChars: number;
