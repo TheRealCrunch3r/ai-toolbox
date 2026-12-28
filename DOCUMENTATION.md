@@ -1,6 +1,6 @@
 # Documentation Update Summary — AI Toolbox Plugin
 
-> `v1.9.34` · manifest revision 1 · canon **131 suites / 1886 tests** (28.12 relay review-fix round)
+> `v1.9.34` · manifest revision 1 · canon **131 suites / 1896 tests** (28.12 relay review-fix round)
 
 ---
 

@@ -2,7 +2,7 @@
 <b>English</b> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — All-in-One Autonomous AI Agent & Tool Plugin for Local LLMs in LM Studio</h1><hr/>
 <b>124 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with **Skills** (global instruction packs) and **Subagents** (task delegation).<br/>Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.34-2f80ed?style=plastic" alt="version v1.9.34"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201886%20green-3fb950?style=plastic" alt="tests 131 suites · 1886 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.34-2f80ed?style=plastic" alt="version v1.9.34"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201896%20green-3fb950?style=plastic" alt="tests 131 suites · 1896 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,9 +16,9 @@
 
 **124 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.34` · `124 ready-made tools` · `1886 tests green (131 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.34` · `124 ready-made tools` · `1896 tests green (131 suites)` · `5 locales` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.34: Relay Review Fixes</b><br/>The ctx-zipper measurement relay now enforces freshness and clock-skew inside `isRelayEffective` itself, the `countTokens` relay fallback is gated on an armed turn, pre-flight rounding matches `compressHistory`, and a fresh schema-included relay outranks the trusted gross count mid-loop. Solo mode stays byte-identical. Canon: 131 suites / 1886 tests.</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.34: Relay Review Fixes</b><br/>The ctx-zipper measurement relay now enforces freshness and clock-skew inside `isRelayEffective` itself, the `countTokens` relay fallback is gated on an armed turn, pre-flight rounding matches `compressHistory`, and a fresh schema-included relay outranks the trusted gross count mid-loop. Solo mode stays byte-identical. Canon: 131 suites / 1896 tests.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 New in v1.9.29: Skills</b><br/>Global <code>SKILL.md</code> instruction packs — compact catalog injected per turn, full instructions on demand (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 19 starter packs bundled. Per-turn <code>🧩 Skill used:</code> indicator.</td></tr></table></div>
 
@@ -72,7 +72,7 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | **Document RAG** | ✅ Local vector index over PDF / DOCX / XLSX, page-level provenance | ⚠️ `rag_local_files` covers workspace files, not document ingestion | 🟢 **Win** |
 | **Image & data viz** | ✅ OCR, image metadata + comparison, chart generation | ❌ No independent data-viz plugin found | 🟢 **Win** |
 | **Safe writes** | ✅ `.bak` on every edit, rollback on failure | ⚠️ No `.bak` guardrail found in their listings | 🟢 **Win** |
-| **Tool breadth** | ✅ 124 tools, backed by 1886 passing tests across 131 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
+| **Tool breadth** | ✅ 124 tools, backed by 1896 passing tests across 131 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
 | **Background commands** | ✅ Dedicated start / monitor / cancel trio — durable state, survives restarts | ⚠️ `execute_command (Background)` — in-memory Map (~1.3 KB source), no persistence, state dies with the process | 🟢 **Win** — lifecycle evidence: ours persists, theirs is one-shot UX |
 | **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
 | **Workspace-file RAG** | ✅ `rag_index_workspace` — semantic indexing of the whole workspace tree: .gitignore-aware walk, broad default file set, persistent index, no fake scores | ⚠️ `rag_local_files` — semantic, but re-embeds per query (no persistent index) and its degraded fallback returns a fake `score: 1` | 🟢 **Win** — persistent index + gitignore awareness — deeper |
@@ -141,7 +141,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 131 suites / 1886 tests green (v1.9.34)
+npm test                        # full suite: 131 suites / 1896 tests green (v1.9.34)
 ```
 
 ---
@@ -213,7 +213,7 @@ One plugin replaces an entire shelf. Here's every family, what it covers, and it
 
 | Version | Headline |
 |---|---|
-| **v1.9.34** | 28.12.2026 · Relay review fixes — freshness/clock-skew enforced inside `isRelayEffective`, `countTokens` fallback gated on an armed turn, pre-flight rounding unified with `compressHistory`, fresh schema-included relay outranks the trusted gross count mid-loop · +8 regression tests · canon **131 suites / 1886 tests** · 124 tools |
+| **v1.9.34** | 28.12.2026 · Relay review fixes — freshness/clock-skew enforced inside `isRelayEffective`, `countTokens` fallback gated on an armed turn, pre-flight rounding unified with `compressHistory`, fresh schema-included relay outranks the trusted gross count mid-loop · +8 regression tests · canon **131 suites / 1896 tests** · 124 tools |
 | **v1.9.33** | 27.12.2026 · Turn-scoped ctx-zipper relay — footer fuses a fresh turn-start relay measurement (raw-history scope, model-window and freshness gated; solo mode byte-identical), mid-loop deltas additive · folds `f78ef14`/`41d02fb` `ctx_footer` relay fusion (`pickFooterBaseTokens`) · +2 suites / +11 tests · canon **131 suites / 1878 tests** · 124 tools |
 | **v1.9.32** | 24.12.2026 · Checkpoint false-urgency fix + subagent stall fixes + bundled skill packs — decline-suppress ask watermark + opening-turn checkpoint gate; ALS-exempt budget guards, per-call `timeout_ms` (1 s–600 s), zero-tools guard, concurrency-ceiling wake; `release` + `file-encoding` skill packs (16→18) · +15 regression tests |
 | **v1.9.31** | 23.12.2026 · Workspace RAG indexing + plugin-interop hardening — `rag_index_workspace` ships as tool #124 (`src/tools/vectorRagTools.ts`): gitignore-aware workspace-tree semantic indexing, per-call ceilings, re-index dedupe · folds the plugin-interaction fix round: summaryModel reseed (compressHistory branch reachable), read-path summary sanitization + LSEP strip on memory facts, save_memory disk pre-load wipe-guard, 30 s GitHub API timeout · canon **128 suites / 1842 tests** · 124 tools |
