@@ -1,6 +1,6 @@
 # Documentation Update Summary — AI Toolbox Plugin
 
-> `v1.9.33` · manifest revision 1 · canon **131 suites / 1878 tests** (27.12 turn-scoped ctx-zipper relay round)
+> `v1.9.34` · manifest revision 1 · canon **131 suites / 1886 tests** (28.12 relay review-fix round)
 
 ---
 

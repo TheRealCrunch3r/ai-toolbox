@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一体化自主 AI Agent & 工具插件</h1><hr/>
 <b>124 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体，具备 **Skills**（全局指令包）和 **Subagents**（任务委派）。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.33-2f80ed?style=plastic" alt="version v1.9.33"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201878%20green-3fb950?style=plastic" alt="tests 131 个套件 · 1878 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.34-2f80ed?style=plastic" alt="version v1.9.34"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201886%20green-3fb950?style=plastic" alt="tests 131 个套件 · 1886 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,9 +16,9 @@
 
 **124 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG、**Skills**（全局指令包）、**Subagents**（任务委派）；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> `v1.9.33` · `124 个即用工具` · `1878 项测试通过（131 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
+> `v1.9.34` · `124 个即用工具` · `1886 项测试通过（131 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.33 新功能：按回合的 ctx-Zipper 中继</b><br/>`ctx_footer` 现在融合一条新鲜的回合起始中继测量（原始历史作用域、模型窗口与新鲜度均经校验），而非从过期的压缩前基线投影；循环内工具增量仍为加法，单机模式字节级一致。基准：131 个套件 / 1878 项测试。</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.34 新功能：中继审查修复</b><br/>ctx-zipper 测量中继现在在 `isRelayEffective` 内部自行校验新鲜度与时钟偏差，`countTokens` 中继回退仅在已武装回合内生效，预飞行取整与 `compressHistory` 一致，新鲜且包含 schema 的中继在循环内优先于可信毛计数。单机模式保持字节级一致。基准：131 个套件 / 1886 项测试。</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全局 <code>SKILL.md</code> 指令包 —— 紧凑目录每轮注入，完整指令按需加载（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。19 个入门包已内置。每轮 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 
@@ -76,7 +76,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 | **文档 RAG** | ✅ 基于 PDF / DOCX / XLSX 的本地向量索引，带页级溯源 | ⚠️ `rag_local_files` 只覆盖工作区文件，不做文档摄入 | 🟢 **胜** |
 | **图像与数据可视化** | ✅ OCR、图片元数据 + 对比、图表生成 | ❌ 未发现独立的数据可视化插件 | 🟢 **胜** |
 | **安全写入** | ✅ 每次编辑都写 `.bak`，失败自动回滚 | ⚠️ 其列表中未发现 `.bak` 防护 | 🟢 **胜** |
-| **工具广度** | ✅ 124 个工具，由 131 个套件共 1878 项通过的测试支撑 | ⚠️ 当前 README 工具列表中约 ~30 个 | 🟢 **广度胜** —— 但更小的界面可能更适合你 |
+| **工具广度** | ✅ 124 个工具，由 131 个套件共 1886 项通过的测试支撑 | ⚠️ 当前 README 工具列表中约 ~30 个 | 🟢 **广度胜** —— 但更小的界面可能更适合你 |
 | **后台命令** | ✅ 专用的启动 / 监控 / 取消三件套 | ⚠️ `execute_command (Background)` —— 内存 Map（~1.3 KB 源码），无持久化，状态随进程消亡 | 🟢 **胜** |
 | **浏览器自动化** | ✅ 持久化 Puppeteer 会话 | ✅ 持久化 Puppeteer 会话（`browser_session_open` / `control` / `close`） | 🟡 **平局** |
 | **工作区文件 RAG** | ✅ `rag_index_workspace` —— 对整个工作区树做语义索引：感知 `.gitignore` 的遍历、宽泛的默认文件集、持久化索引、无伪造分数 | ⚠️ `rag_local_files` —— 语义化，但每次查询重新嵌入（无持久化索引），退化回退返回伪造 `score: 1` | 🟢 **胜** —— 持久化索引 + 感知 gitignore —— 更深 |
@@ -145,7 +145,7 @@ PDF、Word 文档与电子表格 → **本地语义向量搜索**（数据不出
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 131 个套件 / 1878 tests green (v1.9.33)
+npm test                        # full suite: 131 个套件 / 1886 tests green (v1.9.34)
 ```
 
 ---
@@ -217,6 +217,7 @@ npm test                        # full suite: 131 个套件 / 1878 tests green (
 
 | 版本 | 头条 |
 |---|---|
+| **v1.9.34** | 28.12.2026 · 中继审查修复 — 新鲜度/时钟偏差改在 `isRelayEffective` 内部强制，`countTokens` 回退仅在已武装回合内生效，预飞行取整与 `compressHistory` 统一，新鲜且含 schema 的中继在循环内优先于可信毛计数 · +8 项回归测试 · 基准 **131 个套件 / 1886 项测试** · 124 个工具 |
 | **v1.9.33** | 27.12.2026 · 按回合的 ctx-Zipper 中继 — 页脚融合新鲜的回合起始中继测量（原始历史作用域、模型窗口与新鲜度校验；单机模式字节级一致），循环内增量为加法 · 包含 `f78ef14`/`41d02fb` 的 `ctx_footer` 中继融合（`pickFooterBaseTokens`） · +2 个套件 / +11 项测试 · 基准 **131 个套件 / 1878 项测试** · 124 个工具 |
 | **v1.9.32** | 24.12.2026 · 检查点虚假紧急修复 + 子代理停滞修复 + 内置技能包 — 拒绝抑制水位 + 开场回合检查点门控；ALS 豁免预算守卫、单次调用 `timeout_ms`（1 秒–600 秒）、零工具守卫、并发上限唤醒；技能包 `release` + `file-encoding`（16→18）· +15 项回归测试 |
 | **v1.9.31** | 23.12.2026 · 工作区 RAG 索引 + 插件互操作加固 — `rag_index_workspace` 作为第 124 个工具上线（`src/tools/vectorRagTools.ts`）：gitignore 感知的工作区树语义索引、单次调用上限、重新索引去重 · 合并插件互操作修复轮：summaryModel 接线（compressHistory 分支可达）、读取路径净化 + 记忆事实 LSEP 剥离、save_memory 磁盘预加载防护、GitHub API 30 秒超时 · canon **128 个套件 / 1842 tests** · 124 tools |
