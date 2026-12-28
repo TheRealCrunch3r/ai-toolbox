@@ -346,6 +346,18 @@ describe('FIX #20 A2 — mid-loop proactive checkpoint (guardMidLoopThreshold)',
     expect(savedEntries().length).toBe(0);
   });
 
+  it('evaluates an absolute zipper-effective base even with a zero delta (28.12 guard fix)', async () => {
+    const atLine = await tracker.guardMidLoopThreshold(FIRE_LINE, 0, LIMIT, { zipperEffective: true });
+    expect(atLine.fired).toBe(true);
+    expect(atLine.saved).toBe(true);
+  });
+
+  it('does NOT fire below the fire line with a zipper-effective zero delta', async () => {
+    const below = await tracker.guardMidLoopThreshold(FIRE_LINE - 1, 0, LIMIT, { zipperEffective: true });
+    expect(below.fired).toBe(false);
+    expect(savedEntries().length).toBe(0);
+  });
+
   it('re-fires only after growth since the last save reaches the hysteresis floor (F2, 17.09 — supersedes legacy any-growth dedupe)', async () => {
     // Hysteresis floor = max(4096, 5%·limit) mirrors autoTracker's formula at this limit → 4096 (density-independent).
     const FLOOR = Math.max(4096, Math.floor(LIMIT * 0.05)); // = 4096

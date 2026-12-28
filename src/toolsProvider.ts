@@ -77,7 +77,7 @@ import { repeatReminder } from './utils/repeatToolReminder.js';
 import { spillTextIfNeeded } from './utils/toolPayloadSpill.js';
 // CTX-ZIPPER DETECTOR (11.12, owner directive): when the companion plugin is installed, its toolOffload stage moves oversized results out of context IN PLACE (hashed files + pointer previews) — ai_toolbox's inline spill cap defers to it instead of double-capping every result. Absent ⇒ native cap behavior unchanged.
 import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
-import { pickFooterBaseTokens, readExactTurnUsage } from './utils/ctxZipperRelay.js'; // BUG 2 FIX (27.12, owner GO): fresh measured window figure for the ctx_footer numerator - see the footer-block fusion gate below
+import { pickFooterBaseTokens, pickZipperEffectiveGuardInputs, readExactTurnUsage } from './utils/ctxZipperRelay.js'; // BUG 2 FIX (27.12, owner GO): fresh measured window figure for the ctx_footer numerator - see the footer-block fusion gate below
 // Budget-Guard-Arc M2 (05.11, owner GO 04.11): budget-aware spill cap + self-describing marker — the FOURTH consumer of this wrapper's
 // shared projection (CTX-FOOTER / tier-2 / FIX-B are consumers 1–3); pure decision from src/budgetGuard.ts, no shared-state mutation.
 import { evaluateBudgetSpill, buildBudgetSpillMarker, resolveAutopauseThresholdPct, buildBudgetAutoPersistMarker } from './budgetGuard.js'; // + M3 (05.11): auto-persist threshold resolution & marker for the wrapper's session-scoped autopause rung
@@ -928,14 +928,32 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
         // BUGREPORT 24.12. Every main-turn-state consumer (footer, booking, mid-loop, M1, M2) is now ALS-gated.
         if (!isRunningInSubagent()) {
           TokenStatsManager.recordToolResult(raw.name ?? 'unknown_tool', result); // BUG #2 FIX (22.12): child payloads must never inflate the main turn's midLoopDelta
+          // NOTE (review 28.12, Low): the uncached readExactTurnUsage() at the footer site, this guard
+          // site and compressHistory's pre-flight are deliberate per-call probes (atomic replacement must
+          // stay visible). Accepted cost until profiling shows otherwise — see BUGREPORT 28.12.
+          // ZIPPER-EFFECTIVE GUARD INPUTS (28.12): when a fresh relay measurement
+          // proves the zipper already shrank what reaches the model, the gross
+          // mid-loop delta (raw payloads booked before in-place offload) must not
+          // arm the checkpoint. Absent/unproven relay => baseline + gross delta,
+          // byte-identical legacy behavior.
+          // LIMIT-SOURCE INVARIANT (review fix 28.12): getMaxContextTokens() and contextGuard's
+          // config.tokenLimit are the SAME published value — the single publish point is
+          // promptPreprocessor.preprocess() -> setTurnEvaluation(baseline, contextGuard.getTokenLimit()).
+          // A relay measured against a divergent window fails the limit gate in readExactTurnUsage /
+          // isRelayEffective and falls through to legacy gross counts (safe direction, never wrong-suppression).
+          const guardLimit = TokenStatsManager.getMaxContextTokens();
+          const guardHistoryHash = TokenStatsManager.getTurnHistoryHash();
+          const guardRelay = readExactTurnUsage(guardHistoryHash, Date.now(), guardLimit, TokenStatsManager.getTurnRelayStartedAtMs());
+          const guardInputs = pickZipperEffectiveGuardInputs(guardRelay, guardLimit, TokenStatsManager.getTurnBaseline(), TokenStatsManager.getMidLoopDeltaTokens(), guardHistoryHash, TokenStatsManager.getTurnRelayStartedAtMs());
+          if (guardInputs.zipperEffective) { console.log(`[AutoTracker] [MIDLOOP] Zipper-effective measured count ${guardInputs.effectiveTokens.toLocaleString('en-US')} - gross mid-loop delta suppressed for checkpoint decision`); }
           void autoTracker
             .guardMidLoopThreshold(
-              TokenStatsManager.getTurnBaseline(),
-              TokenStatsManager.getMidLoopDeltaTokens(),
-              TokenStatsManager.getMaxContextTokens(),
+              guardInputs.effectiveTokens,
+              guardInputs.deltaTokens,
+              guardLimit,
               // ARC-C full-summary wiring (owner request 05.12): the live turn's messages + model id exist ONLY here at this trigger site —
               // forward them so the mid-loop checkpoint can persist a real model-generated session summary instead of boilerplate.
-              { fullSummaryMessages: TokenStatsManager.getTurnMessages() ?? [], fallbackModelId: TokenStatsManager.getActiveChatModelId() || undefined },
+              { fullSummaryMessages: TokenStatsManager.getTurnMessages() ?? [], fallbackModelId: TokenStatsManager.getActiveChatModelId() || undefined, zipperEffective: guardInputs.zipperEffective },
             )
             .catch((err) => console.error('[AutoTracker] [MIDLOOP] Guard evaluation failed (non-fatal):', err));
         }

@@ -166,6 +166,34 @@ export function resetCtxZipperRelayCachesForTests(): void {
 }
 
 /**
+ * The single "zipper-effective" predicate — the ONLY criteria by which a relay
+ * measurement may suppress a gross-count decision. Version and window are already
+ * enforced upstream by readExactTurnUsage (null when off-contract); this adds the
+ * gates a directly-handed relay could otherwise slip through: same current history
+ * scope, same current model window, schema-included (schema-blind figures
+ * under-report), stamped at/after this turn's start, AND freshness/clock-skew
+ * against nowMs using the same constants as parseRelay — defense in depth, so a
+ * stale or far-future-stamped relay never passes even if a caller bypasses the
+ * reader. Install presence alone is NOT effective — a dead or stale zipper falls
+ * through to the caller's legacy estimation path.
+ */
+export function isRelayEffective(
+  relay: ExactTurnUsage | null,
+  limit: number,
+  historyHash: string,
+  notBeforeMs: number = 0,
+  nowMs: number = Date.now(),
+): boolean {
+  return relay !== null &&
+    relay.historyHash === historyHash &&
+    relay.limit === limit &&
+    relay.schemaIncluded &&
+    relay.stampMs >= notBeforeMs &&
+    nowMs - relay.stampMs <= FRESH_WINDOW_MS && // stale beyond the window ⇒ not effective (review fix 28.12)
+    relay.stampMs - nowMs <= STAMP_SKEW_MS; // "future" stamp beyond skew ⇒ corrupt clock data
+}
+
+/**
  * BUG 2 FIX seam (27.12, owner GO — option A): pure selection of the ctx_footer projection base.
  * Fuse the relay's measured window figure ONLY when it was measured against the CURRENT model window
  * (relay.limit === limit — never mix windows) AND included tool schemas (schemaIncluded — schema-blind
@@ -181,11 +209,44 @@ export function pickFooterBaseTokens(
   historyHash: string,
   notBeforeMs: number = 0,
 ): number {
-  return relay !== null &&
-    relay.historyHash === historyHash &&
-    relay.limit === limit &&
-    relay.schemaIncluded &&
-    relay.stampMs >= notBeforeMs
-    ? relay.measuredUsed
-    : baseline;
+  // Explicit null check narrows relay for the compiler — isRelayEffective already
+  // rejects null, so behavior is identical; the non-null assertion is simply gone.
+  if (relay !== null && isRelayEffective(relay, limit, historyHash, notBeforeMs)) {
+    return relay.measuredUsed;
+  }
+  return baseline;
+}
+
+/**
+ * Guard-input selection for the mid-loop checkpoint (AutoTracker.guardMidLoopThreshold
+ * via toolsProvider). When the zipper is effective, the relay figure is the post-offload
+ * measurement of what the model actually receives, so the gross mid-loop delta — raw
+ * tool-result payloads booked BEFORE the zipper's PredictionLoopHandler offloads them
+ * in place — must not be added on top of it: that double-count is the reported
+ * ContextGuard-overcount bug (214,003 reported vs 32,480 sent). When the zipper is
+ * absent or unproven, baseline + gross delta is returned unchanged, i.e. standalone
+ * behavior is byte-identical. Pure selection only — freshness stays in readExactTurnUsage.
+ */
+export interface ZipperEffectiveGuardInputs {
+  /** Base for the guard: relay.measuredUsed when effective, otherwise the estimation baseline. */
+  effectiveTokens: number;
+  /** Delta to add to effectiveTokens: 0 when effective (offloaded in place), else the gross delta. */
+  deltaTokens: number;
+  zipperEffective: boolean;
+}
+
+export function pickZipperEffectiveGuardInputs(
+  relay: ExactTurnUsage | null,
+  limit: number,
+  baseline: number,
+  deltaTokens: number,
+  historyHash: string,
+  notBeforeMs: number = 0,
+): ZipperEffectiveGuardInputs {
+  // Explicit null check narrows relay for the compiler — isRelayEffective already
+  // rejects null, so behavior is identical; the non-null assertion is simply gone.
+  if (relay !== null && isRelayEffective(relay, limit, historyHash, notBeforeMs)) {
+    return { effectiveTokens: relay.measuredUsed, deltaTokens: 0, zipperEffective: true };
+  }
+  return { effectiveTokens: baseline, deltaTokens, zipperEffective: false };
 }

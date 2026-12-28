@@ -1316,7 +1316,7 @@ async function preprocessInner(
         if (!compressionSuppressed) {
           // Forward the host abort signal so an in-flight summarization prediction stops when the user
           // cancels this turn (same ctl.abortSignal already used for embedding/retrieval below).
-          const compressedMessages = await contextGuard.compressHistory(safeMessages, ctl.abortSignal) as unknown as ChatMessage[];
+          const compressedMessages = await contextGuard.compressHistory(safeMessages, ctl.abortSignal, undefined, relayHistoryHash) as unknown as ChatMessage[];
           // Clear history by popping all messages
           while ((history?.getLength() ?? 0) > 0) {
             history.pop();

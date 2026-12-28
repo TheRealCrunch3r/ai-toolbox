@@ -101,6 +101,8 @@ export interface ContinuityGuardView {
 export interface AutoCheckpointFullSummaryOpts {
   fullSummaryMessages?: ReadonlyArray<Record<string, unknown>>;
   fallbackModelId?: string;
+  /** 28.12: caller supplied an absolute post-offload measured base (delta intentionally 0) — evaluate on the cumulative alone instead of short-circuiting on delta <= 0. */
+  zipperEffective?: boolean;
 }
 
 export const AutoTrackConfigSchema = z.object({
@@ -560,7 +562,7 @@ export class AutoTracker {
 
     // No new growth this call → nothing to evaluate (also covers the very first tool result when
     // the turn started below threshold and only a tiny payload was added).
-    if (deltaEstTokens <= 0) {
+    if (deltaEstTokens <= 0 && !opts?.zipperEffective) {
       return { fired: false };
     }
 

@@ -33,7 +33,7 @@ import type { LMStudioClient, LLMPredictionStats } from '@lmstudio/sdk';
 import { TokenStatsManager, estimateTokensFromChars } from './tokenStatsManager.js';
 // EXACT-COUNT BRIDGE (13.12 owner directive): when companion plugin ai-toolbox-ctx-zipper is installed it
 // publishes measured window figures every loop round; a fresh relay read outranks every estimation tier below.
-import { readExactTurnUsage } from './utils/ctxZipperRelay.js';
+import { isRelayEffective, readExactTurnUsage } from './utils/ctxZipperRelay.js';
 // Arc C (07.10): structured continuity generation at the compression trigger — parser + persist live in
 // sessionSummaryPersist.ts; cycle-free by construction (toolsProvider / all src/tools modules never import
 // contextGuard or promptPreprocessor, only index.ts imports both sides of that graph). FIX B (09.10) reuses BOTH
@@ -249,7 +249,7 @@ export class ContextGuard {
     modelId?: string, 
     systemPrompt?: string,
     historyTextLength?: number, // ✅ New parameter: pre-calculated char count from native API
-    historyHash?: string // optional relay scope; omitted calls never consume another turn's measurement
+    historyHash?: string // optional relay scope; omitted calls fall back to the stored turn scope ONLY while this turn is relay-armed (see STEP 0)
   ): Promise<number> {
     // 🔹 P1 #3: Conditional logging
     debugLog('[COUNT]', `Processing ${messages.length} messages.`);
@@ -263,7 +263,13 @@ export class ContextGuard {
     // behavior. Schema-blind figures are still used but flagged loudly: they under-report what is really sent
     // (template refused tool definitions).
     const currentLimit = this.getTokenLimit();
-    const exact = readExactTurnUsage(historyHash ?? '', Date.now(), currentLimit, TokenStatsManager.getTurnRelayStartedAtMs());
+    // Review fix (28.12): an omitted hash falls back to the stored turn scope ONLY while the
+    // current turn is relay-armed (startedAtMs > 0). Without that gate a leftover hash from a
+    // previous turn could consume an in-window relay — parseRelay skips the notBeforeMs check
+    // when it is 0. No armed turn ⇒ empty scope ⇒ readExactTurnUsage returns null ⇒ cascade below.
+    const relayStartedAtMs = TokenStatsManager.getTurnRelayStartedAtMs();
+    const relayScope = historyHash ?? (relayStartedAtMs > 0 ? TokenStatsManager.getTurnHistoryHash() : '');
+    const exact = readExactTurnUsage(relayScope, Date.now(), currentLimit, relayStartedAtMs);
     if (exact !== null) {
       let totalTokens = exact.measuredUsed;
       if (imageCount > 0) {
@@ -543,18 +549,30 @@ export class ContextGuard {
     messages: ContextMessage[],
     abortSignal?: AbortSignal,
     trustedTokenCount?: number,
+    historyHash?: string,
   ): Promise<ContextMessage[]> {
     // B1 (29.10) — single-counter contract: when the caller supplies its authoritative shared-density count
     // (only compressMidLoop does today), it IS this decision's count and NO independent recount runs at all
     // (saves an SDK/tiktoken pass over the full history mid-loop and removes that path's throw surface from
     // the tool-call loop). It feeds THIS threshold check only — never display figures or any other path.
+    // ZIPPER-EFFECTIVE OVERRIDE (28.12): a fresh, schema-included relay measurement
+    // for THIS turn outranks both the B1 trusted projection and the independent
+    // recount below - the trusted projection is a gross pre-offload count and
+    // deciding on it re-created the 214k-vs-32k overcount. No fresh/effective
+    // relay => byte-identical legacy behavior (B1 trusted verbatim, or recount).
+    const effectiveHash = historyHash ?? TokenStatsManager.getTurnHistoryHash();
+    const turnStartedAtMs = TokenStatsManager.getTurnRelayStartedAtMs();
+    const relayDecision = readExactTurnUsage(effectiveHash, Date.now(), this.config.tokenLimit, turnStartedAtMs);
     let currentTokens: number;
-    if (trustedTokenCount != null && Number.isFinite(trustedTokenCount) && trustedTokenCount > 0) {
+    if (relayDecision !== null && isRelayEffective(relayDecision, this.config.tokenLimit, effectiveHash, turnStartedAtMs)) {
+      currentTokens = Math.round(relayDecision.measuredUsed);
+      console.log(`[ContextGuard] [ZIPPER-EFFECTIVE] Using ctx-zipper measured count ${currentTokens.toLocaleString('en-US')} for the compression decision (gross/trusted count suppressed)`);
+    } else if (trustedTokenCount != null && Number.isFinite(trustedTokenCount) && trustedTokenCount > 0) {
       currentTokens = Math.round(trustedTokenCount);
       console.log(`[ContextGuard] [B1] Using caller-provided shared-density count ${currentTokens.toLocaleString('en-US')} for the compression decision (single-counter contract; independent recount suppressed)`);
     } else {
       // 🔹 FIX #2 (legacy path, byte-for-byte pre-B1): Pass summaryModel to countTokens so SDK-native counting is used during threshold check.
-      currentTokens = await this.countTokens(messages, 0, this.config.summaryModel);
+      currentTokens = await this.countTokens(messages, 0, this.config.summaryModel, undefined, undefined, effectiveHash);
     }
     // 📊 Percent-based trigger (07.10): compression at `compressionPercent` % of the effective window
     // (default 90% — numerically identical to the former hardcoded *0.9).
@@ -949,6 +967,20 @@ ${historyText}`;
       return { compressed: false, messages };
     }
 
+    // ZIPPER-EFFECTIVE PRE-FLIGHT (28.12): decide BEFORE any side effect. A fresh
+    // measured count below the compression threshold means the zipper already
+    // shrank what reaches the model - prune, checkpoint and Arc C must not run
+    // on the caller's gross projection. No effective relay => legacy pipeline.
+    const preFlightHash = TokenStatsManager.getTurnHistoryHash();
+    const preFlightStartedAtMs = TokenStatsManager.getTurnRelayStartedAtMs();
+    const preFlightRelay = readExactTurnUsage(preFlightHash, Date.now(), this.config.tokenLimit, preFlightStartedAtMs);
+    if (preFlightRelay !== null && isRelayEffective(preFlightRelay, this.config.tokenLimit, preFlightHash, preFlightStartedAtMs) && Math.round(preFlightRelay.measuredUsed) < this.config.tokenLimit * (this.config.compressionPercent / 100)) {
+      // Review fix (28.12, nit): round the measured count here exactly like compressHistory's
+      // zipper-effective branch — both threshold comparisons now price the same integer.
+      const preFlightMeasured = Math.round(preFlightRelay.measuredUsed);
+      console.log(`[ContextGuard] [TIER-2-COMPACT] Zipper-effective measured count ${preFlightMeasured.toLocaleString('en-US')} below threshold - skipping prune/checkpoint/Arc C`);
+      return { compressed: false, messages };
+    }
     // (1) C compaction family — store-before-prune of oversized payloads, same gate + ordering as PART B. Mid-loop parity matters:
     // an unpruned giant payload would sit in keepLast forever and re-fire the threshold almost immediately after compression.
     if (opts?.compactionEnabled !== false) {
@@ -1017,7 +1049,7 @@ ${historyText}`;
     // summary on prediction failure, and fires onCompression() → autoTracker.onContextCompressed() exactly like the boundary path. When no
     // valid count was passed (legacy callers / stubs without opts) compressHistory keeps its pre-B1 independent recount byte-for-byte.
     const b1TrustedCount = typeof opts?.currentTokens === 'number' && Number.isFinite(opts.currentTokens) ? opts.currentTokens : undefined;
-    const compressedMessages = await this.compressHistory(messages, opts?.abortSignal, b1TrustedCount);
+    const compressedMessages = await this.compressHistory(messages, opts?.abortSignal, b1TrustedCount, TokenStatsManager.getTurnHistoryHash());
 
     // Read-after-await in a single-threaded gap: no interleaving possible — _lastCompressionInfo is set by compressHistory itself on
     // EVERY return path (including the below-threshold no-op). Claiming `compressed:true` without this check would lie to the wrapper.

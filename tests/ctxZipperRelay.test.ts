@@ -16,11 +16,18 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   type ExactTurnUsage,
+  isRelayEffective,
   pickFooterBaseTokens,
+  pickZipperEffectiveGuardInputs,
   readExactTurnUsage,
   resetCtxZipperRelayCachesForTests,
   setBridgeFileForTests,
 } from '../src/utils/ctxZipperRelay.js';
+
+/** Build a valid in-memory reading for the pure-predicate tests (review fix 28.12, finding 2). */
+function reading(stampMs: number, over: Partial<ExactTurnUsage> = {}): ExactTurnUsage {
+  return { historyHash: HISTORY_HASH, measuredUsed: 1234, limit: 32768, schemaIncluded: true, stampMs, ...over };
+}
 
 let tmpDir: string;
 
@@ -147,5 +154,75 @@ describe('ctxZipperRelay — safety contract: everything off-contract reads as a
     };
     expect(pickFooterBaseTokens(relay, 8192, 100, HISTORY_HASH, NOW - 500)).toBe(100);
     expect(pickFooterBaseTokens(relay, 8192, 100, HISTORY_HASH, NOW - 1000)).toBe(1234);
+  });
+});
+describe('ctxZipperRelay — zipper-effective selection (28.12)', () => {
+  const makeRelay = (overrides: Partial<ExactTurnUsage> = {}): ExactTurnUsage => ({
+    historyHash: HISTORY_HASH,
+    measuredUsed: 32480,
+    limit: 131072,
+    schemaIncluded: true,
+    stampMs: NOW - 1000,
+    ...overrides,
+  });
+
+  it('isRelayEffective accepts a same-scope, schema-included reading at the turn-start boundary', () => {
+    expect(isRelayEffective(makeRelay(), 131072, HISTORY_HASH, NOW - 1000)).toBe(true);
+    expect(isRelayEffective(makeRelay(), 131072, HISTORY_HASH)).toBe(true);
+  });
+
+  it.each([
+    ['null relay', null, 131072, HISTORY_HASH, NOW - 2000],
+    ['different history', makeRelay({ historyHash: 'history-b' }), 131072, HISTORY_HASH, NOW - 2000],
+    ['different model window', makeRelay(), 65536, HISTORY_HASH, NOW - 2000],
+    ['schema-blind reading', makeRelay({ schemaIncluded: false }), 131072, HISTORY_HASH, NOW - 2000],
+    ['pre-turn stamp', makeRelay(), 131072, HISTORY_HASH, NOW - 500],
+  ])('isRelayEffective rejects %s', (_label, relay, limit, historyHash, notBeforeMs) => {
+    expect(isRelayEffective(relay, limit, historyHash, notBeforeMs)).toBe(false);
+  });
+
+  it('pickZipperEffectiveGuardInputs uses the measured count and suppresses the gross delta when effective', () => {
+    expect(pickZipperEffectiveGuardInputs(makeRelay(), 131072, 100000, 114023, HISTORY_HASH, NOW - 2000)).toEqual({
+      effectiveTokens: 32480,
+      deltaTokens: 0,
+      zipperEffective: true,
+    });
+  });
+
+  it.each([
+    ['null relay', null, 131072, HISTORY_HASH, NOW - 2000],
+    ['different history', makeRelay({ historyHash: 'history-b' }), 131072, HISTORY_HASH, NOW - 2000],
+    ['different model window', makeRelay(), 65536, HISTORY_HASH, NOW - 2000],
+    ['schema-blind reading', makeRelay({ schemaIncluded: false }), 131072, HISTORY_HASH, NOW - 2000],
+    ['pre-turn stamp', makeRelay(), 131072, HISTORY_HASH, NOW - 500],
+  ])('pickZipperEffectiveGuardInputs returns baseline + gross delta unchanged for %s', (_label, relay, limit, historyHash, notBeforeMs) => {
+    expect(pickZipperEffectiveGuardInputs(relay, limit, 100000, 114023, historyHash, notBeforeMs)).toEqual({
+      effectiveTokens: 100000,
+      deltaTokens: 114023,
+      zipperEffective: false,
+    });
+  });
+});describe('ctxZipperRelay — isRelayEffective enforces freshness itself (review fix 28.12)', () => {
+  it('rejects a relay older than the freshness window even when scope/limit/schema all match', () => {
+    const stale = reading(NOW - 31 * 60 * 1000); // 31 min old > 30 min window
+    expect(isRelayEffective(stale, 32768, HISTORY_HASH, 0, NOW)).toBe(false);
+  });
+
+  it('accepts a relay exactly inside the freshness window', () => {
+    const fresh = reading(NOW - 29 * 60 * 1000);
+    expect(isRelayEffective(fresh, 32768, HISTORY_HASH, 0, NOW)).toBe(true);
+  });
+
+  it('rejects a far-future stamp beyond the clock-skew allowance', () => {
+    const future = reading(NOW + 120 * 1000); // 2 min ahead > 60 s skew allowance
+    expect(isRelayEffective(future, 32768, HISTORY_HASH, 0, NOW)).toBe(false);
+  });
+
+  it('pickZipperEffectiveGuardInputs falls back to baseline for a stale relay (no suppression)', () => {
+    const stale = reading(NOW - 45 * 60 * 1000);
+    const inputs = pickZipperEffectiveGuardInputs(stale, 32768, 5000, 800, HISTORY_HASH, 0);
+    expect(inputs.zipperEffective).toBe(false);
+    expect(inputs.effectiveTokens).toBe(5000);
+    expect(inputs.deltaTokens).toBe(800);
   });
 });
