@@ -4,7 +4,7 @@
  *
  * Measures EXACTLY what the LM Studio host puts on the wire per request: each tool is serialized as
  *   { name, description, parameters: zodToJsonSchema(tool.parametersSchema) }
- * — the same call chain the SDK itself makes (@lmstudio/sdk 1.5.0 imports `zod-to-json-schema` ^3.22.5;
+ * — the same call chain the SDK itself makes (@lmstudio/sdk imports `zod-to-json-schema` ^3.22.5;
  * conversion site + field name verified in node_modules/@lmstudio/sdk/dist/index.mjs, 08.10).
  *
  * The harness drives the REAL production path: it loads dist/index.js, stubs the PluginContext

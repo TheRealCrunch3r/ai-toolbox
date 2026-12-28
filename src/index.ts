@@ -172,7 +172,7 @@ export async function main(context: PluginContext) {
   // Register the prompt preprocessor for Document RAG / Chat with Files
   context.withPromptPreprocessor(preprocess);
   
-  // Note: LM Studio SDK v1.5.0 doesn't expose getConfig() on PluginContext.
+  // Note: The LM Studio SDK doesn't expose getConfig() on PluginContext.
   // Configuration is handled automatically by the SDK's config system.
   // The toolsProvider will use default settings until UI toggles are applied.
   

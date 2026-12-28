@@ -4,7 +4,7 @@
  */
 
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-non-null-assertion */
-// The above disables are required because the LM Studio SDK (@lmstudio/sdk v1.5.0) 
+// The above disables are required because the LM Studio SDK (@lmstudio/sdk) 
 // internally uses `any` for model objects and their methods (respond(), result(), countTokens()).
 // This propagates through our code when interacting with SDK types. Suppressing is safer than 
 // casting every single interaction, matching established patterns in this codebase (e.g., refactorCodeTools.ts).

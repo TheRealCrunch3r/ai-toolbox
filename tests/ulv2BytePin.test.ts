@@ -52,8 +52,8 @@ import { resolveTurnLanguage } from '../src/promptPreprocessor';
 // these canonical values — behaviorally pinned in the triplication tests below; no separate const needed).
 const CANONICAL_CODES: readonly LanguageCode[] = ['en', 'de', 'es', 'zh-CN', 'zh-TW'];
 
-// The runtime shape of buildConfigSchematics().build() — verified against @lmstudio/sdk@1.5 (KVConfigSchematics):
-// { valueTypeLibrary, fields: Map<string, {valueTypeKey, valueTypeParams, schema, fullKey, defaultValue}>, extensionPrefixes }.
+// The runtime shape of buildConfigSchematics().build() — verified against @lmstudio/sdk@2.1.0 (KVConfigSchematics):
+// { valueTypeLibrary, fields: Map<string, {valueTypeKey, valueTypeParams, schema, fullKey, defaultValue}>, extensionPrefixes: Set<string> }.
 // `fields` is a REAL JS Map (67 entries post-Budget-Guard-Arc; 62 pre-arc) — the SDK exposes no plain-object accessor our pins may rely on.
 interface SchematicFieldEntry {
   valueTypeKey: string;
@@ -375,8 +375,9 @@ describe('UL-v2 step 6 — EN full-schematics byte pin (plain literals vs en-bun
     const plainKeys = [...fieldsPlain.keys()];
     expect(plainKeys).toEqual([...EXPECTED_FIELD_KEYS]);
     expect(builtFields(builtBaked)).toBeDefined();
-    // extensionPrefixes stays empty: config.ts registers no .extension() (SDK default []).
-    expect((builtPlain as unknown as { extensionPrefixes?: unknown[] }).extensionPrefixes ?? []).toEqual([]);
+    // extensionPrefixes stays empty: config.ts registers no .extension() (SDK default: empty Set<string> in 2.1.0; was [] in 1.5.0).
+    const prefixes = (builtPlain as unknown as { extensionPrefixes?: unknown }).extensionPrefixes;
+    expect(prefixes instanceof Set ? [...prefixes] : (prefixes ?? [])).toEqual([]);
   });
 
   test('every field entry is byte-identical between the plain EN build and the en-bundle bake', () => {

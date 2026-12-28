@@ -1,5 +1,5 @@
 /**
- * AI Toolbox Plugin - Dynamic Tools Provider (v1.5.0 Compatible)
+ * AI Toolbox Plugin - Dynamic Tools Provider (SDK-compatible)
  * 
  * This provider dynamically registers tools based on the current user configuration.
  * It respects UI toggles in real-time.

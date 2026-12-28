@@ -250,7 +250,7 @@ npm test                        # full suite: 131 个套件 / 1878 tests green (
 
 ## 核心依赖
 
-`@lmstudio/sdk` ^1.5.0 · `puppeteer` ^24 · `isomorphic-git` ^1.38 · `sharp` ^0.35.3 · `tesseract.js` ^7 · `pdf-parse` / `mammoth` / `xlsx`（文档管线）· `ripgrep` ^0.3.1（WASM 正则引擎，惰性加载）· `@dqbd/tiktoken`（ContextGuard）· `zod`（运行时校验）
+`@lmstudio/sdk` ^2.1.0 · `puppeteer` ^24 · `isomorphic-git` ^1.38 · `sharp` ^0.35.3 · `tesseract.js` ^7 · `pdf-parse` / `mammoth` / `xlsx`（文档管线）· `ripgrep` ^0.3.1（WASM 正则引擎，惰性加载）· `@dqbd/tiktoken`（ContextGuard）· `zod`（运行时校验）
 
 ---
 
