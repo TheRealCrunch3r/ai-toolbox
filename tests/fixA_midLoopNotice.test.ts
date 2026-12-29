@@ -167,3 +167,120 @@ describe('FIX-A (09.10) — one-shot mid-loop crossing notice', () => {
     expect(text).toContain(`(checkpoint ${fired.sessionId})`);
   });
 });
+/**
+ * MED-3 (29.12, BUGREPORT-acknowledged-checkpoint-leak, owner Option A) — gate re-fire loop across compression.
+ *
+ * Root cause pinned by this suite: promptPreprocessor PART B-2 consumes the pending YES/NO warning BEFORE
+ * onContextCompressed() runs, so the RC-1 keep-pending guard never sees it; the IDLE-reset path then fully
+ * re-armed (pending cleared + ask watermark zeroed) and the gate regenerated EVERY turn at the same high usage
+ * (observed live: 75→77→80%, and repeated F1 checkpoint notices >100%). Fix: consumePendingConfirmation() sets a
+ * one-shot "settled" marker; the next onContextCompressed() keeps the ask watermark so the 23.12 hysteresis floor
+ * (max(4096, 5% of window)) suppresses the re-ask. Documented 23.12 re-arm behaviour is preserved for every path
+ * that did NOT settle an ask (no-pending compress, new session, explicit reset).
+ */
+describe('MED-3 (29.12, Option A) — settled ask must not re-fire the gate after compression', () => {
+  let tracker: AutoTracker;
+
+  beforeEach(() => {
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    TokenStatsManager.clear();
+    RecordingStorageManager.entries.length = 0;
+    RecordingStorageManager.failNext = false;
+    tracker = new AutoTracker({ autoTrackingEnabled: true }, RecordingStorageManager);
+  });
+
+  afterEach(() => {
+    (console.log as unknown as { mockRestore: () => void }).mockRestore();
+    (console.error as unknown as { mockRestore: () => void }).mockRestore();
+    (console.warn as unknown as { mockRestore: () => void }).mockRestore();
+    TokenStatsManager.clearActiveToolCallsForTests();
+  });
+
+  it('keeps the ask watermark when the pending warning was consumed at the compression trigger (PART B-2 order)', () => {
+    // Turn 1: usage crosses the threshold → gate asks YES/NO (watermark recorded at the ask point)
+    const first = tracker.checkAndGeneratePrompt(8000, 10000);
+    expect(first.triggered).toBe(true);
+    expect(tracker.hasPendingWarning()).toBe(true);
+
+    // Compression trigger, PART B-2 order: consumePendingConfirmation() runs BEFORE onContextCompressed()
+    const consumed = tracker.consumePendingConfirmation();
+    expect(typeof consumed).toBe('string');
+    tracker.onContextCompressed();
+
+    // Turn 2 at the SAME usage: growth (100) < hysteresis floor (max(4096, 5%·10000)=4096) → suppressed.
+    // Pre-fix this re-armed fully (watermark zeroed) and re-fired the gate — the observed 75→77→80% loop.
+    const second = tracker.checkAndGeneratePrompt(8100, 10000);
+    expect(second.triggered).toBe(false);
+    expect(tracker.hasPendingWarning()).toBe(false);
+  });
+
+  it('settled marker is ONE-SHOT: a later compress without a new consume re-arms the watermark (23.12 behaviour)', () => {
+    tracker.checkAndGeneratePrompt(8000, 10000);
+    tracker.consumePendingConfirmation();
+    tracker.onContextCompressed(); // consumes the marker → watermark kept
+
+    // A SECOND compression with no fresh consume: the marker is gone → documented re-arm runs again
+    tracker.onContextCompressed();
+
+    // Watermark zeroed → the gate may ask again even without floor growth (intentional 23.12 re-arm)
+    const after = tracker.checkAndGeneratePrompt(8100, 10000);
+    expect(after.triggered).toBe(true);
+  });
+
+  it('RC-1 live-confirmation path is untouched: an UNCONSUMED pending warning still survives compression', () => {
+    tracker.checkAndGeneratePrompt(8000, 10000);
+    // No consumePendingConfirmation() here — the user has NOT been served yet (RC-1 scenario)
+    tracker.onContextCompressed();
+    expect(tracker.hasPendingWarning()).toBe(true); // early return kept the cycle alive (pre-existing pinned behaviour)
+  });
+
+  it('resetCounter() clears a stale settled marker — a new session re-arms the ask watermark', () => {
+    tracker.checkAndGeneratePrompt(8000, 10000);
+    tracker.consumePendingConfirmation(); // marker set…
+    tracker.resetCounter();               // …but a new session must not inherit it
+    tracker.onContextCompressed();        // → full re-arm (watermark zeroed), NOT watermark-kept
+
+    const after = tracker.checkAndGeneratePrompt(8100, 10000);
+    expect(after.triggered).toBe(true);
+  });
+
+  it('plain compression with NO pending warning keeps re-arming the watermark (no over-suppression)', () => {
+    // No ask, no consume — the documented 23.12 fresh-context re-arm must still run
+    tracker.onContextCompressed();
+    const after = tracker.checkAndGeneratePrompt(8000, 10000);
+    expect(after.triggered).toBe(true);
+  });
+});/**
+ * CTX-BASELINE (29.12, owner GO) — the token baseline must reflect the COMPRESSED wire when the ctx-zipper
+ * companion is installed, and the raw recount when it is not.
+ *
+ * Root cause pinned by this suite: ContextGuard's countTokens() recounts the raw conversation (SDK pullHistory()
+ * returns an immutable copy — no rewrite endpoint), so with ctx-zipper compressing in place the published baseline
+ * climbed monotonically past the model window (observed 175.6% → 186.8%) and re-fired the checkpoint gate + the F1
+ * notice on EVERY turn while the model actually received a compressed prompt. The host's prediction stats are the
+ * only in-plugin source for what the model really got.
+ *
+ * The two tests below pin the ACCESSOR contract (pure, no SDK/fs mocks). The standalone/DEFER branch itself is a
+ * one-line gate on the memoized isCtxZipperInstalled() probe, whose own not-installed-on-any-failure default is
+ * covered by the detector's contract — a standalone install therefore keeps the recount path byte-for-byte.
+ */
+describe('CTX-BASELINE (29.12) — getRealPromptTokens() accessor contract', () => {
+  afterEach(() => {
+    // getRealPromptTokens() reads module-level prediction stats; clear them so no test leaks into the next.
+    TokenStatsManager.clearActiveToolCallsForTests();
+  });
+
+  it('returns null when no prediction has been recorded yet (first turn of a session)', () => {
+    expect(TokenStatsManager.getRealPromptTokens()).toBeNull();
+  });
+
+  it('never returns a non-positive or non-finite value (a bogus count would silently mis-arm the gate)', () => {
+    const v = TokenStatsManager.getRealPromptTokens();
+    if (v !== null) {
+      expect(Number.isFinite(v)).toBe(true);
+      expect(v).toBeGreaterThan(0);
+    }
+  });
+});

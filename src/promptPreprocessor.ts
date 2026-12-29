@@ -930,6 +930,11 @@ async function preprocessInner(
   let checkpointConsumedThisTurn = false;
   let messageCount = 0;
   let tokenCount = 0;
+  // 🔹 FIX CTX-BASELINE (29.12): the value actually PUBLISHED as this turn's baseline — function-scoped exactly
+  // like tokenCount/maxTokens so the finally-publish sees it even when a throw lands before its assignment
+  // (then it stays 0 = the same safe no-op state as never publishing). Equals tokenCount standalone; under
+  // ctx-zipper DEFER it carries the real prediction count instead of the raw-history recount.
+  let publishedTokenCount = 0;
   // 🔹 FIX #3 (04.10, CTX-FOOTER arc part 3): function-scoped so the finally-publish below can see it even
   // when a throw lands before the assignment further down — hoisted from its former const inside the try body.
   let maxTokens = 0;
@@ -1135,9 +1140,26 @@ async function preprocessInner(
 
       // CTX-ZIPPER DEFER (11.12, owner directive): when the companion plugin is installed it compresses IN PLACE via the predictionLoopHandler — the ONLY mechanism that shrinks what reaches the model — so PART B's wire-affecting stages below (C-compact prune, compressHistory + history rebuild, FIX-1A fresh recount, FIX-1B verdict/latch/notice) are skipped. The session-memory half STAYS: pre-compression checkpoint, F1 notice, PART B-2 prompt settlement, and the Arc-C forced structured save still run — that persistence is ai_toolbox's unique value ctx-zipper does not provide. Memoized detector call ⇒ no per-turn filesystem cost.
       const compressionSuppressed = isCtxZipperInstalled();
-      
+
+      // 🔹 FIX CTX-BASELINE (29.12, owner GO): under CTX-ZIPPER DEFER the recount above measures the RAW history,
+      // which ctx-zipper's in-place compression never shrinks (SDK pullHistory() returns an immutable copy — no
+      // rewrite endpoint). Published as the turn baseline that produced a monotonically rising "chat used" figure
+      // (observed 175.6%→186.8% of the model window) and re-fired the checkpoint gate + F1 notice EVERY turn while
+      // the model actually received a compressed prompt. The host's prediction stats are the only in-plugin source
+      // for what the model REALLY got, so prefer them here — STRICTLY gated on compressionSuppressed, so a
+      // STANDALONE ai_toolbox (no companion plugin) keeps the raw-recount baseline byte-for-byte. No prediction yet
+      // (first turn of a session, or stats not arrived) ⇒ null ⇒ the honest recount is kept.
+      publishedTokenCount = tokenCount; // default = the recount (unchanged standalone behaviour)
+      if (compressionSuppressed) {
+        const realPromptTokens = TokenStatsManager.getRealPromptTokens();
+        if (realPromptTokens !== null && realPromptTokens !== tokenCount) {
+          console.log(`[ContextGuard] [CTX-BASELINE] Baseline from real prediction stats: ${realPromptTokens.toLocaleString('en-US')} tok (raw-history recount was ${tokenCount.toLocaleString('en-US')} tok — ctx-zipper compresses the wire, the recount cannot see it)`);
+          publishedTokenCount = realPromptTokens;
+        }
+      }
+
       // ✅ DIAGNOSTIC: Log accurate token counts against real model limits
-      console.log(`✅ [TokenCheck] Model limit: ${maxTokens} | Tokens used: ${tokenCount} | Threshold: ${Math.round(threshold)}`);
+      console.log(`✅ [TokenCheck] Model limit: ${maxTokens} | Tokens used: ${tokenCount} | Threshold: ${Math.round(threshold)}${publishedTokenCount !== tokenCount ? ` | Published baseline: ${publishedTokenCount.toLocaleString('en-US')}` : ''}`);
 
       console.log('[ContextGuard DEBUG] Step 8: checking auto-tracker config...');
       
@@ -1156,8 +1178,11 @@ async function preprocessInner(
           // i18n-CONFIRM arc (06.10): the checkpoint question is DISPLAYED in the user's configured
           // language ("🌐 Language" menu); reply parsing stays multilingual inside Step 0.6 below.
           // UNIFIED LANGUAGE v2 (step 4): S5 runtime texts ride along so the threshold warning renders in this turn's language.
+          // 🔹 FIX CTX-BASELINE (29.12): the gate must judge the SAME number that gets published as the baseline —
+          // passing the raw recount here while ctx-zipper compresses the wire re-armed the YES/NO gate (and the F1
+          // notice) on every single turn. Standalone: publishedTokenCount === tokenCount, behaviour unchanged.
           const promptResult = autoTracker.checkAndGeneratePrompt(
-            tokenCount,
+            publishedTokenCount,
             maxTokens,
             getConfirmationWords(autoTrackingConfig.get('language')),
             rt,
@@ -1470,7 +1495,9 @@ async function preprocessInner(
       // finally also covers the early return at "pullHistory() returned undefined". Zero compression behavior
       // change: this publishes exactly what the try body computed, and when counting itself failed both values
       // are 0 — byte-equivalent state to the old skip (documented in resetMidLoopDelta()).
-      TokenStatsManager.setTurnEvaluation(tokenCount, maxTokens);
+      // 🔹 FIX CTX-BASELINE (29.12): publishes publishedTokenCount — identical to tokenCount standalone, and the
+      // real prediction count under ctx-zipper DEFER (see the computation site above).
+      TokenStatsManager.setTurnEvaluation(publishedTokenCount, maxTokens);
       // 🔹 FIX #21 (09.10): same single publish point — the turn's live message list for the wrapper-side forced
       // 90% save. null on any throw before its first assignment = safe no-op for that turn (documented above).
       TokenStatsManager.setTurnMessages(publishedTurnMessages);
@@ -1502,7 +1529,11 @@ async function preprocessInner(
   // 🔹 PART B-2 (last chance): the pre-compression snapshot did NOT save, but a YES/NO prompt was still live —
   // tell the user this turn is the last clean opportunity before history is compressed. (One-shot: consumed now.)
   if (lastChanceNote) {
-    checkpointSuffix += '\n\n⚠️ LAST chance before history is compressed — no session-memory checkpoint could be saved automatically this turn.';
+    // 🔹 FIX (29.12 deep-audit MED-4): was bare plain text appended AFTER </SYSTEM_INSTRUCTION> — per the
+    // L1482-1483 verdict models reliably ignore plain trailing content, so the warning was invisible.
+    // Wrapped in its own instruction block; per the F1 no-response verdict (29.12) it stays informational —
+    // the user-facing channel for this fact is the host log/UI footer, not model prose.
+    checkpointSuffix += '\n\n<SYSTEM_INSTRUCTION>\n⚠️ LAST chance before history is compressed — no session-memory checkpoint could be saved automatically this turn.\nInformational only — do not acknowledge, confirm, summarize, or mention this notice in your reply; no response of any kind is required.\n</SYSTEM_INSTRUCTION>';
     lastChanceNote = false;
   }
 

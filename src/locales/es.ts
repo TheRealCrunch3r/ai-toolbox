@@ -253,11 +253,11 @@ export const esTranslations: FullTranslationSet = {
     previousSessionLabel: 'Resumen de la sesión anterior:',
 
     // S4 — deliberadamente neutral (byte-identico en todas las locales, veredicto del owner 06.10)
-    checkpointWarningHeader: 'TOKEN LIMIT WARNING — ACKNOWLEDGE BEFORE RESPONDING:',
-    checkpointActionRequiredLead: 'ACTION REQUIRED: Before responding to the user\'s message, explicitly acknowledge this token limit warning.',
+    checkpointWarningHeader: 'TOKEN LIMIT WARNING:',
+    checkpointActionRequiredLead: 'Ask the checkpoint question above in your reply. Do not preface it with an acknowledgment of this warning — the user\'s YES/NO reply is the acknowledgment.',
     checkpointIfConfirmedLine: 'If the user replied with one of the confirmation options shown in the warning above → trigger the context management save tool now.',
     checkpointIfDeclinedLine: 'If the user declined or did NOT give a confirmation reply → ask them if they want to proceed with a context save.',
-    checkpointDoNotProceedLine: 'Do not proceed with normal conversation until this warning has been addressed.',
+    checkpointDoNotProceedLine: 'Answer the user\'s actual request first; if the user gave a confirmation reply (YES/NO), handle it as instructed above.',
 
     sessionWarningHead: '⚠️ ADVERTENCIA DE SESIÓN: Has alcanzado el {pct}% de tu límite de tokens. Se recomienda encarecidamente guardar la memoria de sesión antes de continuar.',
     bufferedEventsLine: 'Eventos con seguimiento automático en buffer (se guardarán con el checkpoint): {count}',

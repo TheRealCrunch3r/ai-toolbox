@@ -46,11 +46,11 @@ export interface RuntimeTexts {
   // verdict, i18n-CONFIRM arc): reply parsing accepts every shipped language's words, so the instruction
   // references "the confirmation options shown in the warning" instead of one language's words. All five
   // locales ship the SAME neutral text; rewording per locale requires explicit owner GO (parked decision).
-  checkpointWarningHeader: string;       // 'TOKEN LIMIT WARNING — ACKNOWLEDGE BEFORE RESPONDING:' ({pendingWarning} inserted below)
+  checkpointWarningHeader: string;       // 'TOKEN LIMIT WARNING:' ({pendingWarning} inserted below)
   checkpointActionRequiredLead: string;  // first ACTION REQUIRED line
   checkpointIfConfirmedLine: string;     // 'If the user replied with one of the confirmation options...'
   checkpointIfDeclinedLine: string;      // 'If the user declined or did NOT give a confirmation reply...'
-  checkpointDoNotProceedLine: string;    // 'Do not proceed with normal conversation until this warning has been addressed.'
+  checkpointDoNotProceedLine: string;    // 'Answer the user\'s actual request first; …' (29.12 HIGH-2 reword — no stall)
 
   // S5 — autoTracker threshold warning (autoTracker.checkAndGeneratePrompt)
   sessionWarningHead: string;            // '⚠️ SESSION WARNING: You have reached {pct}% of your token limit. It is highly recommended to save session memory before continuing.'

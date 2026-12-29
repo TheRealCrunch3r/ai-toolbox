@@ -252,11 +252,11 @@ export const zhTWTranslations: FullTranslationSet = {
     previousSessionLabel: '上一次會話摘要：',
 
     // S4 — 刻意保持中性（所有語言檔逐位元組相同，owner 06.10 裁決）
-    checkpointWarningHeader: 'TOKEN LIMIT WARNING — ACKNOWLEDGE BEFORE RESPONDING:',
-    checkpointActionRequiredLead: 'ACTION REQUIRED: Before responding to the user\'s message, explicitly acknowledge this token limit warning.',
+    checkpointWarningHeader: 'TOKEN LIMIT WARNING:',
+    checkpointActionRequiredLead: 'Ask the checkpoint question above in your reply. Do not preface it with an acknowledgment of this warning — the user\'s YES/NO reply is the acknowledgment.',
     checkpointIfConfirmedLine: 'If the user replied with one of the confirmation options shown in the warning above → trigger the context management save tool now.',
     checkpointIfDeclinedLine: 'If the user declined or did NOT give a confirmation reply → ask them if they want to proceed with a context save.',
-    checkpointDoNotProceedLine: 'Do not proceed with normal conversation until this warning has been addressed.',
+    checkpointDoNotProceedLine: 'Answer the user\'s actual request first; if the user gave a confirmation reply (YES/NO), handle it as instructed above.',
 
     sessionWarningHead: '⚠️ 會話警告：你已達到 token 上限的 {pct}%。建議在繼續之前先儲存會話記憶。',
     bufferedEventsLine: '緩衝區中的自動追蹤事件（將隨檢查點一起儲存）：{count}',

@@ -200,6 +200,15 @@ export class AutoTracker {
   // onContextCompressed() IDLE-reset path (NOT the RC-1 live-confirmation path — that cycle stays alive).
   private _askedAtEffectiveTokens = 0;
 
+  // 🔹 FIX MED-3 (29.12, BUGREPORT-acknowledged-checkpoint-leak): one-shot "settled" marker. Set when a pending
+  // YES/NO warning is consumed at a compression trigger (consumePendingConfirmation from promptPreprocessor PART
+  // B-2) — the ask WAS served to the user (injected into the model input), not abandoned. The following
+  // onContextCompressed() then keeps the ask watermark instead of re-zeroing it, so the gate cannot regenerate on
+  // the very next turn at the same high usage (observed re-fire loop 75→77→80% and repeated F1 checkpoint notices
+  // >100%). Consumed (cleared) by the next onContextCompressed(); also cleared in resetCounter()/resetTokenThreshold()
+  // so it can never leak across sessions or cycles.
+  private _checkpointSettledAtCompression = false;
+
   // 🔹 FIX #20 (A2): cumulative tokens at which this turn's mid-loop guard already fired.
   // Re-fires only if usage grows beyond that point again (e.g., one more huge tool payload).
   private _midLoopGuardedAt = 0;
@@ -374,6 +383,7 @@ export class AutoTracker {
     // again. (No production callers today — test-suite beforeEach hygiene; keeps hermetic suites from leaking a
     // stale watermark across cases.)
     this._askedAtEffectiveTokens = 0;
+    this._checkpointSettledAtCompression = false; // 🔹 FIX MED-3 (29.12): full reset re-arms the settled marker too
     if (this.currentState !== AutoTrackState.IDLE) {
       debugLog('[RESET]', `Explicit reset from ${this.currentState} → IDLE`);
       this.transitionTo(AutoTrackState.IDLE, 'explicit_reset');
@@ -494,6 +504,10 @@ export class AutoTracker {
     if (warn) {
       debugLog('[CONSUME]', 'Pending warning consumed');
       this.pendingCheckpointWarning = undefined; // 🔹 Clear so it doesn't repeat every turn
+      // 🔹 FIX MED-3 (29.12): mark this ask settled — the warning WAS served to the user (injected into the
+      // model input), not abandoned. The following onContextCompressed() must keep the ask watermark so the
+      // gate cannot regenerate on the next turn at the same usage (see _checkpointSettledAtCompression docs).
+      this._checkpointSettledAtCompression = true;
     }
     return warn;
   }
@@ -1067,6 +1081,7 @@ export class AutoTracker {
     this.lastWarningLanguage = '';
     this._midLoopGuardedAt = 0; // FIX #20 A2 — new session, guard re-arms from zero
     this._askedAtEffectiveTokens = 0; // 🔹 FIX (23.12): new session re-arms the checkpoint ask watermark
+    this._checkpointSettledAtCompression = false; // 🔹 FIX MED-3 (29.12): a new session must not inherit a settled marker
     // 🔹 REVIEW FIX (16.12, LOW): a new session must NOT carry over a mid-loop crossing notice armed in the previous
     // one — pre-fix the notice survived resetCounter() and preprocess() injected the stale "previous turn" text into
     // the fresh session's first message. (onContextCompressed() deliberately does NOT clear it — pinned by
@@ -1139,6 +1154,16 @@ export class AutoTracker {
 
     // Clear pending warning so it doesn't trigger again on the fresh context (only when not live)
     this.pendingCheckpointWarning = undefined;
+    // 🔹 FIX MED-3 (29.12): the pending warning was consumed at the compression trigger (settled marker set by
+    // consumePendingConfirmation) — the ask was SERVED, so keep the ask watermark instead of re-arming it.
+    // Zeroing it here made the very next turn regenerate the gate at the same high usage (re-fire loop 75→77→80%,
+    // repeated F1 checkpoint notices). The hysteresis floor (max(4096, 5% of window)) still allows a legitimate
+    // re-ask once usage grows past it. One-shot: consumed here.
+    if (this._checkpointSettledAtCompression) {
+      this._checkpointSettledAtCompression = false;
+      debugLog('[COMPRESS]', `Ask watermark kept at ${this._askedAtEffectiveTokens} tokens — settled ask must not re-fire the gate`);
+      return;
+    }
     // 🔹 FIX (token-limit false urgency, 23.12): fresh context → re-arm the ask watermark so a new cycle can ask
     // again. Placed AFTER the RC-1 early return on purpose: a LIVE pending confirmation keeps the cycle alive and
     // must not lose its watermark (the user was already asked; re-asking would stack banners).

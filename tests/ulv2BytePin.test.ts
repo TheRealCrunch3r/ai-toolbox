@@ -527,13 +527,21 @@ describe('UL-v2 step 6 — RuntimeTexts pins (S1–S6 + RAG + answerLanguageLine
 
     // S4 checkpoint wrapper — deliberately language-agnostic in ALL five locales (owner verdict, i18n-CONFIRM arc):
     // the SAME neutral text must ship everywhere; rewording per locale requires explicit owner GO.
-    const NEUTRAL_S4_HEADER = 'TOKEN LIMIT WARNING — ACKNOWLEDGE BEFORE RESPONDING:';
+    const NEUTRAL_S4_HEADER = 'TOKEN LIMIT WARNING:';
     expect(rt.checkpointWarningHeader).toBe(NEUTRAL_S4_HEADER);
     const driftedLocales: string[] = [];
     for (const [lang] of Object.entries(LOCALE_SETS)) {
       if (getRuntimeTexts(lang).checkpointWarningHeader !== NEUTRAL_S4_HEADER) driftedLocales.push(lang);
     }
     expect(driftedLocales).toEqual([]);
+
+    // 🔹 FIX (29.12 deep-audit HIGH-1/HIGH-2): the gate must not demand visible acknowledgment prose
+    // (the leak shape from BUGREPORT-acknowledged-checkpoint-leak) and must not stall the user's actual
+    // request. Pinned so neither can return unnoticed.
+    expect(rt.checkpointActionRequiredLead).toContain('Do not preface it with an acknowledgment');
+    expect(rt.checkpointActionRequiredLead).not.toMatch(/explicitly acknowledge/i);
+    expect(rt.checkpointDoNotProceedLine).toContain('Answer the user');
+    expect(rt.checkpointDoNotProceedLine).not.toMatch(/Do not proceed with normal conversation/i);
 
     // S5 autoTracker threshold warning.
     expect(rt.sessionWarningHead).toBe(

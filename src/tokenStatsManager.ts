@@ -356,6 +356,24 @@ export class TokenStatsManager {
   }
 
   /**
+   * 🔹 FIX CTX-BASELINE (29.12, owner GO): the REAL prompt-token count the host reported for the MOST RECENT
+   * prediction, or null when no prediction stats exist yet.
+   *
+   * Why this exists: ContextGuard's countTokens() recounts the RAW conversation (SDK pullHistory() returns an
+   * immutable copy — no rewrite endpoint), so with the ctx-zipper companion installed it can never observe the
+   * compressed wire. That made the published turn baseline climb monotonically past the model window (observed
+   * 175.6%→186.8%) and re-fired the checkpoint gate + F1 notice every turn. The prediction callback is the only
+   * in-plugin source that reflects what the model ACTUALLY received.
+   *
+   * Deliberately STRICT: no REST-API tier and no estimation fallback (unlike getPromptTokens) — a stale or
+   * estimated value would be silently wrong, whereas null lets the caller keep its honest recount.
+   */
+  static getRealPromptTokens(): number | null {
+    const n = lastPredictionStats?.promptTokensCount;
+    return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  /**
    * Calculate predicted tokens from the most recent prediction.
    */
   static getPredictedTokens(): number | undefined {
