@@ -50,6 +50,47 @@ afterEach(() => {
   resetCtxZipperRelayCachesForTests();
 });
 
+/**
+ * CTX-BASELINE RELAY FEED — pins the Priority-2 predicate the promptPreprocessor CTX-BASELINE gate now
+ * uses: readExactTurnUsage(current-turn scope, Date.now(), limit, turnRelayStartedAtMs) + isRelayEffective
+ * + finite >0 — the same freshness/scope shape as contextGuard's relay read ("a relay from before this
+ * preprocessing turn is never current, even if its scope is reused").
+ */
+describe('CTX-BASELINE relay feed — gate predicate', () => {
+  const TURN_START = NOW - 10000;
+  const GATE_LIMIT = 32768;
+
+  /** Mirror of the gate's Priority-2 selection: measured value only when the relay is present, fresh, same-turn, effective. */
+  function gateBaseline(stampMs: number | null, schemaIncluded = true): number | null {
+    if (stampMs !== null) {
+      setBridgeFileForTests(writeRelay({ v: 1, historyHash: HISTORY_HASH, measuredUsed: 21500, limit: GATE_LIMIT, stampMs, schemaIncluded }));
+    } else {
+      setBridgeFileForTests(''); // '' simulates a missing bridge file (standalone ai_toolbox)
+    }
+    const relay = readExactTurnUsage(HISTORY_HASH, NOW, GATE_LIMIT, TURN_START);
+    if (relay !== null && isRelayEffective(relay, GATE_LIMIT, HISTORY_HASH, TURN_START) && Number.isFinite(relay.measuredUsed) && relay.measuredUsed > 0) {
+      return relay.measuredUsed;
+    }
+    return null;
+  }
+
+  it('fresh, same-turn, effective relay reading wins the baseline override', () => {
+    expect(gateBaseline(NOW - 5000)).toBe(21500);
+  });
+
+  it('relay stamped before this turn start is rejected — a previous-turn payload never wins', () => {
+    expect(gateBaseline(TURN_START - 5000)).toBeNull();
+  });
+
+  it('schema-blind relay figure is rejected (under-reports the real prompt)', () => {
+    expect(gateBaseline(NOW - 5000, false)).toBeNull();
+  });
+
+  it('no relay file keeps the raw recount baseline (standalone byte-identical)', () => {
+    expect(gateBaseline(null)).toBeNull();
+  });
+});
+
 describe('ctxZipperRelay — valid readings', () => {
   it('reads a fresh measured figure with schema markers', () => {
     const file = writeRelay({ v: 1, historyHash: HISTORY_HASH, measuredUsed: 45210, limit: 131072, stampMs: NOW - 5000, at: new Date(NOW).toISOString(), schemaIncluded: true, toolCount: 9 });

@@ -24,6 +24,7 @@ import { getHostLocale, getOsLocale } from './hostLanguage.js';
 import { persistConcretePick } from './uiLabelBake';
 // CTX-ZIPPER DETECTOR (11.12, owner directive): companion plugin ai-toolbox-ctx-zipper hooks the prediction loop and compresses IN PLACE — when installed it is the single compression authority; PART B's boundary compression/recount/latch machinery defers to it. NOT installed ⇒ native behavior unchanged (solo operation stays fully supported).
 import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
+import { isRelayEffective, readExactTurnUsage } from './utils/ctxZipperRelay.js';
 import { fingerprintRelayHistory, relayProcessingScope } from './utils/relayHistory';
 // 🧩 SKILLS (global SKILL.md folders): per-turn compact catalog injection — the wrapper preprocess() below appends
 // the catalog suffix AFTER the inner pipeline finishes (progressive disclosure: names + one-line descriptions only;
@@ -1145,15 +1146,31 @@ async function preprocessInner(
       // which ctx-zipper's in-place compression never shrinks (SDK pullHistory() returns an immutable copy — no
       // rewrite endpoint). Published as the turn baseline that produced a monotonically rising "chat used" figure
       // (observed 175.6%→186.8% of the model window) and re-fired the checkpoint gate + F1 notice EVERY turn while
-      // the model actually received a compressed prompt. The host's prediction stats are the only in-plugin source
-      // for what the model REALLY got, so prefer them here — STRICTLY gated on compressionSuppressed, so a
-      // STANDALONE ai_toolbox (no companion plugin) keeps the raw-recount baseline byte-for-byte. No prediction yet
-      // (first turn of a session, or stats not arrived) ⇒ null ⇒ the honest recount is kept.
+      // the model actually received a compressed prompt. Host measurements are the source for what the model REALLY
+      // got — STRICTLY gated on compressionSuppressed, so a STANDALONE ai_toolbox (no companion plugin) keeps the
+      // raw-recount baseline byte-for-byte. No measurement yet (first turn of a session, or nothing arrived) ⇒ null
+      // ⇒ the honest recount is kept.
+      //   Priority 1: SDK prediction stats — dormant while Core rejects tools plugins with a predictionLoopHandler
+      //   (receivePredictionStats has no caller), kept for the day that changes.
+      //   Priority 2 (29.12): the ctx-zipper measurement relay — the SAME channel the ctx_footer numerator and the
+      //   guard projections already consume: readExactTurnUsage(current-turn scope, now, limit, turn-start notBefore)
+      //   + isRelayEffective. Fail-safe by contract: off-contract, stale, wrong-scope or schema-blind readings
+      //   resolve to null ("never a guess" — see ctxZipperRelay.parseRelay), so no relay ⇒ recount kept.
       publishedTokenCount = tokenCount; // default = the recount (unchanged standalone behaviour)
       if (compressionSuppressed) {
-        const realPromptTokens = TokenStatsManager.getRealPromptTokens();
+        let realPromptTokens = TokenStatsManager.getRealPromptTokens();
+        let baselineSource = 'prediction-stats';
+        if (realPromptTokens === null && maxTokens > 0) {
+          const relayHash = TokenStatsManager.getTurnHistoryHash();
+          const relayNotBefore = TokenStatsManager.getTurnRelayStartedAtMs();
+          const relay = readExactTurnUsage(relayHash, Date.now(), maxTokens, relayNotBefore);
+          if (relay !== null && isRelayEffective(relay, maxTokens, relayHash, relayNotBefore) && Number.isFinite(relay.measuredUsed) && relay.measuredUsed > 0) {
+            realPromptTokens = relay.measuredUsed;
+            baselineSource = 'ctx-zipper relay';
+          }
+        }
         if (realPromptTokens !== null && realPromptTokens !== tokenCount) {
-          console.log(`[ContextGuard] [CTX-BASELINE] Baseline from real prediction stats: ${realPromptTokens.toLocaleString('en-US')} tok (raw-history recount was ${tokenCount.toLocaleString('en-US')} tok — ctx-zipper compresses the wire, the recount cannot see it)`);
+          console.log(`[ContextGuard] [CTX-BASELINE] Baseline from ${baselineSource}: ${realPromptTokens.toLocaleString('en-US')} tok (raw-history recount was ${tokenCount.toLocaleString('en-US')} tok — ctx-zipper compresses the wire, the recount cannot see it)`);
           publishedTokenCount = realPromptTokens;
         }
       }
