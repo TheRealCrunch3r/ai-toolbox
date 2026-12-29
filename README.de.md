@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <b>Deutsch</b> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox — All-in-One autonomes KI-Agenten- & Tool-Plugin für lokale LLMs in LM Studio</h1><hr/>
 <b>124 Tools. Ein Plugin. Keine Cloud nötig.</b> Das vollständigste LM-Studio-Hub-Plugin — macht jedes lokale Modell zu einem fähigen, selbstverwaltenden AI-Agenten mit **Skills** (globale Anweisungspacks) und **Subagents** (Aufgaben-Delegation).<br/>Selbstverwaltender Kontext hält Marathon-Sessions am Leben · ein Plugin, kein Glue-Code, standardmäßig vollständig offline.
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.35-2f80ed?style=plastic" alt="version v1.9.35"/></a> <a href="#die-waffenkammer-124-tools-über-alle-familien-alles-zum-umschalten"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#schnellstart-2-minuten"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201914%20green-3fb950?style=plastic" alt="tests 131 Suiten · 1914 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.35-2f80ed?style=plastic" alt="version v1.9.35"/></a> <a href="#die-waffenkammer-124-tools-über-alle-familien-alles-zum-umschalten"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#schnellstart-2-minuten"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201927%20green-3fb950?style=plastic" alt="tests 131 Suiten · 1927 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,9 +16,9 @@
 
 **124 Tools. Ein Plugin. Keine Cloud nötig.** Das vollständigste Plugin im LM Studio Hub — verwandelt jedes lokale Modell in einen fähigen, selbstverwaltenden KI-Agenten mit sicherer Dateibearbeitung, hang-sicherer Codebase-Suche, Hintergrund-Builds, headloser Browser-Automatisierung, Git- & GitHub-Workflows, OCR, Chart-Erstellung und semantischem RAG, **Skills** (globale Anweisungspacks), **Subagents** (Aufgaben-Delegation); **selbstverwaltender Kontext** hält Marathon-Sitzungen am Leben. Ein Plugin, null Klebcode, standardmäßig vollständig offline.
 
-> `v1.9.35` · `124 fertige Tools` · `1914 Tests grün (131 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
+> `v1.9.35` · `124 fertige Tools` · `1927 Tests grün (131 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Neu in v1.9.35: Web-Suche-Hardening</b><br/>Das Such-UA-Pool wurde nach einem vollständigen Re-Probe von 28 auf 23 verkleinert (5 challenge-geprüfte Fingerprints entfernt), eine neue `ddg-lite`-Stufe sitzt zwischen `ddg-fetch` und `google`, der Relevanzfilter skaliert die Overlap-Schwelle jetzt mit der Query-Länge, und Web-Fetches erhielten ein Body-Read-Timeout, das den Socket bei Retry freigibt. Kanon: 131 Suiten / 1914 Tests.</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Neu in v1.9.35: Web-Suche-Hardening</b><br/>Das Such-UA-Pool wurde nach einem vollständigen Re-Probe von 28 auf 23 verkleinert (5 challenge-geprüfte Fingerprints entfernt), eine neue `ddg-lite`-Stufe sitzt zwischen `ddg-fetch` und `google`, der Relevanzfilter skaliert die Overlap-Schwelle jetzt mit der Query-Länge, und Web-Fetches erhielten ein Body-Read-Timeout, das den Socket bei Retry freigibt. Kanon: 131 Suiten / 1927 Tests.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 Neu in v1.9.29: Skills</b><br/>Globale <code>SKILL.md</code>-Anweisungspacks — kompakter Katalog pro Turn injiziert, volle Anweisungen auf Abruf (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 19 Starter-Packs eingebunden. Per-Turn <code>🧩 Skill verwendet:</code>-Indikator.</td></tr></table></div>
 
@@ -76,7 +76,7 @@ Der nächstliegende direkte Wettbewerber im Hub: gleiche Aufgabe (Tools für lok
 | **Dokument-RAG** | ✅ Lokaler Vektorindex über PDF / DOCX / XLSX, Seitenebenen-Provenienz | ⚠️ `rag_local_files` deckt Workspace-Dateien ab, keine Dokument-Ingestion | 🟢 **Sieg** |
 | **Bilder & Data-Viz** | ✅ OCR, Bild-Metadaten + Vergleich, Chart-Erstellung | ❌ Kein unabhängiges Data-Viz-Plugin gefunden | 🟢 **Sieg** |
 | **Sichere Schreibvorgänge** | ✅ `.bak` bei jeder Bearbeitung, Rollback bei Fehlschlag | ⚠️ Kein `.bak`-Guardrail in ihren Listings gefunden | 🟢 **Sieg** |
-| **Tool-Breite** | ✅ 124 Tools, gestützt durch 1914 bestandene Tests in 131 Suiten | ⚠️ ~30 Tools in seiner aktuellen README-Tool-Liste | 🟢 **Sieg** in Breite — eine kleinere Oberfläche kann aber besser zu Ihnen passen |
+| **Tool-Breite** | ✅ 124 Tools, gestützt durch 1927 bestandene Tests in 131 Suiten | ⚠️ ~30 Tools in seiner aktuellen README-Tool-Liste | 🟢 **Sieg** in Breite — eine kleinere Oberfläche kann aber besser zu Ihnen passen |
 | **Hintergrundbefehle** | ✅ Dediziertes Start-/Monitor-/Cancel-Trio — dauerhafter Zustand, überlebt Neustarts | ⚠️ `execute_command (Background)` — In-Memory-Map (~1,3 KB Quellcode), keine Persistenz, Zustand stirbt mit dem Prozess | 🟢 **Sieg** — Lifecycle-Evidenz: unserer persistiert, ihres ist One-Shot-UX |
 | **Browser-Automatisierung** | ✅ Persistente Puppeteer-Sessions | ✅ Persistente Puppeteer-Sessions (`browser_session_open` / `control` / `close`) | 🟡 **Unentschieden** |
 | **Workspace-File-RAG** | ✅ `rag_index_workspace` — semantisches Indexieren des gesamten Workspace-Baums: .gitignore-bewusster Walk, breiter Standard-Dateisatz, permanenter Index, keine Fake-Scores | ⚠️ `rag_local_files` — semantisch, aber pro Query neu eingebettet (kein permanenter Index); der Degradations-Fallback liefert einen Fake-Score `score: 1` | 🟢 **Sieg** — permanenter Index + Gitignore-Bewusstsein — tiefer |
@@ -145,7 +145,7 @@ Charts aus Rohdaten gerendert zu Bilddateien (Balken/Linie/Kreis/Donut/Streuung/
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 131 Suiten / 1914 tests green (v1.9.35)
+npm test                        # full suite: 131 Suiten / 1927 tests green (v1.9.35)
 ```
 
 ---

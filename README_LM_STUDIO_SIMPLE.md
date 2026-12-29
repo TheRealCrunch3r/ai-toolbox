@@ -11,9 +11,9 @@
 
 **124 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.35` · `124 ready-made tools` · `1914 tests green (131 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.35` · `124 ready-made tools` · `1927 tests green (131 suites)` · `5 locales` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.35: Web-Search Hardening</b><br/>The search UA pool was pruned 28 → 23 after a full re-probe (5 challenged fingerprints removed), a new `ddg-lite` tier sits between `ddg-fetch` and `google`, the relevance filter now scales the overlap bar with query length, and web fetches gained a body-read timeout that releases the socket on retry. Canon: 131 suites / 1914 tests.</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.35: Web-Search Hardening</b><br/>The search UA pool was pruned 28 → 23 after a full re-probe (5 challenged fingerprints removed), a new `ddg-lite` tier sits between `ddg-fetch` and `google`, the relevance filter now scales the overlap bar with query length, and web fetches gained a body-read timeout that releases the socket on retry. Canon: 131 suites / 1927 tests.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 New in v1.9.29: Skills</b><br/>Global <code>SKILL.md</code> instruction packs — compact catalog injected per turn, full instructions on demand (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 19 starter packs bundled. Per-turn <code>🧩 Skill used:</code> indicator.</td></tr></table></div>
 🌐 Full README (English): https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.md
@@ -68,7 +68,7 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | **Document RAG** | ✅ Local vector index over PDF / DOCX / XLSX, page-level provenance | ⚠️ `rag_local_files` covers workspace files, not document ingestion | 🟢 **Win** |
 | **Image & data viz** | ✅ OCR, image metadata + comparison, chart generation | ❌ No independent data-viz plugin found | 🟢 **Win** |
 | **Safe writes** | ✅ `.bak` on every edit, rollback on failure | ⚠️ No `.bak` guardrail found in their listings | 🟢 **Win** |
-| **Tool breadth** | ✅ 124 tools, backed by 1914 passing tests across 131 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
+| **Tool breadth** | ✅ 124 tools, backed by 1927 passing tests across 131 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
 | **Background commands** | ✅ Dedicated start / monitor / cancel trio — durable state, survives restarts | ⚠️ `execute_command (Background)` — in-memory Map (~1.3 KB source), no persistence, state dies with the process | 🟢 **Win** — lifecycle evidence: ours persists, theirs is one-shot UX |
 | **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
 | **Workspace-file RAG** | ✅ `rag_index_workspace` — semantic indexing of the whole workspace tree: .gitignore-aware walk, broad default file set, persistent index, no fake scores | ⚠️ `rag_local_files` — semantic, but re-embeds per query (no persistent index) and its degraded fallback returns a fake `score: 1` | 🟢 **Win** — persistent index + gitignore awareness — deeper |
@@ -137,7 +137,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 131 suites / 1914 tests green (v1.9.35)
+npm test                        # full suite: 131 suites / 1927 tests green (v1.9.35)
 ```
 
 ---

@@ -2,7 +2,7 @@
 
 Supersedes `CHANGELOG_v4.md`. Active changelog for version 1.9.35.
 Style per owner order (06.11): concise entries only — facts, no process narrative.
-Canon: **131 suites / 1921 tests** (29.12 GREEN round, owner-reported) · v1.9.35 · manifest rev 1.
+Canon: **131 suites / 1927 tests** (29.12 GREEN round incl. checkpoint-leak fix, owner-reported) · v1.9.35 · manifest rev 1.
 
 | 29.12.2026 | **v1.9.35 version move — web-search hardening + body-read timeout.** fix(web-search): UA pool pruned 28 → 23 after the 00:56 re-probe (5 challenged fingerprints removed, pool comment re-stamped); new `ddg-lite` tier between `ddg-fetch` and `google` (direct-link parser, challenge detection reused, safe-search `kp=-1`); relevance filter scales the overlap bar with query length (≤4 distinctive terms unchanged); `parseDDGLiteResults` consumes `pending` after push. feat(performance): `createBodyReadTimeout` caps stalled response-body reads and releases the socket so retries do not leak connections. +305 web-search regression tests · 131 suites / 1914 tests GREEN (owner-reported, 44.11 s). |
 | Date | Entry |
