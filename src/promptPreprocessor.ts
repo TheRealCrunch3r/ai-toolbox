@@ -170,7 +170,10 @@ export function buildCheckpointSavedNotice(input: CheckpointNoticeInput): string
   const idPart = input.sessionId ? ` (checkpoint ${input.sessionId})` : '';
   return '\n\n✅ AUTO-CHECKPOINT SAVED BEFORE COMPRESSION (one-shot notice — not a prompt):\n' +
     'A machine telemetry record (auto-written; not a manually saved session memory) was stored' + pct + idPart + ' in place of the token-limit warning for this turn — the history that prompt referred to has been compressed.\n' +
-    "Briefly acknowledge to the user that the auto checkpoint ran before compression; no YES/NO reply or further action is required.";
+    // 🔹 FIX (29.12, BUGREPORT-acknowledged-checkpoint-leak): the notice previously DEMANDED a user-visible
+    // acknowledgment ("Briefly acknowledge to the user…"), which leaked into chat as model prose after a
+    // compaction event — reworded to an explicit no-response directive (informational only).
+    'Informational only — do not acknowledge, confirm, summarize, or mention this notice in your reply; no response of any kind is required.';
 }
 
 // --- Temporal Awareness Helpers (merged from up_to_date) ---

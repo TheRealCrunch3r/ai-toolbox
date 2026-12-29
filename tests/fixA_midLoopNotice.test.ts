@@ -81,8 +81,10 @@ describe('FIX-A (09.10) — one-shot mid-loop crossing notice', () => {
     expect(text).toContain('MID-LOOP CONTEXT THRESHOLD NOTICE');
     expect(text).toContain('~75.0% of the model context window used'); // usage AT CROSSING pin (large jumps cross well past 75)
     expect(text).toContain(`(checkpoint ${res.sessionId})`);
-    expect(text).toContain('Briefly acknowledge this to the user');
-    expect(text).toContain('no YES/NO reply or further action is required'); // never a demand — acknowledgement only
+    // 29.12 leak fix (BUGREPORT-acknowledged-checkpoint-leak): the notice must forbid any chat-visible
+    // response — the old "Briefly acknowledge this to the user" demand leaked into chat as model prose.
+    expect(text).toContain('Informational only — do not acknowledge');
+    expect(text).not.toContain('acknowledge this to the user');
 
     // One-shot: consumed on first call, second take returns null (never re-injected on later turns).
     expect(tracker.hasPendingMidLoopNotice()).toBe(false);

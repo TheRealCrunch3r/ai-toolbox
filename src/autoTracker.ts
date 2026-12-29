@@ -645,7 +645,7 @@ export class AutoTracker {
 
   /**
    * 🔹 FIX-A (09.10, owner GO) — consume the pending one-shot notice of a mid-loop threshold crossing, rendered as
-   * F1-style "briefly acknowledge" instruction text for injection into this user message's model input. Returns
+   * F1-style informational (no-response directive since the 29.12 leak fix) text for injection into this user message's model input. Returns
    * null when no crossing armed a notice (the common case). One-shot by contract: consumed on first call whether or
    * not the host actually delivers it — never re-injected on later turns (same semantics as F1's checkpointSavedNotice,
    * which lives in exactly one preprocess() run). Deliberately independent of the FSM and of checkAndGeneratePrompt():
@@ -662,7 +662,10 @@ export class AutoTracker {
     return '\n\n🔔 MID-LOOP CONTEXT THRESHOLD NOTICE (one-shot — not a prompt):\n' +
       'During the previous turn, context usage crossed your configured save threshold while tools were running mid-loop' + idPart + '.\n' +
       `The automatic session-memory checkpoint saved at that point recorded ~${notice.usagePercent.toFixed(1)}% of the model context window used.\n` +
-      'Briefly acknowledge this to the user (one short sentence); no YES/NO reply or further action is required.';
+      // 🔹 FIX (29.12, BUGREPORT-acknowledged-checkpoint-leak): same leak shape as the F1 checkpoint notice —
+      // the old "Briefly acknowledge this to the user" demand could spill into chat as model prose;
+      // reworded to an explicit no-response directive (informational only).
+      'Informational only — do not acknowledge, confirm, summarize, or mention this notice in your reply; no response of any kind is required.';
   }
 
   /** 🔹 FIX-A (09.10, owner GO) — test/diagnostics hook: true while an unconsumed mid-loop crossing notice is pending. */

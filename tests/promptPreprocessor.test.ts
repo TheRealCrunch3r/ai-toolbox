@@ -57,6 +57,11 @@ describe('buildCheckpointSavedNotice (F1 G-B fix, 17.09)', () => {
     expect(out).toContain('~183.9% of context'); // one-decimal rounding
     expect(out).toContain('(checkpoint sess_abc123)');
     expect(out).not.toContain('<SYSTEM_INSTRUCTION>'); // informational notice, not a YES/NO prompt block
+    // 29.12 leak fix (BUGREPORT-acknowledged-checkpoint-leak): regression pin — the notice must carry an
+    // explicit no-response directive and must NOT demand a user-visible acknowledgment (that demand leaked
+    // into chat as model prose: "Acknowledged — the auto checkpoint ran before compression…").
+    expect(out).toContain('Informational only — do not acknowledge');
+    expect(out).not.toContain('acknowledge to the user');
   });
 
   it('returns null when the snapshot did NOT save (warning path behavior unchanged)', () => {
