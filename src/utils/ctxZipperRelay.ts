@@ -194,6 +194,86 @@ export function isRelayEffective(
 }
 
 /**
+ * CTX-BASELINE cross-scope reader (29.12, owner GO — live proof): processingContextIdentifier is
+ * PER-TURN (three consecutive turns of one conversation carried three different pci values), so a
+ * same-scope relay can NEVER exist at preprocess time — the current turn's round has not stamped yet,
+ * and the previous turn's payload carries the previous pci. The strict readExactTurnUsage pair is
+ * correct for IN-TURN projections; the baseline's job is to adopt the NEWEST measurement, so this
+ * tier drops ONLY the scope-equality gate. Everything else in the contract still applies: wire
+ * version, finite/positive figures, 30-min freshness, clock-skew cap. The payload's own historyHash
+ * is kept for provenance logging (never required to match the caller's scope).
+ */
+function parseRelayAnyScope(raw: string, nowMs: number): ExactTurnUsage | null {
+  try {
+    const payload = JSON.parse(raw) as Record<string, unknown>;
+    if (payload.v !== RELAY_FORMAT_VERSION) return null;
+    if (typeof payload.historyHash !== 'string' || payload.historyHash.trim() === '') return null;
+    const measuredUsed = payload.measuredUsed;
+    const limit = payload.limit;
+    const stampMs = payload.stampMs;
+    if (typeof measuredUsed !== 'number' || !Number.isFinite(measuredUsed) || measuredUsed < 0) return null;
+    if (typeof limit !== 'number' || !Number.isFinite(limit) || limit <= 0) return null;
+    if (typeof stampMs !== 'number' || !Number.isFinite(stampMs)) return null;
+    if (nowMs - stampMs > FRESH_WINDOW_MS) return null; // stale: dead install, long idle drift, another era
+    if (stampMs - nowMs > STAMP_SKEW_MS) return null; // stamped "in the future" beyond skew = corrupt clock data
+    return {
+      historyHash: payload.historyHash,
+      measuredUsed,
+      limit,
+      schemaIncluded: payload.schemaIncluded !== false, // same convention as parseRelay: absent marker = included
+      stampMs,
+    };
+  } catch {
+    return null; // garbage JSON / partial write — treat as absent
+  }
+}
+
+/**
+ * Baseline-tier read: newest fresh payload measured against `expectedLimit`, REGARDLESS of which
+ * turn's scope stamped it. Same discovery, same Jest-hermetic default, same uncached-read discipline
+ * as readExactTurnUsage. Returns null when absent/stale/off-contract ⇒ caller keeps its recount.
+ */
+export function readBaselineTurnUsage(
+  nowMs: number = Date.now(),
+  expectedLimit?: number,
+): ExactTurnUsage | null {
+  if (fileOverride === null && JEST_RUNTIME) {
+    return null; // opt-in required under Jest → suites never consult the developer's real home folder
+  }
+  for (const file of candidateRelayFiles()) {
+    try {
+      if (!existsSync(file)) continue;
+      const parsed = parseRelayAnyScope(readFileSync(file, 'utf8'), nowMs);
+      if (parsed !== null && (expectedLimit === undefined || parsed.limit === expectedLimit)) {
+        return parsed; // first valid, fresh, same-window candidate wins
+      }
+    } catch {
+      // Unreadable candidate: try the next location; absence anywhere is the safe default.
+    }
+  }
+  return null;
+}
+
+/**
+ * Baseline-tier effectiveness predicate — the scope-equality relaxation of isRelayEffective for the
+ * CTX-BASELINE gate ONLY. In-turn projections (ctx_footer, guard inputs) MUST keep using
+ * isRelayEffective with its strict historyHash match; this predicate exists solely because the
+ * baseline consumes a previous turn's measurement by design. Freshness/skew reuse the same
+ * constants as parseRelay — defense in depth, so a stale or far-future-stamped relay never passes.
+ */
+export function isRelayBaselineUsable(
+  relay: ExactTurnUsage | null,
+  limit: number,
+  nowMs: number = Date.now(),
+): boolean {
+  return relay !== null &&
+    relay.limit === limit &&
+    relay.schemaIncluded &&
+    nowMs - relay.stampMs <= FRESH_WINDOW_MS &&
+    relay.stampMs - nowMs <= STAMP_SKEW_MS;
+}
+
+/**
  * BUG 2 FIX seam (27.12, owner GO — option A): pure selection of the ctx_footer projection base.
  * Fuse the relay's measured window figure ONLY when it was measured against the CURRENT model window
  * (relay.limit === limit — never mix windows) AND included tool schemas (schemaIncluded — schema-blind

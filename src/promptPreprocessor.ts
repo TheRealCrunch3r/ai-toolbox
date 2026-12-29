@@ -24,7 +24,7 @@ import { getHostLocale, getOsLocale } from './hostLanguage.js';
 import { persistConcretePick } from './uiLabelBake';
 // CTX-ZIPPER DETECTOR (11.12, owner directive): companion plugin ai-toolbox-ctx-zipper hooks the prediction loop and compresses IN PLACE — when installed it is the single compression authority; PART B's boundary compression/recount/latch machinery defers to it. NOT installed ⇒ native behavior unchanged (solo operation stays fully supported).
 import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
-import { isRelayEffective, readExactTurnUsage } from './utils/ctxZipperRelay.js';
+import { isRelayBaselineUsable, readBaselineTurnUsage } from './utils/ctxZipperRelay.js';
 import { fingerprintRelayHistory, relayProcessingScope } from './utils/relayHistory';
 // 🧩 SKILLS (global SKILL.md folders): per-turn compact catalog injection — the wrapper preprocess() below appends
 // the catalog suffix AFTER the inner pipeline finishes (progressive disclosure: names + one-line descriptions only;
@@ -1152,25 +1152,29 @@ async function preprocessInner(
       // ⇒ the honest recount is kept.
       //   Priority 1: SDK prediction stats — dormant while Core rejects tools plugins with a predictionLoopHandler
       //   (receivePredictionStats has no caller), kept for the day that changes.
-      //   Priority 2 (29.12): the ctx-zipper measurement relay — the SAME channel the ctx_footer numerator and the
-      //   guard projections already consume: readExactTurnUsage(current-turn scope, now, limit, turn-start notBefore)
-      //   + isRelayEffective. Fail-safe by contract: off-contract, stale, wrong-scope or schema-blind readings
-      //   resolve to null ("never a guess" — see ctxZipperRelay.parseRelay), so no relay ⇒ recount kept.
+      //   Priority 2 (29.12): the ctx-zipper measurement relay via readBaselineTurnUsage(now, limit) — the
+      //   SAME channel the ctx_footer numerator and guard projections consume, minus the scope-equality gate:
+      //   processingContextIdentifier is PER-TURN (live proof 29.12: three consecutive turns carried three
+      //   different pci values), so a same-scope payload can never exist at preprocess time. The baseline
+      //   adopts the newest fresh measurement; safety = limit match + schemaIncluded + 30-min freshness +
+      //   skew cap. Fail-safe by contract: off-contract/stale/schema-blind ⇒ null ⇒ recount kept.
       publishedTokenCount = tokenCount; // default = the recount (unchanged standalone behaviour)
       if (compressionSuppressed) {
         let realPromptTokens = TokenStatsManager.getRealPromptTokens();
         let baselineSource = 'prediction-stats';
         if (realPromptTokens === null && maxTokens > 0) {
           const relayHash = TokenStatsManager.getTurnHistoryHash();
-          // notBefore = 0 ON PURPOSE (29.12 live proof): ctx-zipper re-stamps the relay every prediction round, so
-          // at preprocess time the newest payload is the PREVIOUS turn's — the current turn's round has not run yet.
-          // contextGuard's "a relay from before this preprocess turn is never current" rule guards IN-TURN
-          // projections; the baseline wants exactly that newest measurement. Safety still comes from the relay's
-          // own contract: scope match (pci/historyHash), limit match, schemaIncluded, 30-min freshness, clock-skew cap.
-          const relay = readExactTurnUsage(relayHash, Date.now(), maxTokens, 0);
-          if (relay !== null && isRelayEffective(relay, maxTokens, relayHash, 0) && Number.isFinite(relay.measuredUsed) && relay.measuredUsed > 0) {
+          const nowMs = Date.now();
+          // CROSS-SCOPE BASELINE TIER (29.12, owner GO — live proof): pci is per-turn, so the newest payload on
+          // disk always carries the PREVIOUS turn's scope; requiring scope equality rejected every read. This
+          // tier adopts the newest measurement regardless of scope; safety = limit match, schemaIncluded, 30-min
+          // freshness, skew cap. relayHash is provenance only (same-scope vs cross-scope in the log line).
+          const relay = readBaselineTurnUsage(nowMs, maxTokens);
+          if (relay !== null && isRelayBaselineUsable(relay, maxTokens, nowMs) && Number.isFinite(relay.measuredUsed) && relay.measuredUsed > 0) {
             realPromptTokens = relay.measuredUsed;
-            baselineSource = 'ctx-zipper relay';
+            baselineSource = relay.historyHash === relayHash
+              ? 'ctx-zipper relay (same-scope)'
+              : 'ctx-zipper relay (cross-scope estimate)';
           }
         }
         if (realPromptTokens !== null && realPromptTokens !== tokenCount) {

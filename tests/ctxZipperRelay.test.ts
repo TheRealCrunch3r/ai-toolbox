@@ -16,9 +16,11 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   type ExactTurnUsage,
+  isRelayBaselineUsable,
   isRelayEffective,
   pickFooterBaseTokens,
   pickZipperEffectiveGuardInputs,
+  readBaselineTurnUsage,
   readExactTurnUsage,
   resetCtxZipperRelayCachesForTests,
   setBridgeFileForTests,
@@ -52,24 +54,24 @@ afterEach(() => {
 
 /**
  * CTX-BASELINE RELAY FEED — pins the Priority-2 predicate the promptPreprocessor CTX-BASELINE gate uses:
- * readExactTurnUsage(scope, Date.now(), limit, 0) + isRelayEffective(..., 0) + finite >0.
- * notBefore = 0 ON PURPOSE: ctx-zipper re-stamps every round, so at preprocess time the newest payload is the
- * PREVIOUS turn's (the current turn's round has not run yet). The baseline wants exactly that measurement;
- * safety comes from the relay contract — scope match, limit match, schemaIncluded, 30-min freshness, skew cap.
+ * readBaselineTurnUsage(now, limit) + isRelayBaselineUsable + finite >0.
+ * CROSS-SCOPE by design (29.12 live proof): processingContextIdentifier is PER-TURN, so the newest payload
+ * at preprocess time always carries the PREVIOUS turn's scope; the baseline adopts it. Safety comes from the
+ * relay contract — limit match, schemaIncluded, 30-min freshness, skew cap.
  */
 describe('CTX-BASELINE relay feed — gate predicate', () => {
   const TURN_START = NOW - 10000;
   const GATE_LIMIT = 32768;
 
-  /** Mirror of the gate's Priority-2 selection: measured value only when the relay is present, fresh, same-scope, effective. */
-  function gateBaseline(stampMs: number | null, schemaIncluded = true): number | null {
+  /** Mirror of the gate's Priority-2 selection: measured value only when the relay is present, fresh, same-window, schema-included. */
+  function gateBaseline(stampMs: number | null, schemaIncluded = true, historyHash = HISTORY_HASH): number | null {
     if (stampMs !== null) {
-      setBridgeFileForTests(writeRelay({ v: 1, historyHash: HISTORY_HASH, measuredUsed: 21500, limit: GATE_LIMIT, stampMs, schemaIncluded }));
+      setBridgeFileForTests(writeRelay({ v: 1, historyHash, measuredUsed: 21500, limit: GATE_LIMIT, stampMs, schemaIncluded }));
     } else {
       setBridgeFileForTests(''); // '' simulates a missing bridge file (standalone ai_toolbox)
     }
-    const relay = readExactTurnUsage(HISTORY_HASH, NOW, GATE_LIMIT, 0);
-    if (relay !== null && isRelayEffective(relay, GATE_LIMIT, HISTORY_HASH, 0) && Number.isFinite(relay.measuredUsed) && relay.measuredUsed > 0) {
+    const relay = readBaselineTurnUsage(NOW, GATE_LIMIT);
+    if (relay !== null && isRelayBaselineUsable(relay, GATE_LIMIT, NOW) && Number.isFinite(relay.measuredUsed) && relay.measuredUsed > 0) {
       return relay.measuredUsed;
     }
     return null;
@@ -81,6 +83,10 @@ describe('CTX-BASELINE relay feed — gate predicate', () => {
 
   it('previous-turn payload (stamped before this turn start) still wins — it IS the newest measurement', () => {
     expect(gateBaseline(TURN_START - 5000)).toBe(21500);
+  });
+
+  it('cross-scope payload (previous turn\'s pci) still wins — pci is per-turn, the baseline tier drops scope equality', () => {
+    expect(gateBaseline(NOW - 5000, true, 'pci:previous-turn-scope')).toBe(21500);
   });
 
   it('stale relay beyond the freshness window is rejected', () => {
