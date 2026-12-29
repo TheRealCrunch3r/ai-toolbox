@@ -47,6 +47,8 @@
 | `read_file` | Read file content with auto-chunking for large files; binary detection prevents corrupt output · **Budget-Guard (05.11):** when the projected context usage would cross the advisory threshold (`budgetGuardAdvisoryThresholdPct`, default 80 % of the limit), a self-describing budget advisory is returned INSTEAD of the full dump (with controlled re-read hints: small `read_file_chunked` / ripgrep / pattern_scan); OFF by default — legacy behavior byte-identical |
 | `read_file_chunked` | Read files in structured chunks returning start/end indices for streaming control |
 | `save_file` | Async atomic write operations via shared `atomicWrite` utility (`src/utils/atomicWrite.ts`) — randomized temp filenames prevent collisions, crash-resilient (original intact if interrupted); parent directory auto-creation; batch save support |
+| `delete_path` | Delete file or recursively delete directory with proper error handling |
+| `change_directory` | Set working directory for all subsequent file operations; validates path exists and is a directory |
 
 ### Text Editing
 
@@ -103,8 +105,6 @@ All 9 modules converted from sync writes to async atomic pattern:
 | `recodeEngine.ts` (recodeTool/) | AST transformation output | async → atomicWrite + rollback-on-failure |
 
 > **Note**: Zero `writeFileSync`/`renameSync` calls remain in `src/tools/`. All file operations use async `fs.promises` with crash-resilient atomic write pattern.
-| `delete_path` | Delete file or recursively delete directory with proper error handling |
-| `change_directory` | Set working directory for all subsequent file operations; validates path exists and is a directory |
 
 ### Search & Analysis
 
