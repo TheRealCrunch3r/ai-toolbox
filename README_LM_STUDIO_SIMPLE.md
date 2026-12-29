@@ -3,7 +3,7 @@
 <p><b>English</b> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.de.md">Deutsch</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.es.md">Español</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.zh-CN.md">简体中文</a> · <a href="https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.zh-TW.md">繁體中文</a></p>
 
 <b>124 tools. One plugin. Zero cloud required.</b> The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with **Skills** (global instruction packs) and **Subagents** (task delegation).<br/>Self-managing context keeps marathon sessions alive · one plugin, zero glue code, fully offline by default.
-<p><code>Install: copy the <b>dist/</b> folder into LM Studio → enable under Plugins (Node.js 20+)</code>
+<p><code>Install: copy the <b>dist/</b> folder into LM Studio → enable under Plugins (Node.js 20+)</code></p>
 </div>
 
 
