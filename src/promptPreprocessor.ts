@@ -1162,9 +1162,13 @@ async function preprocessInner(
         let baselineSource = 'prediction-stats';
         if (realPromptTokens === null && maxTokens > 0) {
           const relayHash = TokenStatsManager.getTurnHistoryHash();
-          const relayNotBefore = TokenStatsManager.getTurnRelayStartedAtMs();
-          const relay = readExactTurnUsage(relayHash, Date.now(), maxTokens, relayNotBefore);
-          if (relay !== null && isRelayEffective(relay, maxTokens, relayHash, relayNotBefore) && Number.isFinite(relay.measuredUsed) && relay.measuredUsed > 0) {
+          // notBefore = 0 ON PURPOSE (29.12 live proof): ctx-zipper re-stamps the relay every prediction round, so
+          // at preprocess time the newest payload is the PREVIOUS turn's — the current turn's round has not run yet.
+          // contextGuard's "a relay from before this preprocess turn is never current" rule guards IN-TURN
+          // projections; the baseline wants exactly that newest measurement. Safety still comes from the relay's
+          // own contract: scope match (pci/historyHash), limit match, schemaIncluded, 30-min freshness, clock-skew cap.
+          const relay = readExactTurnUsage(relayHash, Date.now(), maxTokens, 0);
+          if (relay !== null && isRelayEffective(relay, maxTokens, relayHash, 0) && Number.isFinite(relay.measuredUsed) && relay.measuredUsed > 0) {
             realPromptTokens = relay.measuredUsed;
             baselineSource = 'ctx-zipper relay';
           }
