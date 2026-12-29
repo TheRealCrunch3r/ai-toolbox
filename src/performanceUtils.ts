@@ -405,6 +405,23 @@ export async function fetchWithCache(
 /** Per-attempt timeout for web fetches — matches the 30 s convention used by http_* tools. */
 export const WEB_FETCH_TIMEOUT_MS = 30_000;
 
+
+/** One deadline for a complete body read; fetch header timers end when headers arrive. */
+function createBodyReadTimeout(timeoutMs: number): { promise: Promise<never>; cleanup: () => void } {
+  let timeoutId: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error(`Page body timed out after ${timeoutMs} ms`));
+    }, timeoutMs);
+  });
+  return {
+    promise,
+    cleanup: () => {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
+    },
+  };
+}
+
 /**
  * Read a response body as text while enforcing a hard character budget DURING transfer.
  *
@@ -416,9 +433,14 @@ export const WEB_FETCH_TIMEOUT_MS = 30_000;
  * @param response   The Response to read (body stream must be unconsumed)
  * @param maxChars   Hard character budget for the decoded text. The Content-Length fast path compares
  *                   against the compressed wire size, which is always <= expanded size — a safe direction.
+ * @param timeoutMs  Maximum time to wait for the complete body read
  * @throws Error     When declared or streamed size exceeds the budget, or on stream failure
  */
-export async function readBoundedText(response: Response, maxChars: number): Promise<string> {
+export async function readBoundedText(
+  response: Response,
+  maxChars: number,
+  timeoutMs: number = WEB_FETCH_TIMEOUT_MS,
+): Promise<string> {
   const contentLength = Number(response.headers.get('content-length'));
   if (Number.isFinite(contentLength) && contentLength > 0 && contentLength > maxChars) {
     await response.body?.cancel().catch(() => {}); // Release the socket without reading anything
@@ -434,9 +456,10 @@ export async function readBoundedText(response: Response, maxChars: number): Pro
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let out = '';
+  const bodyTimeout = createBodyReadTimeout(timeoutMs);
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await Promise.race([reader.read(), bodyTimeout.promise]);
       if (done) break;
       out += decoder.decode(value, { stream: true });
       if (out.length > maxChars) {
@@ -447,6 +470,7 @@ export async function readBoundedText(response: Response, maxChars: number): Pro
     }
     return out + decoder.decode(); // Flush any final partial UTF-8 sequence
   } finally {
+    bodyTimeout.cleanup();
     await reader.cancel().catch(() => {}); // Releases the socket early on both success and error paths
   }
 }
@@ -459,22 +483,29 @@ export async function readBoundedText(response: Response, maxChars: number): Pro
  *
  * @param response   The Response to read (body stream must be unconsumed)
  * @param maxChars   Maximum decoded characters to accumulate
+ * @param timeoutMs  Maximum time to wait for the complete body read
  */
-export async function readCappedText(response: Response, maxChars: number): Promise<string> {
+export async function readCappedText(
+  response: Response,
+  maxChars: number,
+  timeoutMs: number = WEB_FETCH_TIMEOUT_MS,
+): Promise<string> {
   if (!response.body) return ''; // Edge case: non-streamable body (e.g., some cached/mock responses)
 
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let out = '';
+  const bodyTimeout = createBodyReadTimeout(timeoutMs);
   try {
     for (;;) {
-      const { done, value } = await reader.read();
+      const { done, value } = await Promise.race([reader.read(), bodyTimeout.promise]);
       if (done) break;
       out += decoder.decode(value, { stream: true });
       if (out.length >= maxChars) break; // Budget reached — stop, discard the rest
     }
     return out.slice(0, maxChars);
   } finally {
+    bodyTimeout.cleanup();
     await reader.cancel().catch(() => {}); // Releases the socket on both success and error paths
   }
 }
@@ -620,7 +651,8 @@ export async function fetchWithRetry(
       if (!response) throw new Error(`No response received for ${url}`);
 
       if (!response.ok && response.status >= 500) {
-        // Server error - retry
+        // Server error - retry; release the unread error body before the next attempt.
+        await response.body?.cancel().catch(() => {});
         throw new Error(`Server error: ${response.status}`);
       }
 

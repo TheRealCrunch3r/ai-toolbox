@@ -19,6 +19,8 @@ import {
   fetchWithRetry,
   fetchWithCache,
   clearRequestCache, // ✅ FIX: Export for test isolation
+  readCappedText,
+  readBoundedText,
   readFileSync,
 } from '../src/performanceUtils';
 
@@ -332,6 +334,67 @@ describe('fetchWithRetry', () => {
   });
 });
 
+describe('fetch body timeout and error cleanup regressions', () => {
+  beforeEach(() => {
+    (global.fetch as jest.Mock).mockReset();
+    clearRequestCache();
+  });
+
+  test('cancels a 5xx response body before retrying', async () => {
+    const cancel = jest.fn().mockResolvedValue(undefined);
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 500,
+        body: { cancel },
+      })
+      .mockResolvedValueOnce(new Response('ok', {
+        status: 200,
+        headers: { 'content-type': 'text/html' },
+      }));
+
+    const response = await fetchWithRetry('https://example.com/retry-body-cleanup', undefined, 1, 0);
+
+    expect(response.ok).toBe(true);
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  async function expectStalledReadTimeout(readText: typeof readCappedText): Promise<void> {
+    jest.useFakeTimers();
+    let cancelled = false;
+    const body = {
+      getReader: () => ({
+        read: () => new Promise(() => {}),
+        cancel: async () => { cancelled = true; },
+      }),
+      cancel: async () => { cancelled = true; },
+    };
+    const response = {
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      body,
+    } as unknown as Response;
+
+    try {
+      const pending = readText(response, 100, 1_000);
+      const rejection = expect(pending).rejects.toThrow('Page body timed out after 1000 ms');
+      await jest.advanceTimersByTimeAsync(1_000);
+      await rejection;
+      expect(cancelled).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
+  }
+
+  test('times out a stalled capped body read and cancels the reader', async () => {
+    await expectStalledReadTimeout(readCappedText);
+  });
+
+  test('times out a stalled bounded body read and cancels the reader', async () => {
+    await expectStalledReadTimeout(readBoundedText);
+  });
+});
 // ==================== Streaming readFileSync tests (review 16.12.2026, finding 5) ====================
 
 describe('readFileSync streaming path', () => {
