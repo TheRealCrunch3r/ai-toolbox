@@ -18,7 +18,7 @@
 
 > `v1.9.35` · `124 fertige Tools` · `1914 Tests grün (131 Suiten)` · `5 Lokalisationen` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Neu in v1.9.35: Web-Suche-Hardening</b><br/>Das Such-UA-Pool wurde nach einem vollständigen Re-Probe von 28 auf 23 verkleinert (5 challenge-geprüfte Fingerprints entfernt), eine neue `ddg-lite`-Stufe sitzt zwischen `ddg-fetch` und `google`, der Relevanzfilter skaliert die Overlap-Schwelle jetzt mit der Query-Länge, und Web-Fetches erhielten ein Body-Read-Timeout, das den Socket bei Retry freigibt. Kanon: 131 Suiten / 1914 Tests.
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Neu in v1.9.35: Web-Suche-Hardening</b><br/>Das Such-UA-Pool wurde nach einem vollständigen Re-Probe von 28 auf 23 verkleinert (5 challenge-geprüfte Fingerprints entfernt), eine neue `ddg-lite`-Stufe sitzt zwischen `ddg-fetch` und `google`, der Relevanzfilter skaliert die Overlap-Schwelle jetzt mit der Query-Länge, und Web-Fetches erhielten ein Body-Read-Timeout, das den Socket bei Retry freigibt. Kanon: 131 Suiten / 1914 Tests.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 Neu in v1.9.29: Skills</b><br/>Globale <code>SKILL.md</code>-Anweisungspacks — kompakter Katalog pro Turn injiziert, volle Anweisungen auf Abruf (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 19 Starter-Packs eingebunden. Per-Turn <code>🧩 Skill verwendet:</code>-Indikator.</td></tr></table></div>
 

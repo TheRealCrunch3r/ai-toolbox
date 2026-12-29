@@ -13,7 +13,7 @@
 
 > `v1.9.35` · `124 ready-made tools` · `1914 tests green (131 suites)` · `5 locales` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.35: Web-Search Hardening</b><br/>The search UA pool was pruned 28 → 23 after a full re-probe (5 challenged fingerprints removed), a new `ddg-lite` tier sits between `ddg-fetch` and `google`, the relevance filter now scales the overlap bar with query length, and web fetches gained a body-read timeout that releases the socket on retry. Canon: 131 suites / 1914 tests.
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.35: Web-Search Hardening</b><br/>The search UA pool was pruned 28 → 23 after a full re-probe (5 challenged fingerprints removed), a new `ddg-lite` tier sits between `ddg-fetch` and `google`, the relevance filter now scales the overlap bar with query length, and web fetches gained a body-read timeout that releases the socket on retry. Canon: 131 suites / 1914 tests.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 New in v1.9.29: Skills</b><br/>Global <code>SKILL.md</code> instruction packs — compact catalog injected per turn, full instructions on demand (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 19 starter packs bundled. Per-turn <code>🧩 Skill used:</code> indicator.</td></tr></table></div>
 🌐 Full README (English): https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.md

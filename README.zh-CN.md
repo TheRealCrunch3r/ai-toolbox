@@ -18,7 +18,7 @@
 
 > `v1.9.35` · `124 个即用工具` · `1914 项测试通过（131 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.35 新功能：网页搜索加固</b><br/>搜索 UA 池经完整复测后从 28 精简至 23（移除 5 个被拦截的指纹），新的 `ddg-lite` 层级位于 `ddg-fetch` 与 `google` 之间，相关性过滤器现按查询长度缩放重叠门槛，网页抓取新增正文读取超时并在重试时释放套接字。基准：131 个套件 / 1914 项测试。
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.35 新功能：网页搜索加固</b><br/>搜索 UA 池经完整复测后从 28 精简至 23（移除 5 个被拦截的指纹），新的 `ddg-lite` 层级位于 `ddg-fetch` 与 `google` 之间，相关性过滤器现按查询长度缩放重叠门槛，网页抓取新增正文读取超时并在重试时释放套接字。基准：131 个套件 / 1914 项测试。</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全局 <code>SKILL.md</code> 指令包 —— 紧凑目录每轮注入，完整指令按需加载（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。19 个入门包已内置。每轮 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 

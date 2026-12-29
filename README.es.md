@@ -18,7 +18,7 @@
 
 > `v1.9.35` · `124 herramientas listas` · `1914 tests en verde (131 suites)` · `5 localizaciones` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Nuevo en v1.9.35: Endurecimiento de la búsqueda web</b><br/>El pool de UA de búsqueda se redujo de 28 a 23 tras un re-sondeo completo (5 fingerprints desafiados eliminados), un nuevo nivel `ddg-lite` se sitúa entre `ddg-fetch` y `google`, el filtro de relevancia ahora escala la barra de solapamiento con la longitud de la consulta, y las descargas web ganaron un timeout de lectura del cuerpo que libera el socket al reintentar. Canon: 131 suites / 1914 tests.
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 Nuevo en v1.9.35: Endurecimiento de la búsqueda web</b><br/>El pool de UA de búsqueda se redujo de 28 a 23 tras un re-sondeo completo (5 fingerprints desafiados eliminados), un nuevo nivel `ddg-lite` se sitúa entre `ddg-fetch` y `google`, el filtro de relevancia ahora escala la barra de solapamiento con la longitud de la consulta, y las descargas web ganaron un timeout de lectura del cuerpo que libera el socket al reintentar. Canon: 131 suites / 1914 tests.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 Nuevo en v1.9.29: Skills</b><br/>Packs de instrucciones globales <code>SKILL.md</code> — catálogo compacto inyectado por turno, instrucciones completas bajo demanda (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 19 packs iniciales incluidos. Indicador por turno <code>🧩 Skill usado:</code>.</td></tr></table></div>
 
