@@ -68,12 +68,12 @@ describe('Web Research Tools', () => {
     // but failed in suite order). mockReset() + explicit re-apply of base values gives clean per-test state.
     const ddgMocked = require('duck-duck-scrape');
     (ddgMocked.search as jest.Mock).mockReset();
-    (ddgMocked.search as jest.Mock).mockResolvedValue({
+    (ddgMocked.search as jest.Mock).mockImplementation(async (query: string) => ({
       results: [
-        { title: 'Result 1', url: 'https://result1.com', description: 'Body 1' },
-        { title: 'Result 2', url: 'https://result2.com', description: 'Body 2' },
+        { title: `${query} result 1`, url: 'https://result1.com', description: query },
+        { title: `${query} result 2`, url: 'https://result2.com', description: query },
       ],
-    });
+    }));
     const puMocked = require('../src/performanceUtils');
     (puMocked.fetchWithRetry as jest.Mock).mockReset();
     (puMocked.fetchWithRetry as jest.Mock).mockImplementation(async () => ({
@@ -129,31 +129,38 @@ describe('Web Research Tools', () => {
       expect((result as any).success).toBe(false);
     });
 
-    // OOM regression tests (LM Studio dev log 2026-08-24): oversized pages must be rejected
-    // DURING transfer, never after buffering the full body into the heap.
-    describe('oversized page protection', () => {
-      test('fast-rejects via Content-Length without reading the stream', async () => {
+    // OOM regression tests: oversized pages must be bounded DURING transfer. Partial content is
+    // useful, so return it with an explicit truncation flag instead of failing with stale advice.
+    describe('oversized page bounded-read behavior', () => {
+      test('caps a declared oversized page without reading the full stream', async () => {
         const { fetchWithRetry } = require('../src/performanceUtils');
+        const { htmlToText } = require('html-to-text');
+        (htmlToText as jest.Mock).mockImplementationOnce((html: string) => html);
         let readCalls = 0;
         let cancelled = false;
         (fetchWithRetry as jest.Mock).mockResolvedValueOnce({
           ok: true,
           headers: { get: (n: string) => (n.toLowerCase() === 'content-length' ? String(500_000) : null) },
-          body: streamFromChunks([new TextEncoder().encode('x'.repeat(100))], {
+          body: streamFromChunks([new TextEncoder().encode('x'.repeat(60_000))], {
             onRead: () => { readCalls++; },
             onCancel: () => { cancelled = true; },
           }),
         });
         const tool = tools?.find(t => t.name === 'fetch_web_content');
         const result = await tool?.implementation({ url: 'https://example.com/huge' }) as any;
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('Page too large');
-        expect(readCalls).toBe(0); // never started streaming the body
-        expect(cancelled).toBe(true); // socket released immediately
+        expect(result.success).toBe(true);
+        expect(result.data.truncated).toBe(true);
+        expect(result.data.content).toBe('x'.repeat(5000));
+        expect(result.error).toBeUndefined();
+        expect(JSON.stringify(result)).not.toContain('searxng_search');
+        expect(readCalls).toBe(1); // only the first chunk was needed
+        expect(cancelled).toBe(true); // socket released at the cap
       });
 
-      test('stops chunked stream the moment the 50KB budget is exceeded', async () => {
+      test('stops chunked stream at the 50K character budget and returns partial content', async () => {
         const { fetchWithRetry } = require('../src/performanceUtils');
+        const { htmlToText } = require('html-to-text');
+        (htmlToText as jest.Mock).mockImplementationOnce((html: string) => html);
         let readCalls = 0;
         let cancelled = false;
         // Three 30,000-char chunks, no Content-Length: budget must trip mid-stream (after chunk 2).
@@ -171,9 +178,12 @@ describe('Web Research Tools', () => {
         });
         const tool = tools?.find(t => t.name === 'fetch_web_content');
         const result = await tool?.implementation({ url: 'https://example.com/streamy' }) as any;
-        expect(result.success).toBe(false);
-        expect(result.error).toContain('Page too large');
-        expect(readCalls).toBe(2); // chunk 3 was never pulled — transfer aborted early
+        expect(result.success).toBe(true);
+        expect(result.data.truncated).toBe(true);
+        expect(result.data.content).toBe('a'.repeat(5000));
+        expect(result.error).toBeUndefined();
+        expect(JSON.stringify(result)).not.toContain('searxng_search');
+        expect(readCalls).toBe(2); // chunk 3 was never pulled — transfer stopped early
         expect(cancelled).toBe(true);
       });
     });
@@ -213,13 +223,14 @@ describe('Web Research Tools', () => {
 
     // google-style shell page: 200 OK, JS-required marker, zero parseable <h3> result elements
     const shellHtml = '<html><body>This page requires JavaScript. ucbcb=1</body></html>';
+    const emptyHtml = '<html><body></body></html>';
     // bing-style healthy page with real results (parse target of the exact regex in searchBing())
     const bingGoodHtml = [1, 2]
-      .map((i) => `<li class="b_algo"><a href="https://ok.example/page${i}" rel="">Title ${i}</a></li>`)
+      .map((i) => `<li class="b_algo"><a href="https://ok.example/page${i}" rel="">Blocked engine probe ${i}</a></li>`)
       .join('');
 
-    // Per-engine fetch sequence: ddg-fetch → shell (0), google → shell (0), bing → real results (2)
-    const fetchSequence = [shellHtml, shellHtml, bingGoodHtml];
+    // Per-engine fetch sequence: ddg-fetch → empty (0), google → empty (0), bing → real results (2)
+    const fetchSequence = [emptyHtml, emptyHtml, bingGoodHtml];
     let fetchCalls = 0;
 
     beforeEach(() => {
@@ -240,14 +251,14 @@ describe('Web Research Tools', () => {
       expect(tool).toBeDefined(); // sanity guard — fail loudly if registration changed
       const result: any = await tool?.implementation({ query: 'blocked engine probe' });
 
-      // Chain path: ddg-api throws → ddg-fetch 0 results (shell) → MUST CONTINUE → google 0 → bing real data
+      // Chain path: ddg-api throws → ddg-fetch 0 results (empty) → MUST CONTINUE → google 0 → bing real data
       expect(result.success).toBe(true);
       expect(result.data.engine).toBe('bing');
       expect(result.data.count).toBe(2);
-      expect(fetchCalls).toBe(3); // ddg-fetch, google, bing — all three were reached
+      expect(fetchCalls).toBe(4); // ddg-fetch, ddg-lite, google, bing — all four were reached
     });
 
-    test('all engines empty reports blocked/empty wording, not "all failed"', async () => {
+    test('JavaScript interstitials are reported as blocked responses', async () => {
       const puMocked = require('../src/performanceUtils');
       (puMocked.fetchWithRetry as jest.Mock).mockImplementation(async (url: string) => ({
         ok: true, url, headers: { get: () => null }, body: htmlStream(shellHtml),
@@ -257,8 +268,258 @@ describe('Web Research Tools', () => {
       const result: any = await tool?.implementation({ query: 'all engines blocked' });
 
       expect(result.success).toBe(false);
+      expect(String(result.error)).toContain('All search engines failed');
+      expect(String(result.error)).toContain('blocked/challenge page');
+    });
+
+    test('all engines empty reports blocked/empty wording, not "all failed"', async () => {
+      const puMocked = require('../src/performanceUtils');
+      (puMocked.fetchWithRetry as jest.Mock).mockImplementation(async (url: string) => ({
+        ok: true, url, headers: { get: () => null }, body: htmlStream(emptyHtml),
+      }));
+
+      const tool = tools?.find(t => t.name === 'web_search');
+      const result: any = await tool?.implementation({ query: 'all engines empty' });
+
+      expect(result.success).toBe(false);
       // 08.09 wording change: distinguishes "responded but empty" (likely bot-blocked) from hard failures
       expect(String(result.error)).toContain('No search results found');
+    });
+  });
+
+  describe('web search result and configuration regressions', () => {
+    const htmlResponse = (html: string) => ({
+      ok: true,
+      status: 200,
+      headers: { get: () => null },
+      body: streamFromChunks([new TextEncoder().encode(html)]),
+    });
+
+    const forceDdgaApiFailure = () => {
+      const ddgMocked = require('duck-duck-scrape');
+      (ddgMocked.search as jest.Mock).mockReset();
+      (ddgMocked.search as jest.Mock).mockRejectedValue(new Error('anomaly'));
+    };
+
+    const mockPages = (pages: Record<string, string>) => {
+      const fetchMock = require('../src/performanceUtils').fetchWithRetry as jest.Mock;
+      fetchMock.mockImplementation(async (url: string) => {
+        const page = Object.entries(pages).find(([marker]) => url.includes(marker))?.[1] ?? '<html></html>';
+        return htmlResponse(page);
+      });
+    };
+
+    test('unwraps DuckDuckGo redirects and parses nested titles and snippets', async () => {
+      forceDdgaApiFailure();
+      mockPages({
+        'html.duckduckgo.com': '<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Farticle">DDG redirect &amp; <span>Example</span></a><a class="result__snippet">A useful &amp; relevant snippet</a></div>',
+      });
+      const tool = tools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'ddg redirect' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('ddg-fetch');
+      expect(result.data.results[0]).toEqual({
+        title: 'DDG redirect & Example',
+        url: 'https://example.com/article',
+        description: 'A useful & relevant snippet',
+      });
+    });
+
+    test('turns Google redirect links into usable results', async () => {
+      forceDdgaApiFailure();
+      mockPages({
+        'html.duckduckgo.com': '<html><body>JavaScript required</body></html>',
+        'google.com': '<a href="/url?q=https%3A%2F%2Fexample.com%2Fgoogle&amp;sa=U"><h3>Google redirect &amp; <span>Result</span></h3></a>',
+      });
+      const tool = tools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'google redirect' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('google');
+      expect(result.data.results[0]).toMatchObject({
+        title: 'Google redirect & Result',
+        url: 'https://example.com/google',
+      });
+    });
+
+    test('parses nested Bing titles and snippets instead of returning an empty page', async () => {
+      forceDdgaApiFailure();
+      mockPages({
+        'bing.com': '<li class="b_algo"><h2><a href="https://example.com/bing"><span>Bing nested &amp; Result</span></a></h2><p class="b_lineclamp2">Bing snippet &amp; details</p></li>',
+      });
+      const tool = tools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'bing nested' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('bing');
+      expect(result.data.results[0]).toEqual({
+        title: 'Bing nested & Result',
+        url: 'https://example.com/bing',
+        description: 'Bing snippet & details',
+      });
+    });
+
+    test('rejects a Wikipedia language value that can change the request host', async () => {
+      const fetchMock = require('../src/performanceUtils').fetchWithRetry as jest.Mock;
+      const tool = tools.find(t => t.name === 'wikipedia_search');
+      const result: any = await tool.implementation({ query: 'test', lang: 'x@127.0.0.1:8080/admin?' });
+
+      expect(result.success).toBe(false);
+      expect(String(result.error)).toContain('language');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    test('honors maxSearchResults', async () => {
+      const configuredTools = registerWebResearchTools({ ...DEFAULT_CONFIG, maxSearchResults: 1 });
+      const tool = configuredTools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'limit results' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.count).toBe(1);
+      expect(result.data.results).toHaveLength(1);
+    });
+
+    test('honors the configured primary search engine', async () => {
+      const ddgMocked = require('duck-duck-scrape');
+      mockPages({
+        'bing.com': '<li class="b_algo"><h2><a href="https://example.com/bing">Primary engine result</a></h2></li>',
+      });
+      const configuredTools = registerWebResearchTools({ ...DEFAULT_CONFIG, searchFallbackChain: 'bing' });
+      const tool = configuredTools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'primary engine' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('bing');
+      expect(ddgMocked.search).not.toHaveBeenCalled();
+    });
+
+    test('falls back when the primary engine returns irrelevant nonempty results', async () => {
+      mockPages({
+        'bing.com': '<li class="b_algo"><h2><a href="https://example.com/mount">Mount - Wikipedia</a></h2></li>',
+      });
+      const configuredTools = registerWebResearchTools({ ...DEFAULT_CONFIG, searchFallbackChain: 'bing' });
+      const tool = configuredTools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'Mount Everest height meters' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('ddg-api');
+      expect(result.data.results[0].title).toContain('Mount Everest height meters');
+    });
+
+    test('returns an error instead of irrelevant results when no engine is relevant', async () => {
+      forceDdgaApiFailure();
+      mockPages({
+        'html.duckduckgo.com': '<html></html>',
+        'google.com': '<html></html>',
+        'bing.com': '<li class="b_algo"><h2><a href="https://example.com/mount">Mount - Wikipedia</a></h2></li>',
+      });
+      const tool = tools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'Mount Everest height meters' });
+
+      expect(result.success).toBe(false);
+      expect(String(result.error)).toContain('No query-relevant search results found');
+    });
+
+    test('filters candidates before applying maxSearchResults', async () => {
+      mockPages({
+        'bing.com': '<li class="b_algo"><h2><a href="https://example.com/mount">Mount - Wikipedia</a></h2></li><li class="b_algo"><h2><a href="https://example.com/everest">Mount Everest height meters</a></h2><p class="b_lineclamp2">Height in meters</p></li>',
+      });
+      const configuredTools = registerWebResearchTools({
+        ...DEFAULT_CONFIG,
+        searchFallbackChain: 'bing',
+        maxSearchResults: 1,
+      });
+      const tool = configuredTools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'Mount Everest height meters' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('bing');
+      expect(result.data.results).toHaveLength(1);
+      expect(result.data.results[0].url).toBe('https://example.com/everest');
+    });
+
+    test('uses Google snippets when titles alone lack query terms', async () => {
+      forceDdgaApiFailure();
+      mockPages({
+        'html.duckduckgo.com': '<html><body>JavaScript required</body></html>',
+        'google.com': '<a href="/url?q=https%3A%2F%2Fexample.com%2Feverest"><h3>Everest</h3></a><div>Mount Everest height in meters</div>',
+      });
+      const tool = tools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'Mount Everest height meters' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('google');
+      expect(result.data.results[0].description).toBe('Mount Everest height in meters');
+    });
+
+    test('matches simple plural query terms during relevance filtering', async () => {
+      const { search } = require('duck-duck-scrape');
+      (search as jest.Mock).mockResolvedValueOnce({
+        results: [
+          { title: 'Everest', url: 'https://example.com/everest', description: 'Everest height' },
+        ],
+      });
+      const tool = tools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'Everest heights' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('ddg-api');
+      expect(result.data.results[0].title).toBe('Everest');
+    });
+
+    test('does not bypass filtering when stop words leave one distinctive term', async () => {
+      const { search } = require('duck-duck-scrape');
+      (search as jest.Mock).mockResolvedValueOnce({
+        results: [
+          { title: 'Everest - Wikipedia', url: 'https://example.com/everest', description: 'Everest' },
+          { title: 'Mount Everest', url: 'https://example.com/mount-everest', description: 'Mount Everest' },
+        ],
+      });
+      const tool = tools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'Mount the' });
+
+      expect(result.success).toBe(true);
+      expect(result.data.results[0].title).toBe('Mount Everest');
+    });
+
+    test('cancels non-OK search response bodies before fallback', async () => {
+      let cancelled = false;
+      const fetchMock = require('../src/performanceUtils').fetchWithRetry as jest.Mock;
+      fetchMock.mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        headers: { get: () => null },
+        body: streamFromChunks([new TextEncoder().encode('error')], {
+          onCancel: () => { cancelled = true; },
+        }),
+      });
+      const configuredTools = registerWebResearchTools({
+        ...DEFAULT_CONFIG,
+        searchFallbackChain: 'bing',
+      });
+      const tool = configuredTools.find(t => t.name === 'web_search');
+      const result: any = await tool.implementation({ query: 'test query' });
+
+      expect(cancelled).toBe(true);
+      expect(result.success).toBe(true);
+      expect(result.data.engine).toBe('ddg-api');
+    });
+    test('passes safe-search and bounded timeout options to DuckDuckGo API', async () => {
+      const ddgMocked = require('duck-duck-scrape');
+      const configuredTools = registerWebResearchTools({ ...DEFAULT_CONFIG, safesearch: '2' });
+      const tool = configuredTools.find(t => t.name === 'web_search');
+      await tool.implementation({ query: 'safe search' });
+
+      expect(ddgMocked.search).toHaveBeenCalledWith(
+        'safe search',
+        expect.objectContaining({ safeSearch: 0 }),
+        expect.objectContaining({
+          response_timeout: expect.any(Number),
+          read_timeout: expect.any(Number),
+          open_timeout: expect.any(Number),
+        }),
+      );
     });
   });
 });
