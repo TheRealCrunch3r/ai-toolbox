@@ -1,11 +1,12 @@
 # Release Notes — ai_toolbox
 
-Current: **v1.9.34** (28.12.2026; relay review fixes) · 124 tools · MIT · Node 20+
+Current: **v1.9.35** (29.12.2026; web-search hardening + body-read timeout) · 124 tools · MIT · Node 20+
 
 Full history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (v1–v4)
 
 | Version | Date | What shipped |
 |---|---|---|
+| **v1.9.35** | 29.12.2026 | Web-search hardening release: UA pool pruned 28 → 23 (5 fingerprints challenged in the 00:56 re-probe removed), new `ddg-lite` search tier, relevance filter scales the overlap bar with query length, `ddg-lite` parser consumes `pending` after push; body-read timeout for web fetches with socket release on retry · +305 regression tests · 131 suites / 1914 tests GREEN |
 | **v1.9.34** | 28.12.2026 | Relay review-fix release: freshness/clock-skew enforced inside `isRelayEffective` (defense in depth), `countTokens` relay fallback gated on an armed turn, pre-flight rounding unified with `compressHistory`, fresh schema-included relay outranks the trusted gross count mid-loop, footer suppression re-armed on live baseline, limit-source invariant documented · +8 regression tests · canon **131 suites / 1896 tests** · 124 tools |
 | **v1.9.33** | 27.12.2026 | Turn-scoped ctx-zipper relay: footer fusion now gated on the current turn raw-history scope and turn-start timestamp (model-window + freshness checks; estimation fallback, solo mode byte-identical), folding the `ctx_footer` relay fusion (`pickFooterBaseTokens`). +2 suites / +11 tests · Canon 131 suites / 1878 tests · 124 tools |
 | **v1.9.32** | 24.12.2026 | Version-move release: checkpoint false-urgency fix (decline-suppress watermark + opening-turn gate), subagent stall fixes (ALS-exempt budget guards, per-call `timeout_ms`, zero-tools guard, concurrency-ceiling wake), bundled `release` + `file-encoding` skill packs (16->18) · +15 regression tests. Canon restamp pending owner gate run. |

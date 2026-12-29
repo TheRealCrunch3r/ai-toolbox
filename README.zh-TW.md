@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <a href="README.zh-CN.md">简体中文</a> · <b>繁體中文</b><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一體化自主 AI Agent & 工具外掛</h1><hr/>
 <b>124 個工具、一個外掛、無需雲端。</b> 最完整的 LM Studio Hub 外掛——把任意本地模型變成能幹、自管理的 AI 智能體，具備 **Skills**（全域指令包）和 **Subagents**（任務委派）。<br/>自管理上下文讓馬拉松式會話保持存活 · 一個外掛，零膠水程式碼，預設完全離線。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.34-2f80ed?style=plastic" alt="version v1.9.34"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201896%20green-3fb950?style=plastic" alt="tests 131 個套件 · 1896 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.35-2f80ed?style=plastic" alt="version v1.9.34"/></a> <a href="#the-tool-arsenal-124-tools-across-every-family-all-yours-to-toggle"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#quick-start-2-minutes"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201896%20green-3fb950?style=plastic" alt="tests 131 個套件 · 1896 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,9 +16,9 @@
 
 **124 個工具、一個外掛、無需雲端。** LM Studio Hub 上最完整的外掛 —— 把任意本地模型變成一個有能力、自我管理的 AI Agent，具備安全的檔案編輯、絕不掛起的程式庫搜尋、背景建置、無頭瀏覽器自動化、Git & GitHub 工作流、OCR、圖表產生和語意 RAG、**Skills**（全域指令包）、**Subagents**（任務委派）；**自管理上下文**讓馬拉松式會話保持存活。一個外掛，零膠水程式碼，預設完全離線。
 
-> `v1.9.34` · `124 個即用工具` · `1896 項測試通過（131 個套件）` · `5 種語言本機化` · `MIT` · `Node 20+`
+> `v1.9.35` · `124 個即用工具` · `1914 項測試通過（131 個套件）` · `5 種語言本機化` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.34 新功能：中繼審查修復</b><br/>ctx-zipper 量測中繼現在在 `isRelayEffective` 內部自行驗證新鮮度與時鐘偏差，`countTokens` 中繼回退僅在已武裝回合內生效，預飛行取整與 `compressHistory` 一致，新鮮且包含 schema 的中繼在循環內優先於可信毛計數。單機模式保持位元組級一致。基準：131 個套件 / 1896 項測試。</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.35 新功能：網頁搜尋加固</b><br/>搜尋 UA 池經完整複測後從 28 精簡至 23（移除 5 個被封鎖的指紋），新的 `ddg-lite` 層級位於 `ddg-fetch` 與 `google` 之間，相關性過濾器現依查詢長度縮放重疊門檻，網頁抓取新增內文讀取超時並在重試時釋放套接字。基準：131 個套件 / 1914 項測試。
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全域 <code>SKILL.md</code> 指令包 —— 緊湊目錄每輪注入，完整指令按需載入（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。19 個入門包已內建。每輪 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 
@@ -76,7 +76,7 @@ Hub 上最接近的直接競爭者：同樣的活兒（給本地 LLM 提供工�
 | **文件 RAG** | ✅ 基於 PDF / DOCX / XLSX 的本機向量索引，帶頁級溯源 | ⚠️ `rag_local_files` 只涵蓋工作區檔案，不做文件攝入 | 🟢 **勝** |
 | **影像與資料視覺化** | ✅ OCR、圖片中繼資料 + 對比、圖表產生 | ❌ 未發現獨立的資料視覺化外掛 | 🟢 **勝** |
 | **安全寫入** | ✅ 每次編輯都寫 `.bak`，失敗自動回滾 | ⚠️ 其列表中未發現 `.bak` 防護 | 🟢 **勝** |
-| **工具廣度** | ✅ 124 個工具，由 131 個套件共 1896 項通過的測試支撐 | ⚠️ 目前 README 工具列表中約 ~30 個 | 🟢 **廣度勝** —— 但更小的介面可能更適合你 |
+| **工具廣度** | ✅ 124 個工具，由 131 個套件共 1914 項通過的測試支撐 | ⚠️ 目前 README 工具列表中約 ~30 個 | 🟢 **廣度勝** —— 但更小的介面可能更適合你 |
 | **背景命令** | ✅ 專用的啟動 / 監控 / 取消三件套 | ⚠️ `execute_command (Background)` —— 記憶體 Map（~1.3 KB 原始碼），無持久化，狀態隨程序消亡 | 🟢 **勝** |
 | **瀏覽器自動化** | ✅ 持久化 Puppeteer 工作階段 | ✅ 持久化 Puppeteer 工作階段（`browser_session_open` / `control` / `close`） | 🟡 **平手** |
 | **工作區檔案 RAG** | ✅ `rag_index_workspace` —— 對整個工作區樹做語意索引：感知 `.gitignore` 的走訪、寬泛的預設檔案集、持久化索引、無偽造分數 | ⚠️ `rag_local_files` —— 語意化，但每次查詢重新嵌入（無持久化索引），退化回退返回偽造 `score: 1` | 🟢 **勝** —— 持久化索引 + 感知 gitignore —— 更深 |
@@ -145,7 +145,7 @@ PDF、Word 文件與試算表 → **本機語意向量搜尋**（資料不出你
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 131 個套件 / 1896 tests green (v1.9.34)
+npm test                        # full suite: 131 個套件 / 1914 tests green (v1.9.35)
 ```
 
 ---
@@ -217,6 +217,7 @@ npm test                        # full suite: 131 個套件 / 1896 tests green (
 
 | 版本 | 頭條 |
 |---|---|
+| **v1.9.35** | 29.12.2026 · 網頁搜尋加固 — 00:56 複測後 UA 池從 28 精簡至 23（移除 5 個被封鎖指紋），新增 `ddg-lite` 層級位於 `ddg-fetch` 與 `google` 之間，相關性過濾器依查詢長度縮放重疊門檻，`ddg-lite` 解析器在推送後消耗 `pending`；網頁抓取內文讀取超時並於重試時釋放套接字 · +305 項迴歸測試 · 131 個套件 / 1914 項測試 GREEN |
 | **v1.9.34** | 28.12.2026 · 中繼審查修復 — 新鮮度/時鐘偏差改在 `isRelayEffective` 內部強制，`countTokens` 回退僅在已武裝回合內生效，預飛行取整與 `compressHistory` 統一，新鮮且含 schema 的中繼在循環內優先於可信毛計數 · +8 項回歸測試 · 基準 **131 個套件 / 1896 項測試** · 124 個工具 |
 | **v1.9.33** | 27.12.2026 · 依回合的 ctx-Zipper 中繼 — 頁尾融合新鮮的回合起始中繼量測（原始歷史作用域、模型視窗與新鮮度驗證；單機模式位元組級一致），循環內增量為加法 · 包含 `f78ef14`/`41d02fb` 的 `ctx_footer` 中繼融合（`pickFooterBaseTokens`） · +2 個套件 / +11 項測試 · 基準 **131 個套件 / 1878 項測試** · 124 個工具 |
 | **v1.9.32** | 24.12.2026 · 檢查點虛假緊急修復 + 子代理停滯修復 + 內建技能包 — 拒絕抑制水位 + 開場回合檢查點門控；ALS 豁免預算守衛、單次呼叫 `timeout_ms`（1 秒–600 秒）、零工具守衛、並發上限喚醒；技能包 `release` + `file-encoding`（16→18）· +15 項迴歸測試 |
