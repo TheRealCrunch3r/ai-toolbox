@@ -330,3 +330,59 @@ export function pickZipperEffectiveGuardInputs(
   }
   return { effectiveTokens: baseline, deltaTokens, zipperEffective: false };
 }
+/**
+ * PHANTOM-DELTA FIX (30.12, BUGREPORT phantom-delta-inflation) — ctx-zipper toolOffload
+ * threshold in CHARACTERS: results above it are replaced in place by a hashed-file pointer
+ * preview and never reach the model (documented in toolsProvider's CTX-ZIPPER DEFER comment,
+ * 11.12). Kept as a named constant here so every projection consumer prices "would this
+ * payload even arrive?" with ONE number.
+ */
+export const ZIPPER_OFFLOAD_CHAR_THRESHOLD = 8192;
+
+/** Result of fuseProjection — the single fused projection every consumer shares. */
+export interface FusedProjection {
+  /** Used tokens to price against: relay.measuredUsed when the zipper is effective, else baseline + gross delta. */
+  usedTokens: number;
+  /** Token estimate for the payload being priced: 0 when the zipper is effective AND the payload exceeds the offload threshold (it becomes a pointer preview, never reaching the model). */
+  payloadTokens: number;
+  /** true when a fresh, scope-/limit-/schema-matched relay measurement drove usedTokens. */
+  zipperEffective: boolean;
+}
+
+/**
+ * PHANTOM-DELTA FIX (30.12) — the ONE fusion rule shared by every projection consumer
+ * (ctx_footer, M1 advisory, M2 spill, and through them M3 auto-persist): when a fresh relay
+ * measurement proves the zipper already shrank what reaches the model, the gross pre-offload
+ * mid-loop delta must NOT be added on top of it (the 28.12 pickZipperEffectiveGuardInputs
+ * rule, extended), and a payload larger than the zipper's offload threshold prices as 0
+ * because it never reaches the model either. Relay absent/unproven => baseline + gross delta +
+ * payload estimate — byte-identical legacy behavior (solo operation unchanged).
+ *
+ * Pure selection only — freshness/scope/limit/schema gates stay inside isRelayEffective.
+ */
+export function fuseProjection(args: {
+  relay: ExactTurnUsage | null;
+  limit: number;
+  baselineTokens: number;
+  midLoopDeltaTokens: number;
+  payloadChars: number;
+  estimatePayloadTokens: (chars: number) => number;
+  historyHash: string;
+  notBeforeMs?: number;
+}): FusedProjection {
+  const { relay, limit, baselineTokens, midLoopDeltaTokens, payloadChars, estimatePayloadTokens, historyHash } = args;
+  const notBeforeMs = args.notBeforeMs ?? 0;
+  if (relay !== null && isRelayEffective(relay, limit, historyHash, notBeforeMs)) {
+    const offloaded = payloadChars > ZIPPER_OFFLOAD_CHAR_THRESHOLD;
+    return {
+      usedTokens: relay.measuredUsed,
+      payloadTokens: offloaded ? 0 : estimatePayloadTokens(payloadChars),
+      zipperEffective: true,
+    };
+  }
+  return {
+    usedTokens: baselineTokens + midLoopDeltaTokens,
+    payloadTokens: estimatePayloadTokens(payloadChars),
+    zipperEffective: false,
+  };
+}

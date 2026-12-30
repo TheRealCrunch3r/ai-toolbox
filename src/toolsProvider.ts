@@ -77,7 +77,7 @@ import { repeatReminder } from './utils/repeatToolReminder.js';
 import { spillTextIfNeeded } from './utils/toolPayloadSpill.js';
 // CTX-ZIPPER DETECTOR (11.12, owner directive): when the companion plugin is installed, its toolOffload stage moves oversized results out of context IN PLACE (hashed files + pointer previews) — ai_toolbox's inline spill cap defers to it instead of double-capping every result. Absent ⇒ native cap behavior unchanged.
 import { isCtxZipperInstalled } from './utils/ctxZipperDetector.js';
-import { pickFooterBaseTokens, pickZipperEffectiveGuardInputs, readExactTurnUsage } from './utils/ctxZipperRelay.js'; // BUG 2 FIX (27.12, owner GO): fresh measured window figure for the ctx_footer numerator - see the footer-block fusion gate below
+import { fuseProjection, pickZipperEffectiveGuardInputs, readExactTurnUsage } from './utils/ctxZipperRelay.js'; // BUG 2 FIX (27.12, owner GO): fresh measured window figure for the ctx_footer numerator - see the footer-block fusion gate below; PHANTOM-DELTA FIX (30.12): fuseProjection replaces pickFooterBaseTokens + raw delta sum as the shared zipper-effective projection rule
 // Budget-Guard-Arc M2 (05.11, owner GO 04.11): budget-aware spill cap + self-describing marker — the FOURTH consumer of this wrapper's
 // shared projection (CTX-FOOTER / tier-2 / FIX-B are consumers 1–3); pure decision from src/budgetGuard.ts, no shared-state mutation.
 import { evaluateBudgetSpill, buildBudgetSpillMarker, resolveAutopauseThresholdPct, buildBudgetAutoPersistMarker } from './budgetGuard.js'; // + M3 (05.11): auto-persist threshold resolution & marker for the wrapper's session-scoped autopause rung
@@ -168,6 +168,34 @@ let autoPersistFiredThisSession = false;
 export function resetAutoPersistFlagForTests(): void {
   autoPersistFiredThisSession = false;
 }
+/**
+ * PHANTOM-DELTA FIX (30.12, BUGREPORT phantom-delta-inflation) - shared zipper-effective gate state
+ * for budgetGuard M2: identical to budgetGuard's defaultSpillState, except a fresh relay measurement
+ * replaces baseline + gross mid-loop delta (post-offload truth; the gross delta folds into usedTokens,
+ * so the returned midLoopDeltaTokens is 0). Relay absent/unproven => the raw triple, byte-identical.
+ * The payload self-size term stays RAW by design - M2 decides how much of the CURRENT result survives
+ * in-context, and capping it against the fused figure is the conservative direction.
+ */
+function fusedBudgetGateState(): { baselineTokens: number; midLoopDeltaTokens: number; maxContextTokens: number } {
+  const baselineTokens = TokenStatsManager.getTurnBaseline();
+  const midLoopDeltaTokens = TokenStatsManager.getMidLoopDeltaTokens();
+  const maxContextTokens = TokenStatsManager.getMaxContextTokens();
+  const historyHash = TokenStatsManager.getTurnHistoryHash();
+  const notBeforeMs = TokenStatsManager.getTurnRelayStartedAtMs();
+  const relay = readExactTurnUsage(historyHash, Date.now(), maxContextTokens > 0 ? maxContextTokens : undefined, notBeforeMs);
+  const fused = fuseProjection({
+    relay,
+    limit: maxContextTokens,
+    baselineTokens,
+    midLoopDeltaTokens,
+    payloadChars: 0,
+    estimatePayloadTokens: (chars) => estimateTokensFromCharsOfClass(chars, 'highEntropy'),
+    historyHash,
+    notBeforeMs,
+  });
+  return { baselineTokens: fused.usedTokens, midLoopDeltaTokens: 0, maxContextTokens };
+}
+
 
 // ==================== FIX B (09.10, owner GO): pre-emptive mid-loop compression at ~95% ====================
 
@@ -519,7 +547,7 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
           // payload is stored verbatim on disk by spillTextIfNeeded() either way — M2 only tightens the preview and stamps a self-
           // describing 'SPILLED by budget guard' marker. Pure decision from src/budgetGuard.ts (no shared-state mutation); when the gate
           // doesn't fire, or before the first preprocess() publishes baseline/limit, the legacy absolute-cap path runs byte-identically.
-          const spillDecision = evaluateBudgetSpill({ payloadChars: result.length, toolName: raw.name }, { config });
+          const spillDecision = evaluateBudgetSpill({ payloadChars: result.length, toolName: raw.name }, { config, getState: fusedBudgetGateState }); // PHANTOM-DELTA FIX (30.12): fused zipper-effective gate state (see fusedBudgetGateState)
           let spillMaxBytes = absoluteMaxBytes;
           let spillReason: string | undefined;
           if (spillDecision.shouldBudgetSpill) {
@@ -583,7 +611,6 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
           const historyHash = TokenStatsManager.getTurnHistoryHash();
           const turnStartedAtMs = TokenStatsManager.getTurnRelayStartedAtMs();
           const relay = readExactTurnUsage(historyHash, Date.now(), limit, turnStartedAtMs);
-          const baseTokens = pickFooterBaseTokens(relay, limit, baseline, historyHash, turnStartedAtMs); // D3 seam: scope + limit + schema gate
           // Payload self-size — mirrors TokenStatsManager.measurePayloadChars: raw length for strings,
           // JSON-serialized length for objects (with the same non-serializable fallback).
           let payloadChars: number;
@@ -596,10 +623,23 @@ export async function toolsProvider(ctl: ToolsProviderController): Promise<Tool[
               payloadChars = String(result).length;
             }
           }
+          // PHANTOM-DELTA FIX (30.12, BUGREPORT phantom-delta-inflation): the ONE shared zipper-effective
+          // fusion rule - a fresh relay measurement is post-offload, so the gross pre-offload mid-loop
+          // delta is suppressed and an over-threshold payload self-size prices as 0 (it becomes a pointer
+          // preview and never reaches the model). Relay absent/unproven => legacy baseline + delta + estimate.
+          const projection = fuseProjection({
+            relay,
+            limit,
+            baselineTokens: baseline,
+            midLoopDeltaTokens: TokenStatsManager.getMidLoopDeltaTokens(),
+            payloadChars,
+            estimatePayloadTokens: (chars) => estimateTokensFromCharsOfClass(chars, 'highEntropy'), // CTX-EST A (31.10): bounded high-entropy class, same pricing as the recorded delta
+            historyHash,
+            notBeforeMs: turnStartedAtMs,
+          });
           const projected =
-            baseTokens + // BUG 2 FIX (27.12): relay-fused measured base when fresh, estimation baseline otherwise
-            TokenStatsManager.getMidLoopDeltaTokens() +
-            estimateTokensFromCharsOfClass(payloadChars, 'highEntropy') + // CTX-EST A (31.10): this payload is a tool result — same class as the recorded delta; bounded by HIGH_ENTROPY_DENSITY_FLOOR
+            projection.usedTokens + // BUG 2 FIX (27.12) preserved: relay-fused measured base when effective
+            projection.payloadTokens +
             FOOTER_TOKEN_ESTIMATE;
 
           if (config.contextUsageFooter !== false && footerAppliesTo && !isRunningInSubagent()) { // BUG #2 FIX (22.12): no ctx_footer noise on child results
