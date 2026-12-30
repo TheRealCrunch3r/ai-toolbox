@@ -1,6 +1,6 @@
 # 🛠️ AI Toolbox — Complete Tool Reference
 
-> **Current state:** v1.9.35 · manifest rev 1 · canon **131 suites / 1927 tests** · **124 distinct tool names** across the categories (re-counted 22.12: `delegate_task` shipped — locale catalog now 125 entries / 123 distinct names, identical in all five locales; prior re-count 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; 07.11: `apply_patch`) — see the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
+> **Current state:** v1.9.36 · manifest rev 1 · canon **132 suites / 1938 tests** · **124 distinct tool names** across the categories (re-counted 22.12: `delegate_task` shipped — locale catalog now 125 entries / 123 distinct names, identical in all five locales; prior re-count 16.11: `run_powershell` shipped — shell-binary resolution update 18.11; 07.11: `apply_patch`) — see the Overview below (two names serve two categories: `read_document`, `rag_web_content`).
 > Audited against live code (`src/tools/*.ts` + `toolsProvider.ts`): 124 tool definitions across 27 module files (re-audited 22.12 by `tool({` anchor count — 123 distinct names, full code↔catalog parity; `subagentTools.ts` added 22.12), declarative registry pattern; per-module tables last fully re-audited 28.09 and kept current through v1.9.24.
 > Version history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (older volumes).
 
@@ -544,7 +544,7 @@ Executes any registered tool by name with built-in validation and error handling
 
 | Tool | Description |
 |------|-------------|
-| `read_document` | Read PDF (pdf-parse), DOCX (mammoth), or TXT files; automatic binary detection prevents corrupt output · **Budget-Guard (05.11):** same M1 pre-read advisory gate as `read_file` when the projected context budget would be crossed |
+| `read_document` | Read PDF (pdf-parse), DOCX (mammoth), or 27 plain-text formats (.txt/.md/.json/.xml/.svg/.yaml/.yml/.toml/.ini/.env/.log/.csv/.tsv/.sql/.ts/.js/.tsx/.jsx/.py/.rs/.go/.java/.c/.cpp/.h/.sh/.ps1) from attachments or disk; one strict UTF-8 decoder (2 MB decode cap) with fail-loud binary/invalid-UTF-8 detection · **Budget-Guard (05.11):** same M1 pre-read advisory gate as `read_file` when the projected context budget would be crossed |
 
 ---
 

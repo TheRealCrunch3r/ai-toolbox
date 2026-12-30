@@ -11,9 +11,9 @@
 
 **124 tools. One plugin. Zero cloud required.** The most complete LM Studio Hub plugin — turns any local model into a capable, self-managing AI agent with safe file editing, hang-proof codebase search, background builds, headless browser automation, Git & GitHub workflows, OCR, charting and semantic RAG, **Skills** (global instruction packs), **Subagents** (task delegation); **self-managing context** keeps marathon sessions alive. One plugin, zero glue code, fully offline by default.
 
-> `v1.9.35` · `124 ready-made tools` · `1927 tests green (131 suites)` · `5 locales` · `MIT` · `Node 20+`
+> `v1.9.36` · `124 ready-made tools` · `1938 tests green (132 suites)` · `5 locales` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.35: Web-Search Hardening</b><br/>The search UA pool was pruned 28 → 23 after a full re-probe (5 challenged fingerprints removed), a new `ddg-lite` tier sits between `ddg-fetch` and `google`, the relevance filter now scales the overlap bar with query length, and web fetches gained a body-read timeout that releases the socket on retry. Canon: 131 suites / 1927 tests.</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 New in v1.9.36: Phantom-Delta Fix + Plain-Text Reading</b><br/>Context usage now projects through one shared zipper-effective fusion rule — a dropped oversized tool result can no longer inflate footer and budget-guard numbers, while solo mode stays byte-identical. Plus `read_document` now reads 27 plain-text formats from attachments or disk through one strict UTF-8 decoder with fail-loud binary detection. Canon: 132 suites / 1938 tests.</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 New in v1.9.29: Skills</b><br/>Global <code>SKILL.md</code> instruction packs — compact catalog injected per turn, full instructions on demand (<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>). 19 starter packs bundled. Per-turn <code>🧩 Skill used:</code> indicator.</td></tr></table></div>
 🌐 Full README (English): https://github.com/TheRealCrunch3r/ai-toolbox/blob/main/README.md
@@ -68,7 +68,7 @@ The closest direct competitor on the Hub: same job (tools for local LLMs), very 
 | **Document RAG** | ✅ Local vector index over PDF / DOCX / XLSX, page-level provenance | ⚠️ `rag_local_files` covers workspace files, not document ingestion | 🟢 **Win** |
 | **Image & data viz** | ✅ OCR, image metadata + comparison, chart generation | ❌ No independent data-viz plugin found | 🟢 **Win** |
 | **Safe writes** | ✅ `.bak` on every edit, rollback on failure | ⚠️ No `.bak` guardrail found in their listings | 🟢 **Win** |
-| **Tool breadth** | ✅ 124 tools, backed by 1927 passing tests across 131 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
+| **Tool breadth** | ✅ 124 tools, backed by 1938 passing tests across 132 suites | ⚠️ ~30 tools in its current README tool list | 🟢 **Win** on breadth — but a smaller surface may suit you better |
 | **Background commands** | ✅ Dedicated start / monitor / cancel trio — durable state, survives restarts | ⚠️ `execute_command (Background)` — in-memory Map (~1.3 KB source), no persistence, state dies with the process | 🟢 **Win** — lifecycle evidence: ours persists, theirs is one-shot UX |
 | **Browser automation** | ✅ Persistent Puppeteer sessions | ✅ Persistent Puppeteer sessions (`browser_session_open` / `control` / `close`) | 🟡 **Tie** |
 | **Workspace-file RAG** | ✅ `rag_index_workspace` — semantic indexing of the whole workspace tree: .gitignore-aware walk, broad default file set, persistent index, no fake scores | ⚠️ `rag_local_files` — semantic, but re-embeds per query (no persistent index) and its degraded fallback returns a fake `score: 1` | 🟢 **Win** — persistent index + gitignore awareness — deeper |
@@ -137,7 +137,7 @@ Charts rendered to image files from raw data (bar/line/pie/doughnut/scatter/rada
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 131 suites / 1927 tests green (v1.9.35)
+npm test                        # full suite: 132 suites / 1938 tests green (v1.9.36)
 ```
 
 ---
@@ -214,6 +214,7 @@ Counts inline per family — `mixed` = the family ships a mix of default-on and 
 
 | Version | Headline |
 |---|---|
+| **v1.9.36** | 30.12.2026 · Phantom-delta fix + plain-text reading — ctx_footer and the budget guards now project through one shared `fuseProjection` rule (fresh relay ⇒ measured used tokens, over-threshold payload priced 0; solo mode byte-identical); `read_document` expands to 27 plain-text formats via one strict UTF-8 decoder (2 MB decode cap, fail-loud binary/invalid-UTF-8 detection) · canon re-stamped 132 suites / 1938 tests |
 | **v1.9.35** | 29.12.2026 · Web-search hardening — UA pool pruned 28 → 23 (5 challenged fingerprints removed after the 00:56 re-probe), new `ddg-lite` tier between `ddg-fetch` and `google`, relevance filter scales the overlap bar with query length, `ddg-lite` parser consumes `pending` after push; body-read timeout for web fetches with socket release on retry · +305 regression tests · 131 suites / 1914 tests GREEN |
 | **v1.9.34** | 28.12.2026 · Relay review fixes — freshness/clock-skew enforced inside `isRelayEffective`, `countTokens` fallback gated on an armed turn, pre-flight rounding unified with `compressHistory`, fresh schema-included relay outranks the trusted gross count mid-loop · +8 regression tests · canon **131 suites / 1896 tests** · 124 tools |
 | **v1.9.33** | 27.12.2026 · Turn-scoped ctx-zipper relay — footer fuses a fresh turn-start relay measurement (raw-history scope, model-window and freshness gated; solo mode byte-identical), mid-loop deltas additive · folds `f78ef14`/`41d02fb` `ctx_footer` relay fusion (`pickFooterBaseTokens`) · +2 suites / +11 tests · canon **131 suites / 1878 tests** · 124 tools |

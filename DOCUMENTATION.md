@@ -1,6 +1,6 @@
 # Documentation Update Summary — AI Toolbox Plugin
 
-> `v1.9.35` · manifest revision 1 · canon **131 suites / 1927 tests** (29.12 web-search hardening round)
+> `v1.9.36` · manifest revision 1 · canon **132 suites / 1938 tests** (30.12 phantom-delta + text-format round)
 
 ---
 

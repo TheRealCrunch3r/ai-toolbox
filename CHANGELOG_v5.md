@@ -1,9 +1,10 @@
-# Changelog — ai_toolbox v1.9.35
+# Changelog — ai_toolbox v1.9.36
 
-Supersedes `CHANGELOG_v4.md`. Active changelog for version 1.9.35.
+Supersedes `CHANGELOG_v4.md`. Active changelog for version 1.9.36.
 Style per owner order (06.11): concise entries only — facts, no process narrative.
-Canon: **131 suites / 1927 tests** (29.12 GREEN round incl. checkpoint-leak fix, owner-reported) · v1.9.35 · manifest rev 1.
+Canon: **132 suites / 1938 tests** (30.12 GREEN round incl. phantom-delta fix + Tier-1 text formats, owner-reported) · v1.9.36 · manifest rev 1.
 
+| 30.12.2026 | **v1.9.36 version move — phantom-delta fix + Tier-1 plain-text reading (folds the pre-bump 29.12 checkpoint-notice leak fix + CTX-BASELINE relay-fed baseline).** fix(ctx): `fuseProjection` is now the one shared zipper-effective fusion rule for ctx_footer, budgetGuard M1/M2 (via the getState seam) and M3 — fresh, scope/limit/schema-matched relay ⇒ measured used tokens (gross pre-offload delta suppressed), over-threshold payload (>8,192 chars) priced 0; relay absent/stale ⇒ byte-identical legacy estimation cascade (solo mode untouched); pinned by `tests/phantomDeltaProjection.test.ts` (11 cases). feat(documents): `read_document` accepts 27 plain-text extensions (.txt/.md/.json/.xml/.svg/.yaml/.yml/.toml/.ini/.env/.log/.csv/.tsv/.sql + code/config files) from attachments and disk through one strict UTF-8 decoder (NUL sniff + fatal TextDecoder + BOM strip, 2 MB decode cap, consistent `success:false` envelope); no new dependencies; M1 bound unchanged (10,256 chars). Canon re-stamped 132 suites / 1938 tests (owner jest run). |
 | 29.12.2026 | **v1.9.35 version move — web-search hardening + body-read timeout.** fix(web-search): UA pool pruned 28 → 23 after the 00:56 re-probe (5 challenged fingerprints removed, pool comment re-stamped); new `ddg-lite` tier between `ddg-fetch` and `google` (direct-link parser, challenge detection reused, safe-search `kp=-1`); relevance filter scales the overlap bar with query length (≤4 distinctive terms unchanged); `parseDDGLiteResults` consumes `pending` after push. feat(performance): `createBodyReadTimeout` caps stalled response-body reads and releases the socket so retries do not leak connections. +305 web-search regression tests · 131 suites / 1914 tests GREEN (owner-reported, 44.11 s). |
 | Date | Entry |
 |------|-------|

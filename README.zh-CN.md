@@ -2,7 +2,7 @@
 <a href="README.md">English</a> · <a href="README.de.md">Deutsch</a> · <a href="README.es.md">Español</a> · <b>简体中文</b> · <a href="README.zh-TW.md">繁體中文</a><br/>
 <h1>AI Toolbox —— 面向 LM Studio 本地 LLM 的一体化自主 AI Agent & 工具插件</h1><hr/>
 <b>124 个工具，一个插件，无需云端。</b> 最完整的 LM Studio Hub 插件——把任意本地模型变成能干、自管理的 AI 智能体，具备 **Skills**（全局指令包）和 **Subagents**（任务委派）。<br/>自管理上下文让马拉松式会话保持存活 · 一个插件，零胶水代码，默认完全离线。
-<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.35-2f80ed?style=plastic" alt="version v1.9.35"/></a> <a href="#工具军火库横跨所有家族的-124-个工具全部由你开关"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#快速上手2-分钟"><img src="https://img.shields.io/badge/tests-131%20suites%20%C2%B7%201927%20green-3fb950?style=plastic" alt="tests 131 个套件 · 1927 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
+<br/><a href="#"><img src="https://img.shields.io/badge/version-v1.9.36-2f80ed?style=plastic" alt="version v1.9.36"/></a> <a href="#工具军火库横跨所有家族的-124-个工具全部由你开关"><img src="https://img.shields.io/badge/tools-124%20ready--made-7c3aed?style=plastic" alt="tools 124 ready-made"/></a> <a href="#快速上手2-分钟"><img src="https://img.shields.io/badge/tests-132%20suites%20%C2%B7%201938%20green-3fb950?style=plastic" alt="tests 132 个套件 · 1938 green"/></a> <a href="#"><img src="https://img.shields.io/badge/LM%20Studio-Hub%20plugin-e84393?style=plastic" alt="LM Studio Hub plugin"/></a> <a href="LICENSE"><img src="https://img.shields.io/github/license/TheRealCrunch3r/ai-toolbox?style=plastic" alt="license MIT (live-verified from LICENSE)"/></a> <a href="#"><img src="https://img.shields.io/badge/runtime-Node%20%E2%89%A5%2020-83cd29?style=plastic&logo=node.js" alt="runtime Node ≥ 20"/></a><br/>
 <b>Docs:</b> <a href="DOCUMENTATION.md">Documentation</a> · <a href="QUICK_START.md">Quick Start</a> · <a href="ARCHITECTURE.md">Architecture</a> · <a href="TOOLS_REFERENCE.md">Tool Reference</a> · <a href="CHANGELOG_v5.md">Changelog</a><br/>
 <a href="CONTRIBUTING.md">Contributing</a> · <a href="SECURITY.md">Security</a><br/>
 <br>
@@ -16,9 +16,9 @@
 
 **124 个工具，一个插件，无需云端。** LM Studio Hub 上最完整的插件 —— 把任意本地模型变成一个有能力、自我管理的 AI Agent，具备安全的文件编辑、绝不挂起的代码库搜索、后台构建、无头浏览器自动化、Git & GitHub 工作流、OCR、图表生成和语义 RAG、**Skills**（全局指令包）、**Subagents**（任务委派）；**自管理上下文**让马拉松式会话保持存活。一个插件，零胶水代码，默认完全离线。
 
-> `v1.9.35` · `124 个即用工具` · `1927 项测试通过（131 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
+> `v1.9.36` · `124 个即用工具` · `1938 项测试通过（132 个套件）` · `5 种语言本地化` · `MIT` · `Node 20+`
 
-<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.35 新功能：网页搜索加固</b><br/>搜索 UA 池经完整复测后从 28 精简至 23（移除 5 个被拦截的指纹），新的 `ddg-lite` 层级位于 `ddg-fetch` 与 `google` 之间，相关性过滤器现按查询长度缩放重叠门槛，网页抓取新增正文读取超时并在重试时释放套接字。基准：131 个套件 / 1927 项测试。</td></tr></table></div>
+<div align="center"><table><tr><td style="border-left:4px solid #2ea043; padding:8px 16px;"><b>🆕 v1.9.36 新功能：幻影增量修复 + 纯文本读取</b><br/>上下文用量现在通过统一的 zipper 有效融合规则投影——被丢弃的超大工具结果不再会虚增页脚与预算守卫数字（幻影增量事件），独立模式保持字节一致。此外 `read_document` 现在可从附件或磁盘读取 27 种纯文本格式（.txt、.md、.json、代码与配置文件），统一走严格 UTF-8 解码器并在检测到二进制内容时 fail-loud 报错。正典：132 个套件 / 1938 项测试。</td></tr></table></div>
 
 <div align="center"><table><tr><td style="border-left:4px solid #a371f7; padding:8px 16px;"><b>🧩 v1.9.29 新增：Skills</b><br/>全局 <code>SKILL.md</code> 指令包 —— 紧凑目录每轮注入，完整指令按需加载（<code>list_skills</code> · <code>load_skill</code> · <code>manage_skills</code>）。19 个入门包已内置。每轮 <code>🧩 Skill used:</code> 指示器。</td></tr></table></div>
 
@@ -76,7 +76,7 @@ Hub 上最接近的直接竞品：同样的活儿（给本地 LLM 提供工具�
 | **文档 RAG** | ✅ 基于 PDF / DOCX / XLSX 的本地向量索引，带页级溯源 | ⚠️ `rag_local_files` 只覆盖工作区文件，不做文档摄入 | 🟢 **胜** |
 | **图像与数据可视化** | ✅ OCR、图片元数据 + 对比、图表生成 | ❌ 未发现独立的数据可视化插件 | 🟢 **胜** |
 | **安全写入** | ✅ 每次编辑都写 `.bak`，失败自动回滚 | ⚠️ 其列表中未发现 `.bak` 防护 | 🟢 **胜** |
-| **工具广度** | ✅ 124 个工具，由 131 个套件共 1927 项通过的测试支撑 | ⚠️ 当前 README 工具列表中约 ~30 个 | 🟢 **广度胜** —— 但更小的界面可能更适合你 |
+| **工具广度** | ✅ 124 个工具，由 132 个套件共 1938 项通过的测试支撑 | ⚠️ 当前 README 工具列表中约 ~30 个 | 🟢 **广度胜** —— 但更小的界面可能更适合你 |
 | **后台命令** | ✅ 专用的启动 / 监控 / 取消三件套 | ⚠️ `execute_command (Background)` —— 内存 Map（~1.3 KB 源码），无持久化，状态随进程消亡 | 🟢 **胜** |
 | **浏览器自动化** | ✅ 持久化 Puppeteer 会话 | ✅ 持久化 Puppeteer 会话（`browser_session_open` / `control` / `close`） | 🟡 **平局** |
 | **工作区文件 RAG** | ✅ `rag_index_workspace` —— 对整个工作区树做语义索引：感知 `.gitignore` 的遍历、宽泛的默认文件集、持久化索引、无伪造分数 | ⚠️ `rag_local_files` —— 语义化，但每次查询重新嵌入（无持久化索引），退化回退返回伪造 `score: 1` | 🟢 **胜** —— 持久化索引 + 感知 gitignore —— 更深 |
@@ -145,7 +145,7 @@ PDF、Word 文档与电子表格 → **本地语义向量搜索**（数据不出
 ```bash
 # Developing instead of using?
 npm install && npm run build   # ESM + CJS via tsup
-npm test                        # full suite: 131 个套件 / 1927 tests green (v1.9.35)
+npm test                        # full suite: 132 个套件 / 1938 tests green (v1.9.36)
 ```
 
 ---
@@ -217,6 +217,7 @@ npm test                        # full suite: 131 个套件 / 1927 tests green (
 
 | 版本 | 头条 |
 |---|---|
+| **v1.9.36** | 30.12.2026 · 幻影增量修复 + 纯文本读取 — ctx_footer 与预算守卫现在通过统一的 `fuseProjection` 规则投影（新鲜 relay ⇒ 实测已用 tokens，超阈值载荷计 0；独立模式字节一致），由新的回归套件固定；`read_document` 扩展为 27 种纯文本格式，统一走严格 UTF-8 解码器（2 MB 解码上限，二进制/无效 UTF-8 fail-loud 检测）· 正典重标 132 个套件 / 1938 项测试 |
 | **v1.9.35** | 29.12.2026 · 网页搜索加固 — 00:56 复测后 UA 池从 28 精简至 23（移除 5 个被拦截指纹），新增 `ddg-lite` 层级位于 `ddg-fetch` 与 `google` 之间，相关性过滤器按查询长度缩放重叠门槛，`ddg-lite` 解析器在推送后消耗 `pending`；网页抓取正文读取超时并在重试时释放套接字 · +305 项回归测试 · 131 个套件 / 1914 项测试 GREEN |
 | **v1.9.34** | 28.12.2026 · 中继审查修复 — 新鲜度/时钟偏差改在 `isRelayEffective` 内部强制，`countTokens` 回退仅在已武装回合内生效，预飞行取整与 `compressHistory` 统一，新鲜且含 schema 的中继在循环内优先于可信毛计数 · +8 项回归测试 · 基准 **131 个套件 / 1896 项测试** · 124 个工具 |
 | **v1.9.33** | 27.12.2026 · 按回合的 ctx-Zipper 中继 — 页脚融合新鲜的回合起始中继测量（原始历史作用域、模型窗口与新鲜度校验；单机模式字节级一致），循环内增量为加法 · 包含 `f78ef14`/`41d02fb` 的 `ctx_footer` 中继融合（`pickFooterBaseTokens`） · +2 个套件 / +11 项测试 · 基准 **131 个套件 / 1878 项测试** · 124 个工具 |

@@ -1,12 +1,12 @@
 # Release Notes — ai_toolbox
 
-Current: **v1.9.35** (29.12.2026; web-search hardening + body-read timeout) · 124 tools · MIT · Node 20+
+Current: **v1.9.36** (30.12.2026; phantom-delta fix + Tier-1 plain-text reading) · 124 tools · MIT · Node 20+
 
 Full history: [`CHANGELOG_v5.md`](CHANGELOG_v5.md) (active) · `docs/history/` (v1–v4)
 
 | Version | Date | What shipped |
 |---|---|---|
-| — | 29.12.2026 | Post-v1.9.35 fixes logged pre-bump (fold into next version move): checkpoint-notice leak fix (no-response wording across en/de/es/zh-CN/zh-TW + types) + CTX-BASELINE relay-fed token baseline (`notBefore=0` read + additive cross-scope tier; live-proven over 5 consecutive turns — published baselines 45,202 / 28,741 / 33,539 / 36,011 / 50,228 vs raw recounts 231k-254k; checkpoint storm ended; canon re-verified GREEN at 131 suites / 1927 tests). Full detail: CHANGELOG_v5.md 29.12 entry. |
+| **v1.9.36** | 30.12.2026 | Phantom-delta fix + Tier-1 plain-text reading — folds the pre-bump 29.12 checkpoint-notice leak fix + CTX-BASELINE relay-fed baseline: ctx_footer, budgetGuard M1/M2 and M3 project through one shared `fuseProjection` rule (fresh relay ⇒ measured used tokens, over-threshold payload priced 0; solo mode byte-identical), regression-pinned by 11 new cases; `read_document` reads 27 plain-text formats from attachments or disk via one strict UTF-8 decoder (2 MB decode cap, fail-loud binary/invalid-UTF-8 detection); canon 132 suites / 1938 tests (owner jest run). |
 | **v1.9.35** | 29.12.2026 | Web-search hardening release: UA pool pruned 28 → 23 (5 fingerprints challenged in the 00:56 re-probe removed), new `ddg-lite` search tier, relevance filter scales the overlap bar with query length, `ddg-lite` parser consumes `pending` after push; body-read timeout for web fetches with socket release on retry · +305 regression tests · 131 suites / 1914 tests GREEN |
 | **v1.9.34** | 28.12.2026 | Relay review-fix release: freshness/clock-skew enforced inside `isRelayEffective` (defense in depth), `countTokens` relay fallback gated on an armed turn, pre-flight rounding unified with `compressHistory`, fresh schema-included relay outranks the trusted gross count mid-loop, footer suppression re-armed on live baseline, limit-source invariant documented · +8 regression tests · canon **131 suites / 1896 tests** · 124 tools |
 | **v1.9.33** | 27.12.2026 | Turn-scoped ctx-zipper relay: footer fusion now gated on the current turn raw-history scope and turn-start timestamp (model-window + freshness checks; estimation fallback, solo mode byte-identical), folding the `ctx_footer` relay fusion (`pickFooterBaseTokens`). +2 suites / +11 tests · Canon 131 suites / 1878 tests · 124 tools |
